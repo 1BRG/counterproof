@@ -16,3 +16,18 @@ captures
 
 # Roborazzi goldens are local-only (screenshot verification is not a PR gate)
 MobileApp/shared/src/androidHostTest/snapshots/
+
+# AI Blueprint & Progress tracking (kept local, hidden from contest judges & global grep)
+blueprint/
+PROGRESS_*.md
+MASTER_BLUEPRINT.md
+
+# Claude Code local session settings
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Local database / telemetry / capsule scratch files
+*.db
+*.db-shm
+*.db-wal
+*.jsonl

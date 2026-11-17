@@ -1,0 +1,60 @@
+package dev.counterproof.app.root
+
+import dev.counterproof.app.data.BackgroundExecutor
+import dev.counterproof.app.data.source.preferences.PreferencesDataStoreProvider
+import dev.counterproof.app.data.source.preferences.UserPreferences
+import dev.counterproof.app.data.source.preferences.UserPreferencesImpl
+import dev.counterproof.app.data.source.remote.HttpClientFactory
+import dev.counterproof.app.presentation.screens.bench.BenchViewModel
+import dev.counterproof.app.util.ApplicationScope
+import dev.counterproof.app.util.defaultAsyncDispatcher
+import dev.counterproof.app.util.logging.Logger
+import dev.counterproof.app.util.logging.NapierLogger
+import dev.counterproof.app.util.logging.TelegramLogger
+import dev.counterproof.app.util.platformModule
+import org.koin.core.module.Module
+import org.koin.core.module.dsl.singleOf
+import org.koin.core.module.dsl.viewModelOf
+import org.koin.dsl.bind
+import org.koin.dsl.module
+import kotlin.coroutines.CoroutineContext
+
+/**
+ * Koin module graph for the shared app. [AppInitializer] loads [appModules] at startup.
+ * Layered by concern: [domainModule] (pure, empty), [dataModule] (infra + repositories),
+ * [presentationModule] (ViewModels), plus the per-target expect/actual `platformModule`.
+ * Later epics add `engineModule`, `aiModule` and `useCaseModule` (blueprint Section 2.2).
+ */
+
+// Empty by design — the domain layer is pure (models), nothing to inject.
+private val domainModule = module {
+}
+
+// Infrastructure + repositories: scopes/dispatchers, preferences, network and loggers.
+private val dataModule = module {
+    singleOf(::ApplicationScope)
+    factory { defaultAsyncDispatcher } bind CoroutineContext::class
+    factory { BackgroundExecutor.IO } bind BackgroundExecutor::class
+
+    // Preferences Source. The DataStore instance stays out of the Koin graph on
+    // purpose — generic types erase to `DataStore`, so a second DataStore<T>
+    // registered later would silently collide with this one.
+    single { UserPreferencesImpl(get<PreferencesDataStoreProvider>().providePreferencesDataStore()) } bind UserPreferences::class
+
+    // Remote source
+    single { HttpClientFactory.default() }
+
+    // Loggers
+    factory { TelegramLogger(get(), get(), get()) } bind Logger::class
+    factory { NapierLogger() } bind Logger::class
+}
+
+// ViewModels, scoped per NavEntry.
+private val presentationModule = module {
+    viewModelOf(::BenchViewModel)
+
+    // Add new view models below — generate_screen.sh inserts here.
+}
+
+// All Koin modules loaded at startup. platformModule is the expect/actual per-target module.
+internal val appModules: List<Module> get() = platformModule + domainModule + dataModule + presentationModule

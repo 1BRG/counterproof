@@ -6,7 +6,7 @@ plugins {
 
 kotlin {
     android {
-        namespace = "com.kotlinfoundation.koko.subscription.revenuecat"
+        namespace = "dev.counterproof.app.subscription.revenuecat"
     }
 
     sourceSets {

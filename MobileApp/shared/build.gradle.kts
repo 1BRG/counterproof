@@ -3,7 +3,6 @@
 import com.android.build.gradle.internal.cxx.configure.gradleLocalProperties
 import com.github.gmazzo.buildconfig.BuildConfigExtension
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
-import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 
@@ -20,22 +19,20 @@ plugins {
 }
 
 kotlin {
+    // Counterproof ships exactly two targets (decision D2): `mobile` = Android, `nonMobile` = JVM
+    // desktop, and `nonWeb` = both (kept so a web target can return after the contest).
     applyDefaultHierarchyTemplate {
         common {
             group("mobile") {
-                group("ios")
                 // Match by platformType so the new AGP 9 KMP library Android target is included.
                 withCompilations { it.target.platformType == KotlinPlatformType.androidJvm }
             }
 
             group("nonMobile") {
-                withJs()
-                withWasmJs()
                 withJvm()
             }
 
             group("nonWeb") {
-                group("ios")
                 withCompilations { it.target.platformType == KotlinPlatformType.androidJvm }
                 withJvm()
             }
@@ -43,7 +40,7 @@ kotlin {
     }
 
     android {
-        namespace = "com.kotlinfoundation.koko.shared"
+        namespace = "dev.counterproof.app.shared"
         compileSdk = libs.versions.android.compileSdk.get().toInt()
         minSdk = libs.versions.android.minSdk.get().toInt()
         androidResources { enable = true }
@@ -53,25 +50,7 @@ kotlin {
         withHostTest { isIncludeAndroidResources = true }
     }
 
-    listOf(
-        iosArm64(),
-        iosSimulatorArm64(),
-    ).forEach {
-        it.binaries.framework {
-            baseName = "Shared"
-            isStatic = true
-            // Explicit bundle id for crash symbolication; silences the "Cannot infer a bundle ID" link warning.
-            binaryOption("bundleId", "com.kotlinfoundation.koko.shared")
-        }
-    }
-
     jvm()
-    // Browser test tasks need a headless browser (Karma) that isn't available in CI / `check`,
-    // and they'd just re-run the same commonTest already covered by jvmTest + testAndroidHostTest.
-    // Disable the test run only; the browser() app target is unaffected.
-    js { browser { testTask { enabled = false } } }
-    @OptIn(ExperimentalWasmDsl::class)
-    wasmJs { browser { testTask { enabled = false } } }
 
     sourceSets {
         commonMain.dependencies {
@@ -118,6 +97,8 @@ kotlin {
             implementation(libs.lifecycle.viewmodel.navigation3)
             implementation(libs.filekit.core)
             implementation(libs.filekit.dialogs)
+            implementation(libs.koog.agents)
+            implementation(libs.compose.material3.adaptive)
 
             val subscriptionProvider =
                 project.findProperty("SUBSCRIPTION_PROVIDER")?.toString()?.uppercase()
@@ -165,10 +146,6 @@ kotlin {
             implementation(libs.android.inappreview)
         }
 
-        iosMain.dependencies {
-            implementation(libs.ktor.client.darwin)
-        }
-
         jvmMain.dependencies {
             implementation(libs.kotlinx.coroutinesSwing)
             implementation(libs.ktor.client.okhttp)
@@ -179,29 +156,12 @@ kotlin {
                 implementation(libs.sqlite.bundled)
             }
         }
-
-        getByName("webMain") {
-            dependencies {
-                implementation(libs.ktor.client.js)
-                implementation(libs.sqlite.web)
-                implementation(npm("@sqlite.org/sqlite-wasm", "3.50.1-build1"))
-                implementation(npm("sqlite-wasm-worker", project.file("sqlite-wasm-worker")))
-            }
-        }
     }
 }
 
 compose.resources {
-    packageOfResClass = "com.kotlinfoundation.koko.generated.resources"
+    packageOfResClass = "dev.counterproof.app.generated.resources"
 }
-
-// iOS unit tests can't link: the Firebase (SwiftPM) dependency is wired into the app framework
-// but not the test binary's linker search path (`ld: framework 'FirebaseCore' not found`). The
-// same commonTest already runs on JVM + Android host (the PR gate), so disable the iOS test
-// link + run tasks. The iOS app framework (linkDebugFramework*) is unaffected.
-tasks.matching {
-    it.name.startsWith("linkDebugTestIos") || Regex("^ios\\w*Test$").matches(it.name)
-}.configureEach { enabled = false }
 
 // Amazon Appstore SDK ships legacy bytecode that fails Robolectric's verifier when
 // its broadcast receiver is registered during test setup. RevenueCat pulls it in
@@ -239,18 +199,14 @@ tasks.withType<Test>().configureEach {
 }
 
 tasks.register("generateStoreScreenshots") {
-    group = "koko"
+    group = "app"
     description = "Render every @Preview @StoreScreenshot into distribution/store_screenshots/."
     dependsOn("recordRoborazziAndroidHostTest")
 }
 
 dependencies {
     add("kspAndroid", libs.room.compiler)
-    add("kspIosArm64", libs.room.compiler)
-    add("kspIosSimulatorArm64", libs.room.compiler)
     add("kspJvm", libs.room.compiler)
-    add("kspWasmJs", libs.room.compiler)
-    add("kspJs", libs.room.compiler)
 
     // Compose UI tooling — runtime-only artifact for inspecting the composition tree at runtime.
     // Per the JetBrains KMP-library AGP 9 skill, `androidRuntimeClasspath` keeps it off compile.
@@ -264,7 +220,7 @@ room3 {
 buildConfig {
     // BuildConfig configuration here.
     // https://github.com/gmazzo/gradle-buildconfig-plugin#usage-in-kts
-    packageName("com.kotlinfoundation.koko.common")
+    packageName("dev.counterproof.app.common")
     // AGP 9's `com.android.kotlin.multiplatform.library` plugin does NOT generate BuildConfig the way the
     // old `com.android.application` plugin did. Replicate the `DEBUG` flag here so commonMain code that
     // depended on `BuildConfig.DEBUG` keeps working. Defaults to `false` (production-safe); the consuming

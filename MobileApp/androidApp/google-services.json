@@ -9,7 +9,7 @@
       "client_info": {
         "mobilesdk_app_id": "MOBILESDK_APP_ID",
         "android_client_info": {
-          "package_name": "com.kotlinfoundation.koko"
+          "package_name": "dev.counterproof.app"
         }
       },
       "oauth_client": [],

@@ -6,7 +6,7 @@ plugins {
 
 kotlin {
     android {
-        namespace = "com.kotlinfoundation.koko.subscription.api"
+        namespace = "dev.counterproof.app.subscription.api"
     }
 
     sourceSets {

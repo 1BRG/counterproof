@@ -1,4 +1,4 @@
-rootProject.name = "Koko"
+rootProject.name = "Counterproof"
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 pluginManagement {
@@ -39,7 +39,6 @@ plugins {
 include(":shared")
 include(":androidApp")
 include(":desktopApp")
-include(":webApp")
 include(":designsystem")
 include(":libs:subscription:subscription-api")
 include(":libs:subscription:subscription-revenuecat")
