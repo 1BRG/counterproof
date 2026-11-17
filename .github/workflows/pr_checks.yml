@@ -18,7 +18,7 @@ defaults:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    name: Lint, Test, Build
+    name: Lint, Test, Build (Android + Desktop JVM)
 
     steps:
       - uses: actions/checkout@v4
@@ -49,8 +49,11 @@ jobs:
       - name: Spotless check (ktlint)
         run: ./gradlew spotlessCheck
 
-      - name: Run shared module tests
-        run: ./gradlew :shared:jvmTest :shared:testAndroidHostTest
+      - name: Run shared JVM tests
+        run: ./gradlew :shared:jvmTest
+
+      - name: Run shared Android host tests
+        run: ./gradlew :shared:testAndroidHostTest
 
       - name: Upload test reports on failure
         if: failure()
@@ -64,6 +67,9 @@ jobs:
 
       - name: Build Android debug APK
         run: ./gradlew :androidApp:assembleDebug
+
+      - name: Compile Desktop JVM app
+        run: ./gradlew :desktopApp:compileKotlin
 
       - name: Upload Android debug APK
         uses: actions/upload-artifact@v4

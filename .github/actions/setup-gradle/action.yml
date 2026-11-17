@@ -1,5 +1,5 @@
 name: Setup Environment
-description: Setup the environment (Java and Gradle)
+description: Setup the environment (Java and Gradle) for the Android + Desktop JVM build
 
 inputs:
   gradle-cache-encryption-key:
@@ -24,22 +24,3 @@ runs:
       with:
         cache-encryption-key: ${{ inputs.gradle-cache-encryption-key }}
         build-root-directory: ${{ inputs.build-root }}
-
-    - name: Cache KMP tooling
-      uses: actions/cache@v4
-      with:
-        path: |
-          ~/.konan
-        key: ${{ runner.os }}-v1-${{ hashFiles('**/libs.versions.toml') }}
-
-    - name: Cache Swift Package Manager downloads
-      if: runner.os == 'macOS'
-      uses: actions/cache@v4
-      with:
-        path: |
-          ~/Library/Developer/Xcode/DerivedData/**/SourcePackages
-          ~/Library/Caches/org.swift.swiftpm
-        key: ${{ runner.os }}-spm-${{ hashFiles('**/Package.resolved') }}
-        restore-keys: |
-          ${{ runner.os }}-spm-
-
