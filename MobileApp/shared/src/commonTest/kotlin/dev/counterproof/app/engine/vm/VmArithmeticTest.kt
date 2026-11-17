@@ -1,6 +1,7 @@
 package dev.counterproof.app.engine.vm
 
 import dev.counterproof.app.engine.KiteTestSupport.LONGEST_RUN
+import dev.counterproof.app.engine.KiteTestSupport.chunk
 import dev.counterproof.app.engine.KiteTestSupport.eval
 import dev.counterproof.app.engine.KiteTestSupport.graph
 import dev.counterproof.app.engine.KiteTestSupport.int
@@ -405,5 +406,27 @@ class VmArithmeticTest {
         val r = run(trapping, ints(1))
         assertNull(r.trap)
         assertEquals("1", r.valueText)
+    }
+
+    @Test
+    fun targetGhostWithAllocatingHelperLeavesNoTrace() {
+        val helper = "fun minOfCopy(a: IntArray): Int {\n    val b = a.copyOf()\n    b.sort()\n    return b[0]\n}\n"
+        val body = "    val s = a.sum()\n    var t = \"\"\n    for (x in a) t += \"x\"\n    return s * 100 + t.length\n}"
+        val plain = "${helper}fun solve(a: IntArray): Int {\n$body"
+        val targeted = "${helper}fun solve(a: IntArray): Int {\n    //@target minOfCopy(a) < 0 && IntArray(a.size + 1).size > 4\n$body"
+        val probe = ints(5, -3, 9, 1)
+        val p = run(plain, probe)
+        val t = run(targeted, probe)
+        assertEquals("1204", t.valueText)
+        assertContentEquals(p.value, t.value)
+        assertEquals(p.fuel, t.fuel)
+        assertEquals(p.steps, t.steps)
+        // Event hashes mix position-independent statement fingerprints with every stored value, String handles
+        // included: a heap object leaked by the ghost would shift every later handle and change them.
+        assertContentEquals(p.log!!.eventHashAt, t.log!!.eventHashAt)
+        val stats = t.atomStats!!
+        val ghostAtoms = chunk(targeted).atoms.filter { it.text.startsWith("minOfCopy") || it.text.startsWith("IntArray") }
+        assertEquals(2, ghostAtoms.size)
+        assertTrue(ghostAtoms.all { stats.wasTrue(it.atomId) })
     }
 }

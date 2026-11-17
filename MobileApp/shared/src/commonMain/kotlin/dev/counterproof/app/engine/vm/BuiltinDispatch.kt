@@ -74,6 +74,7 @@ internal object BuiltinDispatch {
                 val obj = m.heap[m.popHandle()]
                 val n = sizeOf(obj)
                 m.charge(maxOf(1, n))
+                m.heap.ensureRoom(maxOf(1, n).toLong())
                 val copy = when (obj) {
                     is HeapObject.Ints -> HeapObject.Ints(obj.a.copyOf())
                     is HeapObject.Longs -> HeapObject.Longs(obj.a.copyOf())
@@ -148,6 +149,7 @@ internal object BuiltinDispatch {
                 val byStart = IDS[id] == BuiltinId.SORTED_BY_START
                 val list = m.heap[m.popHandle()] as HeapObject.ListObj
                 m.charge(LongMath.sortCost(list.size))
+                m.heap.ensureRoom(maxOf(1, list.size).toLong())
                 val heap = m.heap
                 // Kotlin's sortedBy is stable on every platform.
                 val sorted = List(list.size) { list.data[it] }.sortedBy { handle ->
@@ -177,6 +179,7 @@ internal object BuiltinDispatch {
             BuiltinId.STR_REVERSED -> {
                 val s = m.str(m.pop())
                 m.charge(maxOf(1, s.length))
+                m.heap.ensureRoom(maxOf(1, s.length).toLong())
                 m.push(m.alloc(HeapObject.Str(s.reversed()), s.length))
             }
 
@@ -184,6 +187,7 @@ internal object BuiltinDispatch {
                 val t = m.str(m.pop())
                 val s = m.str(m.pop())
                 m.charge(maxOf(1, s.length + t.length))
+                m.heap.ensureRoom(maxOf(1, s.length + t.length).toLong())
                 m.push(m.alloc(HeapObject.Str(s + t), s.length + t.length))
             }
 
@@ -459,6 +463,7 @@ internal object BuiltinDispatch {
         val n = m.popInt()
         if (n < 0) throw VmTrap(TrapKind.IndexOutOfBounds, "Negative array size: $n")
         m.charge(maxOf(1, n))
+        m.heap.ensureRoom(maxOf(1, n).toLong())
         m.push(m.alloc(make(n), n))
     }
 

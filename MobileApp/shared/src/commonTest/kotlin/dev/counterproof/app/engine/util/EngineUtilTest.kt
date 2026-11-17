@@ -5,6 +5,7 @@ import dev.counterproof.app.engine.probe.IntervalV
 import dev.counterproof.app.engine.probe.Probe
 import dev.counterproof.app.engine.probe.ProbeCodec
 import dev.counterproof.app.engine.probe.ProbeValue
+import dev.counterproof.app.engine.probe.Rng
 import dev.counterproof.app.engine.vm.IntMapImpl
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -99,5 +100,71 @@ class EngineUtilTest {
         assertContentEquals(keys.sortedArray(), keys)
         assertFalse(m.put(31, 0))
         assertEquals(0, m.get(31, 9))
+    }
+
+    @Test
+    fun intMapLayoutDependsOnlyOnTheKeySet() {
+        // Keys chosen to collide heavily in an 8..64-slot table (multiples of a large power of two), plus extremes.
+        val keys = (0 until 40).map { it * 65536 } + listOf(Int.MIN_VALUE, Int.MAX_VALUE, -1, 0x5bd1e995)
+        val rng = Rng(7)
+        var reference: List<Int?>? = null
+        repeat(25) { round ->
+            val order = keys.toMutableList().also { rng.shuffle(it) }
+            val m = IntMapImpl()
+            for (k in order) m.put(k, k xor round)
+            for (k in order) assertTrue(m.containsKey(k), "key $k")
+            for (k in order) assertEquals(k xor round, m.get(k, 1), "value of $k")
+            assertFalse(m.containsKey(12345))
+            assertEquals(keys.size, m.size)
+            val layout = m.slotKeys()
+            if (reference == null) reference = layout else assertEquals(reference, layout, "round $round")
+        }
+        // Overwrites keep the layout; the value changes.
+        val m = IntMapImpl()
+        for (k in keys) m.put(k, 1)
+        val before = m.slotKeys()
+        for (k in keys.reversed()) assertFalse(m.put(k, 2))
+        assertEquals(before, m.slotKeys())
+        assertEquals(2, m.get(Int.MIN_VALUE, 0))
+    }
+
+    @Test
+    fun wtf8IsUtf8ForWellFormedTextAndLosslessForLoneSurrogates() {
+        for (s in listOf("", "a", "café", "€", "😀", "a😀b", "\u0000", "߿ࠀ￿")) {
+            assertContentEquals(s.encodeToByteArray(), Wtf8.encode(s), s)
+            assertEquals(s, Wtf8.decode(Wtf8.encode(s)))
+        }
+        // Lone surrogates survive the round trip and never collide with U+FFFD (which UTF-8 would substitute).
+        for (s in listOf("\uD800", "\uDC00", "x\uD83D", "\uDE00y", "\uDE00\uD83D", "\uD83D😀")) {
+            assertEquals(s, Wtf8.decode(Wtf8.encode(s)), "round trip of ${s.map { it.code }}")
+        }
+        assertFalse(Wtf8.encode("\uD800").contentEquals(Wtf8.encode("�")))
+        // Only canonical bytes decode.
+        val bad = listOf(
+            byteArrayOf(0xC0.toByte(), 0x80.toByte()), // overlong NUL
+            byteArrayOf(0xE0.toByte(), 0x80.toByte(), 0x80.toByte()), // overlong 3-byte
+            byteArrayOf(0xF4.toByte(), 0x90.toByte(), 0x80.toByte(), 0x80.toByte()), // above U+10FFFF
+            byteArrayOf(0xE2.toByte(), 0x82.toByte()), // truncated
+            byteArrayOf(0x80.toByte()), // stray continuation
+            byteArrayOf(0xED.toByte(), 0xA0.toByte(), 0xBD.toByte(), 0xED.toByte(), 0xB8.toByte(), 0x80.toByte()), // pair as two
+        )
+        for (b in bad) assertFailsWith<IllegalArgumentException>(StableHash.hex(b)) { Wtf8.decode(b) }
+    }
+
+    @Test
+    fun probeCodecRejectsNonCanonicalBytes() {
+        val loneSurrogate = Probe(listOf(ProbeValue.StrV("a\uD800")))
+        assertEquals(loneSurrogate, ProbeCodec.decodeProbe(ProbeCodec.encode(loneSurrogate)))
+        assertFalse(ProbeCodec.encode(loneSurrogate).contentEquals(ProbeCodec.encode(Probe(listOf(ProbeValue.StrV("a�"))))))
+        val one = ProbeCodec.encode(ProbeValue.IntV(1))
+        assertContentEquals(byteArrayOf(ProbeCodec.Tag.INT.toByte(), 2), one)
+        // The same Int with an overlong varint (0x82 0x00) decodes to an equal value but is not canonical.
+        assertFailsWith<IllegalArgumentException> { ProbeCodec.decodeValue(byteArrayOf(ProbeCodec.Tag.INT.toByte(), 0x82.toByte(), 0)) }
+        val probe = ProbeCodec.encode(Probe(listOf(ProbeValue.IntV(1))))
+        val overlong = probe.copyOf(probe.size - 1) + byteArrayOf(0x82.toByte(), 0)
+        assertFailsWith<IllegalArgumentException> { ProbeCodec.decodeProbe(overlong) }
+        // Invalid UTF-8 in a string payload is rejected instead of being replaced by U+FFFD.
+        val badString = byteArrayOf(ProbeCodec.Tag.STR.toByte(), 1, 0xFF.toByte())
+        assertFailsWith<IllegalArgumentException> { ProbeCodec.decodeValue(badString) }
     }
 }

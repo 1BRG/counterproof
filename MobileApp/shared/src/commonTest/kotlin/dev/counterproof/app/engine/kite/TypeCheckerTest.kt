@@ -366,6 +366,38 @@ class TypeCheckerTest {
     }
 
     @Test
+    fun contractMutationThroughReturnedAliasIsRejected() {
+        val id = "fun id(x: IntArray): IntArray {\n    return x\n}\n"
+        rejected("${id}fun contract(a: IntArray) {\n    id(a)[0] = 1\n}", "must not modify its parameter 'a'")
+        rejected("${id}fun contract(a: IntArray) {\n    val b = id(a)\n    b.sort()\n}", "must not modify its parameter 'a'")
+        rejected("${id}fun contract(a: IntArray) {\n    swap(id(id(a)), 0, 1)\n}", "must not modify its parameter 'a'")
+        // An alias returned through a local and an if-expression, and a helper that writes through it.
+        rejected(
+            "fun pick(x: IntArray, y: IntArray, c: Boolean): IntArray {\n    val t = if (c) x else y\n    return t\n}\n" +
+                "fun bump(z: IntArray) {\n    pick(z, z, true)[0]++\n}\n" +
+                "fun contract(a: IntArray, b: IntArray) {\n    bump(b)\n}",
+            "must not modify its parameter 'b'",
+        )
+        // A helper that returns a fresh copy is no alias.
+        ok("fun fresh(x: IntArray): IntArray {\n    return x.copyOf()\n}\nfun contract(a: IntArray) {\n    fresh(a).sort()\n}")
+    }
+
+    @Test
+    fun targetConditionsMustBeSideEffectFree() {
+        rejected(fn("xs: MutableList<Int>", "    //@target xs.add(1)\n    val n = xs.size"), "must not have side effects")
+        rejected(fn("xs: MutableList<Int>", "    //@target xs.removeLast() == 3\n    val n = xs.size"), "must not have side effects")
+        rejected(
+            "fun poke(a: IntArray): Boolean {\n    a[0] = 7\n    return true\n}\nfun f(a: IntArray) {\n    //@target poke(a)\n    val n = a.size\n}",
+            "'poke' modifies its arguments",
+        )
+        // Reading, allocating and helpers that only write their own locals are allowed.
+        ok(
+            "fun sortedHead(a: IntArray): Int {\n    val b = a.copyOf()\n    b.sort()\n    return b[0]\n}\n" +
+                "fun f(a: IntArray) {\n    //@target sortedHead(a) == a[0] && a.size > 1\n    val n = a.size\n}",
+        )
+    }
+
+    @Test
     fun missingReturnIsRejected() {
         rejected("fun f(x: Int): Int {\n    if (x > 0) return 1\n}", "must return a value of type Int")
         rejected("fun f(x: Int): Int {\n    while (x > 0) {\n        return 1\n    }\n}", "must return a value")

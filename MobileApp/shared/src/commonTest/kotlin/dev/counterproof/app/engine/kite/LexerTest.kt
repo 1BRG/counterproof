@@ -12,6 +12,7 @@ import dev.counterproof.app.engine.kite.lex.TokenKind.ASSIGN
 import dev.counterproof.app.engine.kite.lex.TokenKind.AT
 import dev.counterproof.app.engine.kite.lex.TokenKind.BANG
 import dev.counterproof.app.engine.kite.lex.TokenKind.BREAK
+import dev.counterproof.app.engine.kite.lex.TokenKind.CHAR
 import dev.counterproof.app.engine.kite.lex.TokenKind.CHECK
 import dev.counterproof.app.engine.kite.lex.TokenKind.COLON
 import dev.counterproof.app.engine.kite.lex.TokenKind.COLON_COLON
@@ -253,6 +254,26 @@ class LexerTest {
         assertLexError("a & b", "'and'")
         assertLexError("\"\"\"raw\"\"\"", "Raw strings")
         assertLexError("'\\q'", "Unsupported escape")
+    }
+
+    @Test
+    fun leadingZerosAreRejectedLikeKotlinc() {
+        assertLexError("007", "Leading zeros")
+        assertLexError("01L", "Leading zeros")
+        assertLexError("0_1", "Leading zeros")
+        // A lone zero, hex/binary literals with zero digits, and zeros after the first digit are fine.
+        assertEquals(listOf(INT, LONG, INT, INT, INT, EOF), kinds("0 0L 0x0F 0b01 100"))
+    }
+
+    @Test
+    fun identifiersAreAsciiOnEveryPlatform() {
+        assertLexError("val café = 1", "Non-ASCII character 'é'")
+        assertLexError("val x = π", "Non-ASCII character")
+        assertLexError("val x١ = 1", "Non-ASCII character")
+        // A '$' before a non-ASCII letter would start a Kotlin template: rejected, not taken literally.
+        assertLexError("\"\$é\"", "String templates")
+        // Non-ASCII text inside string and character literals is fine.
+        assertEquals(listOf(STRING, CHAR, EOF), kinds("\"café π\" 'é'"))
     }
 
     @Test

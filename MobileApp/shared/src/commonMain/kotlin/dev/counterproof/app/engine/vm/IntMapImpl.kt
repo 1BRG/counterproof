@@ -2,8 +2,13 @@ package dev.counterproof.app.engine.vm
 
 /**
  * Kite's `IntMap`: an `Int -> Int` open-addressing table with linear probing, power-of-two capacity and a load
- * factor of at most 0.5. Lookups never depend on insertion order, and every ordered view ([sortedKeys]) is sorted
- * by key, so serialised and hashed forms are insertion-order independent.
+ * factor of at most 0.5.
+ *
+ * The layout is insertion-order independent (blueprint Section 3.1): this is an ordered hash table (Amble & Knuth,
+ * 1974). Along every probe path the keys met before a key `k` are all greater than `k`; an insertion that meets a
+ * smaller key takes its slot and carries the displaced key further along. The table contents therefore depend only on
+ * the set of keys and the capacity (itself a function of the size), never on the order of `put`s, and a lookup stops
+ * at the first empty slot or the first smaller key. Every ordered view ([sortedKeys]) is sorted by key.
  */
 class IntMapImpl(initialCapacity: Int = 8) {
     private var keys = IntArray(initialCapacity)
@@ -19,34 +24,35 @@ class IntMapImpl(initialCapacity: Int = 8) {
         require(initialCapacity >= 2 && initialCapacity and (initialCapacity - 1) == 0) { "Capacity must be a power of two" }
     }
 
-    private fun indexOf(key: Int): Int {
+    /** The slot holding [key], or -1. */
+    private fun find(key: Int): Int {
         val mask = keys.size - 1
         var i = mix(key) and mask
-        while (used[i] && keys[i] != key) i = (i + 1) and mask
-        return i
+        while (used[i]) {
+            val k = keys[i]
+            if (k == key) return i
+            if (k < key) return -1
+            i = (i + 1) and mask
+        }
+        return -1
     }
 
     fun get(key: Int, default: Int): Int {
-        val i = indexOf(key)
-        return if (used[i]) values[i] else default
+        val i = find(key)
+        return if (i >= 0) values[i] else default
     }
 
-    fun containsKey(key: Int): Boolean = used[indexOf(key)]
+    fun containsKey(key: Int): Boolean = find(key) >= 0
 
     /** Inserts or replaces; returns true when [key] was new. */
     fun put(key: Int, value: Int): Boolean {
-        var i = indexOf(key)
-        if (used[i]) {
-            values[i] = value
+        val existing = find(key)
+        if (existing >= 0) {
+            values[existing] = value
             return false
         }
-        if ((size + 1) * 2 > keys.size) {
-            grow()
-            i = indexOf(key)
-        }
-        used[i] = true
-        keys[i] = key
-        values[i] = value
+        if ((size + 1) * 2 > keys.size) grow()
+        insertNew(key, value)
         size++
         return true
     }
@@ -60,6 +66,31 @@ class IntMapImpl(initialCapacity: Int = 8) {
         return out
     }
 
+    /** The key in each slot, or null for an empty slot (for layout tests and keyframe inspection). */
+    internal fun slotKeys(): List<Int?> = List(keys.size) { if (used[it]) keys[it] else null }
+
+    /** Places a key known to be absent, displacing smaller keys along its probe path. */
+    private fun insertNew(key: Int, value: Int) {
+        val mask = keys.size - 1
+        var k = key
+        var v = value
+        var i = mix(k) and mask
+        while (used[i]) {
+            if (keys[i] < k) {
+                val dk = keys[i]
+                val dv = values[i]
+                keys[i] = k
+                values[i] = v
+                k = dk
+                v = dv
+            }
+            i = (i + 1) and mask
+        }
+        used[i] = true
+        keys[i] = k
+        values[i] = v
+    }
+
     private fun grow() {
         val oldKeys = keys
         val oldValues = values
@@ -67,13 +98,7 @@ class IntMapImpl(initialCapacity: Int = 8) {
         keys = IntArray(oldKeys.size * 2)
         values = IntArray(oldKeys.size * 2)
         used = BooleanArray(oldKeys.size * 2)
-        for (i in oldKeys.indices) {
-            if (!oldUsed[i]) continue
-            val j = indexOf(oldKeys[i])
-            used[j] = true
-            keys[j] = oldKeys[i]
-            values[j] = oldValues[i]
-        }
+        for (i in oldKeys.indices) if (oldUsed[i]) insertNew(oldKeys[i], oldValues[i])
     }
 
     private companion object {

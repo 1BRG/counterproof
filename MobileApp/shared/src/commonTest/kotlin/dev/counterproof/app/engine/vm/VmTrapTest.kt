@@ -89,6 +89,24 @@ class VmTrapTest {
     }
 
     @Test
+    fun oversizedAllocationTrapsBeforeTouchingHostMemory() {
+        // 40 million Longs fit the Sweep fuel budget (50M) but not the cell budget (4M): the VM must trap with
+        // HeapLimit instead of first materialising a 320 MB array (which would kill a phone, or this test's JVM).
+        val huge = "fun solve(n: Int): Int {\n    val a = LongArray(n)\n    return a.size\n}"
+        val trap = assertTrap(TrapKind.HeapLimit, huge, int(40_000_000), config = RunConfig.Sweep)
+        assertEquals(2, chunk(huge).sites[trap.siteId].line)
+        // The same request with a fuel budget too small for it still runs out of fuel first.
+        assertTrap(TrapKind.OutOfFuel, huge, int(40_000_000))
+        // Just under the cell budget is allowed (the chunk's interned strings use a few cells), just over is not.
+        val exact = "fun solve(n: Int): Int {\n    val a = IntArray(n)\n    return a.size\n}"
+        val big = RunConfig(10_000_000, trackAtoms = false, record = RecordLevel.None, hash = false)
+        assertEquals("3999000", run(exact, int(3_999_000), config = big).valueText)
+        assertTrap(TrapKind.HeapLimit, exact, int(4_000_001), config = big)
+        val copy = "fun solve(n: Int): Int {\n    val a = IntArray(n)\n    val b = a.copyOf()\n    return b.size\n}"
+        assertTrap(TrapKind.HeapLimit, copy, int(2_500_000), config = big)
+    }
+
+    @Test
     fun checkFailed() {
         val withMessage = assertTrap(TrapKind.CheckFailed, "fun solve(x: Int): Int {\n    check(x > 0) { \"x must be positive\" }\n    return x\n}", int(0))
         assertEquals("x must be positive", withMessage.message)

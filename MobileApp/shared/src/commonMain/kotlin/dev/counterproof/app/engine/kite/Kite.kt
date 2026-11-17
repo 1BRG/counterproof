@@ -32,7 +32,7 @@ data class CheckedProgram(
 sealed interface CheckResult {
     data class Success(val checked: CheckedProgram) : CheckResult
 
-    /** Non-empty diagnostics of the first failing stage (lex, parse, resolve, type check, contract purity). */
+    /** Non-empty diagnostics of the first failing stage (lex, parse, resolve, type check, write effects: [Purity]). */
     data class Failure(val diagnostics: List<Diagnostic>) : CheckResult
 }
 
@@ -47,7 +47,7 @@ object Kite {
     /** Bump on any change to VM semantics or instruction costs (then re-run GoldenHashWriter and re-seal capsules). */
     const val VM_VERSION: Int = 1
 
-    /** Lexes, parses, resolves, type-checks, purity-checks and gate-analyzes [source]. */
+    /** Lexes, parses, resolves, type-checks, effect-checks (contract and `//@target` purity) and gate-analyzes [source]. */
     fun check(source: String): CheckResult {
         val lexed = Lexer(source).tokenize()
         if (lexed.diagnostics.isNotEmpty()) return CheckResult.Failure(lexed.diagnostics)

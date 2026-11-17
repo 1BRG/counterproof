@@ -3,11 +3,14 @@ package dev.counterproof.app.engine.probe
 import dev.counterproof.app.engine.util.ByteSink
 import dev.counterproof.app.engine.util.ByteSource
 import dev.counterproof.app.engine.util.Varint
+import dev.counterproof.app.engine.util.Wtf8
 
 /**
  * The canonical byte form of probes and VM results. Every value starts with a one-byte [Tag]; integers are zigzag
- * varints, strings are UTF-8 with a varint length, and lists carry a varint count. Equal values always encode to
- * equal bytes, so lanes are compared (and trace-hashed) by bytes.
+ * varints, strings are [Wtf8] (UTF-8, plus a lossless form for unpaired surrogates) with a varint byte length, and
+ * lists carry a varint count. Equal values always encode to equal bytes and different values to different bytes, so
+ * lanes are compared (and trace-hashed) by bytes. Decoding accepts only canonical bytes: anything that would not
+ * re-encode to the same bytes (overlong varints, ill-formed strings, ...) is rejected.
  *
  * Result-only shapes: [Tag.CHAR], [Tag.UNIT], [Tag.INTERVAL], [Tag.EDGE], [Tag.LIST] (followed by the element tag,
  * the count and untagged payloads) and [Tag.INT_MAP] (count, then key/value pairs sorted by key).
@@ -108,7 +111,7 @@ object ProbeCodec {
     }
 
     fun writeString(out: ByteSink, s: String) {
-        val bytes = s.encodeToByteArray()
+        val bytes = Wtf8.encode(s)
         Varint.writeSize(out, bytes.size)
         out.write(bytes)
     }
@@ -134,13 +137,16 @@ object ProbeCodec {
         val n = Varint.readSize(src)
         val values = List(n) { readValue(src) }
         require(src.remaining == 0) { "Trailing bytes after probe" }
-        return Probe(values)
+        val probe = Probe(values)
+        require(encode(probe).contentEquals(bytes)) { "Non-canonical probe encoding" }
+        return probe
     }
 
     fun decodeValue(bytes: ByteArray): ProbeValue {
         val src = ByteSource(bytes)
         val v = readValue(src)
         require(src.remaining == 0) { "Trailing bytes after value" }
+        require(encode(v).contentEquals(bytes)) { "Non-canonical value encoding" }
         return v
     }
 
@@ -179,7 +185,7 @@ object ProbeCodec {
         else -> throw IllegalArgumentException("Invalid Boolean byte $b")
     }
 
-    private fun readString(src: ByteSource): String = src.read(Varint.readSize(src)).decodeToString()
+    private fun readString(src: ByteSource): String = Wtf8.decode(src.read(Varint.readSize(src)))
 
     // ------------------------------------------------------------------ rendering
 

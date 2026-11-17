@@ -27,6 +27,15 @@ class Heap(val cellLimit: Long = CELL_LIMIT) {
         if (cells > cellLimit) throw VmTrap(TrapKind.HeapLimit, "Heap limit of $cellLimit cells exceeded")
     }
 
+    /**
+     * Traps with [TrapKind.HeapLimit] when allocating [cells] more would exceed the limit, without charging anything.
+     * Built-ins call it before materialising a large object, so an oversized request traps instead of allocating
+     * host memory first (a 40-million-element `LongArray` fits the Sweep fuel budget but not a phone's heap).
+     */
+    fun ensureRoom(cells: Long) {
+        if (cells > cellLimit - this.cells) throw VmTrap(TrapKind.HeapLimit, "Heap limit of $cellLimit cells exceeded")
+    }
+
     /** Drops objects allocated after a ghost (`//@target`) evaluation began. */
     internal fun truncate(size: Int, cells: Long) {
         while (objects.size > size) objects.removeAt(objects.size - 1)

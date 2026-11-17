@@ -14,6 +14,9 @@ data class LexResult(val tokens: List<Token>, val diagnostics: List<Diagnostic>)
  *
  * Lexical errors (floating-point literals, string templates, unclosed literals or comments, invalid characters)
  * are collected as [Diagnostic]s; lexing continues so that every error in the file is reported.
+ *
+ * Identifiers are ASCII (`[A-Za-z_][A-Za-z0-9_]*`): Kotlin's Unicode letter classes come from the host's Unicode
+ * tables, which differ between JVM and Android releases, and a Kite file must lex identically on every device.
  */
 class Lexer(private val source: String) {
     private val tokens = mutableListOf<Token>()
@@ -109,7 +112,7 @@ class Lexer(private val source: String) {
         val c = source[pos]
         when {
             c in '0'..'9' -> lexNumber()
-            c == '_' || c.isLetter() -> lexIdentifier()
+            isIdentStart(c) -> lexIdentifier()
             c == '"' -> lexString()
             c == '\'' -> lexChar()
             else -> lexOperator()
@@ -192,8 +195,14 @@ class Lexer(private val source: String) {
         }
         when {
             digits == 0 -> report(start, pos, "Number literal '${source.substring(start, pos)}' has no digits")
+
+            radix == 10 && digits > 1 && source[start] == '0' ->
+                report(start, pos, "Leading zeros are not allowed in '${source.substring(start, pos)}' (Kotlin has no octal literals)")
+
             badUnderscore -> report(start, pos, "Illegal underscore in number literal '${source.substring(start, pos)}'")
+
             overflow -> report(start, pos, "Number literal '${source.substring(start, pos)}' is too large")
+
             else -> emit(kind, start, pos, value = value)
         }
     }
@@ -279,7 +288,8 @@ class Lexer(private val source: String) {
                     if (escaped == null) ok = false else text.append(escaped)
                 }
 
-                c == '$' && (peekChar(1) == '{' || peekChar(1) == '_' || peekChar(1).isLetter()) -> {
+                // Kotlin starts a template at '$' + '{' or an identifier start (Unicode letters included).
+                c == '$' && (peekChar(1) == '{' || isIdentStart(peekChar(1)) || peekChar(1).code > 0x7F) -> {
                     skipTemplate()
                     ok = false
                 }
@@ -452,7 +462,11 @@ class Lexer(private val source: String) {
 
             '~' -> fail(start, 1, "'~' is not a Kite operator; use 'xor -1' to invert bits")
 
-            else -> fail(start, 1, "Unexpected character '$c'")
+            else -> if (c.code > 0x7F) {
+                fail(start, 1, "Non-ASCII character '$c' outside a string or character literal (Kite identifiers are ASCII)")
+            } else {
+                fail(start, 1, "Unexpected character '$c'")
+            }
         }
     }
 
@@ -493,7 +507,9 @@ class Lexer(private val source: String) {
     private companion object {
         const val TARGET_DIRECTIVE = "//@target"
 
-        fun isIdentPart(c: Char): Boolean = c == '_' || c.isLetterOrDigit()
+        fun isIdentStart(c: Char): Boolean = c == '_' || c in 'a'..'z' || c in 'A'..'Z'
+
+        fun isIdentPart(c: Char): Boolean = isIdentStart(c) || c in '0'..'9'
 
         fun digitValue(c: Char, radix: Int): Int {
             val d = when (c) {
