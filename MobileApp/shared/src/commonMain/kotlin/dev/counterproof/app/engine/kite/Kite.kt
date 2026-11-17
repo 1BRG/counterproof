@@ -2,6 +2,8 @@ package dev.counterproof.app.engine.kite
 
 import dev.counterproof.app.engine.kite.ast.KiteType
 import dev.counterproof.app.engine.kite.ast.Program
+import dev.counterproof.app.engine.kite.compile.Chunk
+import dev.counterproof.app.engine.kite.compile.Compiler
 import dev.counterproof.app.engine.kite.lex.Lexer
 import dev.counterproof.app.engine.kite.parse.Parser
 import dev.counterproof.app.engine.kite.sema.AtomInfo
@@ -34,6 +36,13 @@ sealed interface CheckResult {
     data class Failure(val diagnostics: List<Diagnostic>) : CheckResult
 }
 
+sealed interface CompileResult {
+    data class Success(val chunk: Chunk, val checked: CheckedProgram) : CompileResult
+
+    /** The front-end diagnostics; a checked program always compiles. */
+    data class Failure(val diagnostics: List<Diagnostic>) : CompileResult
+}
+
 object Kite {
     /** Bump on any change to VM semantics or instruction costs (then re-run GoldenHashWriter and re-seal capsules). */
     const val VM_VERSION: Int = 1
@@ -54,5 +63,11 @@ object Kite {
         return CheckResult.Success(
             CheckedProgram(program, typed.exprTypes, gates.atoms, gates.nodeAtoms, resolved.resolution.bindings),
         )
+    }
+
+    /** [check]s [source], then compiles it to a [Chunk]. */
+    fun compile(source: String): CompileResult = when (val checked = check(source)) {
+        is CheckResult.Success -> CompileResult.Success(Compiler.compile(checked.checked), checked.checked)
+        is CheckResult.Failure -> CompileResult.Failure(checked.diagnostics)
     }
 }
