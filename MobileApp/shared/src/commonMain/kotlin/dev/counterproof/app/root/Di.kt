@@ -24,9 +24,11 @@ import dev.counterproof.app.util.logging.NapierLogger
 import dev.counterproof.app.util.logging.TelegramLogger
 import dev.counterproof.app.util.platformEngineParallelism
 import dev.counterproof.app.util.platformModule
+import kotlinx.coroutines.Dispatchers
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
+import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.bind
 import org.koin.dsl.module
@@ -85,7 +87,17 @@ private val useCaseModule = module {
 
 // ViewModels, scoped per NavEntry.
 private val presentationModule = module {
-    viewModelOf(::BenchViewModel)
+    viewModel {
+        BenchViewModel(
+            sessionHolder = get(),
+            cases = get(),
+            engine = get(),
+            sessions = get(),
+            witnesses = get(),
+            settings = get(),
+            engineDispatcher = Dispatchers.Default, // CPU-bound engine work; RunController narrows it to one thread for the Gauge
+        )
+    }
     viewModelOf(::DocketViewModel)
     viewModelOf(::LedgerViewModel)
     viewModelOf(::LabViewModel)

@@ -13,8 +13,12 @@ import dev.counterproof.app.engine.probe.ParamType
 import dev.counterproof.app.engine.probe.Probe
 import dev.counterproof.app.engine.probe.ProbeSize
 import dev.counterproof.app.engine.probe.ProbeValue
+import dev.counterproof.app.engine.probe.Rng
 import dev.counterproof.app.engine.probe.SchemaValidator
 import dev.counterproof.app.engine.probe.ValidationResult
+import dev.counterproof.app.engine.probe.brush.Brush
+import dev.counterproof.app.engine.probe.brush.BrushRegistry
+import dev.counterproof.app.engine.probe.defaultProbe
 import dev.counterproof.app.engine.proximity.AtomStats
 import dev.counterproof.app.engine.proximity.GaugeReading
 import dev.counterproof.app.engine.proximity.GaugeSession
@@ -65,16 +69,17 @@ class BenchEngine(val parallelism: Int = 1, private val guardCheck: GuardCheck =
     fun session(case: CompiledCase): GaugeSession = GaugeSession(case)
 
     /**
-     * The Gauge reading for [probe]: schema and contract (100,000 fuel, see [admit]), then every lane with [RunConfig.Gauge],
-     * all on the session's reusable state. Read-only with respect to the session.
+     * The Gauge reading for [probe]: schema and contract (100,000 fuel, see [admit]), then every lane with [config]
+     * (default [RunConfig.Gauge]; the Bench halves its fuel on a slow device), all on the session's reusable state.
+     * Read-only with respect to the session.
      */
-    fun gauge(case: CompiledCase, probe: Probe, session: GaugeSession): GaugeReading {
+    fun gauge(case: CompiledCase, probe: Probe, session: GaugeSession, config: RunConfig = RunConfig.Gauge): GaugeReading {
         require(session.case === case) { "The session belongs to case ${session.case.id}, not ${case.id}" }
         val contract = admit(case, probe, session.contractState, session.contractStats)
         if (contract is ContractResult.Violation) return ProximityEngine.invalid(case, contract)
         val runs = ArrayList<LaneRun>(case.lanes.size)
         for (lane in case.lanes) {
-            val r = lane.vm.run(probe, RunConfig.Gauge, state = session.laneStates[lane.index], atoms = session.laneStats[lane.index])
+            val r = lane.vm.run(probe, config, state = session.laneStates[lane.index], atoms = session.laneStats[lane.index])
             runs += LaneRun.of(lane.index, r, keepAtoms = false)
         }
         val partition = Partition.of(runs)
@@ -123,6 +128,31 @@ class BenchEngine(val parallelism: Int = 1, private val guardCheck: GuardCheck =
             return@flow
         }
         emitAll(Shrinker(ShrinkPasses.default, case.schema, predicate::holds).reduce(witness, budget))
+    }
+
+    /**
+     * [reduce] for a committed [outcome], keeping its own [FailureSignature]; null when the outcome has no split (or a
+     * split no signature describes).
+     */
+    fun reduce(case: CompiledCase, outcome: RunOutcome, budget: ShrinkBudget = ShrinkBudget.Default): Flow<ShrinkFrame>? {
+        val keep = FailureSignature.of(case, outcome) ?: return null
+        return reduce(case, outcome.probe, keep, budget)
+    }
+
+    /** The empty probe a case opens with: every parameter at its schema default. */
+    fun initialProbe(case: CompiledCase): Probe = case.schema.defaultProbe()
+
+    /** The brushes offered for parameter [param]: the case's featured brushes first, then the rest in registry order. */
+    fun brushes(case: CompiledCase, param: Int): List<Brush> = BrushRegistry.forType(case.schema.params[param].type, case.manifest.featuredBrushes)
+
+    /**
+     * Applies brush [brushId] to parameter [param] of [probe] with [size] elements (transforms ignore it) and [rng];
+     * the result is repaired to the schema. Null when the brush is unknown or does not apply to the parameter.
+     */
+    fun applyBrush(case: CompiledCase, probe: Probe, param: Int, brushId: String, size: Int, rng: Rng): Probe? {
+        val brush = BrushRegistry.byId(brushId) ?: return null
+        if (!brush.appliesTo(case.schema.params[param].type)) return null
+        return brush.applyToProbe(probe, param, case.schema, size, rng, case.manifest.hashHint)
     }
 
     /** The per-probe guards (all but complexity) checked on every claim lane still active. */

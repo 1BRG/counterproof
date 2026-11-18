@@ -5,12 +5,93 @@
     <string name="nav_ledger">Ledger</string>
     <string name="nav_lab">Lab</string>
 
-    <!-- Bench (placeholder until the full Bench lands) -->
+    <!-- Bench -->
     <string name="title_screen_bench">Bench</string>
     <string name="bench_empty_title">No case open</string>
     <string name="bench_empty_description">Pick a case from the Docket to start probing.</string>
-    <string name="bench_open_case">Case %1$s</string>
-    <string name="bench_btn_close_case">Close case</string>
+    <string name="bench_loading">Loading case…</string>
+    <string name="bench_case_meta">%1$s · %2$s · Resilience %3$d</string>
+    <string name="bench_panel_source">Source</string>
+    <string name="bench_panel_probe">Probe</string>
+    <string name="bench_panel_trace">Trace</string>
+    <string name="bench_inspector_trace">Trace</string>
+    <string name="bench_inspector_debrief">Debrief</string>
+    <string name="bench_inspector_rulings">Rulings</string>
+    <string name="bench_inspector_tunnel">Tunnel</string>
+    <string name="bench_inspector_capsule">Capsule</string>
+    <string name="bench_inspector_pending">Nothing here yet. Keep probing.</string>
+    <string name="bench_trace_pending">Trace Replay opens here once a recorded run is loaded.</string>
+    <string name="bench_outputs">Outputs</string>
+    <string name="bench_witness_minimal_probe">Minimal witness: %1$s</string>
+
+    <!-- Run bar -->
+    <string name="run_bar_run">Run</string>
+    <string name="run_bar_reduce">Reduce</string>
+    <string name="run_bar_seal">Seal</string>
+    <string name="run_bar_undo">Undo</string>
+    <string name="run_bar_redo">Redo</string>
+    <string name="run_bar_running">Running…</string>
+    <string name="run_bar_reducing">Reducing…</string>
+
+    <!-- Proximity Gauge -->
+    <string name="gauge_description">Proximity gauge</string>
+    <string name="gauge_gate">Gate %1$d of %2$d</string>
+    <string name="gauge_line">line %1$d</string>
+    <string name="gauge_hidden">hidden</string>
+    <string name="gauge_reveal">Reveal</string>
+    <string name="gauge_split">Split · lanes part ways</string>
+    <string name="gauge_contract">Out of Contract · %1$s</string>
+    <string name="gauge_budget">Budget · %1$s</string>
+    <string name="gauge_coarse">coarse</string>
+
+    <!-- Grades -->
+    <string name="grade_minimal_witness">Minimal Witness</string>
+    <string name="grade_witness">Witness</string>
+    <string name="grade_near_miss">Near Miss</string>
+    <string name="grade_advance">Advance</string>
+    <string name="grade_hold">Hold</string>
+    <string name="grade_echo">Echo</string>
+    <string name="grade_drift">Drift</string>
+    <string name="grade_out_of_contract">Out of Contract</string>
+    <string name="grade_pending">Grading</string>
+    <string name="history_description">Probe history</string>
+    <string name="history_empty">Release a drag or press Run to commit a probe.</string>
+    <string name="history_chip">Probe %1$d · %2$s</string>
+
+    <!-- Verdict banner -->
+    <string name="verdict_split">Lanes part ways · %1$s</string>
+    <string name="verdict_reducing">%1$s · %2$d to %3$d elements</string>
+    <string name="verdict_witness">Witness stored · %1$d to %2$d elements</string>
+    <string name="verdict_witness_minimal">Minimal witness stored · %1$d to %2$d elements</string>
+    <string name="verdict_contract">Out of Contract: %1$s</string>
+
+    <!-- Lanes -->
+    <string name="lane_sealed">Sealed until the case is closed</string>
+    <string name="lane_struck">struck</string>
+    <string name="lane_toggle">Show or hide %1$s</string>
+    <string name="lane_trap">trap</string>
+
+    <!-- Structure Builder -->
+    <string name="builder_description">Structure builder for %1$s</string>
+    <string name="builder_bars_state">%1$d elements: %2$s</string>
+    <string name="builder_add">Add element</string>
+    <string name="builder_delete">Delete</string>
+    <string name="builder_duplicate">Duplicate</string>
+    <string name="builder_min">Min</string>
+    <string name="builder_zero">0</string>
+    <string name="builder_max">Max</string>
+    <string name="builder_exact">Exact value</string>
+    <string name="builder_decrement">Decrease %1$s</string>
+    <string name="builder_increment">Increase %1$s</string>
+    <string name="builder_unsupported">This parameter is set with brushes for now: %1$s</string>
+    <string name="builder_brushes">Brushes</string>
+    <string name="keypad_title">Exact value for %1$s</string>
+    <string name="keypad_range">From %1$s to %2$s</string>
+    <string name="keypad_done">Done</string>
+    <string name="keypad_cancel">Cancel</string>
+    <string name="keypad_clear">Clear</string>
+    <string name="reduction_description">Reduction theatre</string>
+    <string name="reduction_caption">%1$s · %2$d to %3$d elements</string>
 
     <!-- Docket -->
     <string name="title_screen_docket">Docket</string>

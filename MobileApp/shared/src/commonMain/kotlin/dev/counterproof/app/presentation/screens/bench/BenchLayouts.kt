@@ -1,0 +1,270 @@
+package dev.counterproof.app.presentation.screens.bench
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.counterproof.app.generated.resources.Res
+import dev.counterproof.app.generated.resources.bench_case_meta
+import dev.counterproof.app.generated.resources.bench_inspector_capsule
+import dev.counterproof.app.generated.resources.bench_inspector_debrief
+import dev.counterproof.app.generated.resources.bench_inspector_pending
+import dev.counterproof.app.generated.resources.bench_inspector_rulings
+import dev.counterproof.app.generated.resources.bench_inspector_trace
+import dev.counterproof.app.generated.resources.bench_inspector_tunnel
+import dev.counterproof.app.generated.resources.bench_outputs
+import dev.counterproof.app.generated.resources.bench_panel_probe
+import dev.counterproof.app.generated.resources.bench_panel_source
+import dev.counterproof.app.generated.resources.bench_panel_trace
+import dev.counterproof.app.generated.resources.bench_trace_pending
+import dev.counterproof.app.presentation.components.bench.LaneOutputs
+import dev.counterproof.app.presentation.components.bench.LaneTabs
+import dev.counterproof.app.presentation.components.bench.ProbeHistoryStrip
+import dev.counterproof.app.presentation.components.bench.ProximityGauge
+import dev.counterproof.app.presentation.components.bench.RunBar
+import dev.counterproof.app.presentation.components.bench.SourcePane
+import dev.counterproof.app.presentation.components.bench.VerdictBanner
+import dev.counterproof.app.presentation.components.builder.StructureBuilder
+import dev.counterproof.app.presentation.components.common.MonoText
+import dev.counterproof.app.presentation.components.common.SplitPane
+import dev.counterproof.app.presentation.theme.BenchTokens
+import dev.counterproof.app.presentation.theme.MonoType
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+
+/**
+ * The three Bench layouts (blueprint Section 1.3):
+ * - [BenchCompact]: one column; a segmented switch selects Source, Probe or Trace; Gauge and Run bar pinned below.
+ * - [BenchMedium]: Lanes over Trace on the left, Probe with the dock on the right.
+ * - [BenchExpanded]: three panes with draggable splitters: Lanes 30%, Probe with Gauge and Run bar 36%, Inspector 34%.
+ */
+@Composable
+internal fun BenchCompact(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        CaseHeader(state)
+        PanelSwitch(state.panel, onSelect = { onUiEvent(BenchUiEvent.PanelSelected(it)) })
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (state.panel) {
+                BenchPanel.Source -> LanesPane(state, onUiEvent)
+                BenchPanel.Probe -> ProbePane(state, onUiEvent)
+                BenchPanel.Trace -> TracePanel(state)
+            }
+        }
+        ControlDock(state, onUiEvent)
+    }
+}
+
+@Composable
+internal fun BenchMedium(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxSize().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(0.45f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            CaseHeader(state)
+            Box(Modifier.weight(0.6f)) { LanesPane(state, onUiEvent) }
+            HorizontalDivider(color = BenchTokens.Grid)
+            Box(Modifier.weight(0.4f)) { TracePanel(state) }
+        }
+        Column(Modifier.weight(0.55f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) { ProbePane(state, onUiEvent) }
+            ControlDock(state, onUiEvent)
+        }
+    }
+}
+
+@Composable
+internal fun BenchExpanded(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, modifier: Modifier = Modifier) {
+    SplitPane(
+        weights = listOf(0.30f, 0.36f, 0.34f),
+        modifier = modifier.fillMaxSize(),
+        panes = listOf(
+            {
+                Column(Modifier.fillMaxSize().padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CaseHeader(state)
+                    LanesPane(state, onUiEvent)
+                }
+            },
+            {
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) { ProbePane(state, onUiEvent) }
+                    ControlDock(state, onUiEvent)
+                }
+            },
+            { InspectorPane(state, onUiEvent, Modifier.padding(end = 12.dp)) },
+        ),
+    )
+}
+
+@Composable
+private fun CaseHeader(state: BenchUiState) {
+    val case = state.case ?: return
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        MonoText(
+            stringResource(Res.string.bench_case_meta, case.claim.name.lowercase().replaceFirstChar { it.uppercase() }, case.family, case.resilience),
+            style = MonoType.caption,
+            maxLines = 1,
+        )
+        Text(case.statement, style = MonoType.caption.copy(color = BenchTokens.TextPrimary), maxLines = 2)
+    }
+}
+
+@Composable
+private fun PanelSwitch(selected: BenchPanel, onSelect: (BenchPanel) -> Unit) {
+    val labels = listOf(
+        BenchPanel.Source to Res.string.bench_panel_source,
+        BenchPanel.Probe to Res.string.bench_panel_probe,
+        BenchPanel.Trace to Res.string.bench_panel_trace,
+    )
+    TabChips(labels, selected, onSelect)
+}
+
+@Composable
+private fun <T> TabChips(items: List<Pair<T, StringResource>>, selected: T, onSelect: (T) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        items.forEach { (value, label) ->
+            FilterChip(
+                selected = value == selected,
+                onClick = { onSelect(value) },
+                label = { Text(stringResource(label), style = MonoType.caption, color = BenchTokens.TextPrimary) },
+                colors = FilterChipDefaults.filterChipColors(containerColor = BenchTokens.Surface, selectedContainerColor = BenchTokens.SurfaceRaised),
+            )
+        }
+    }
+}
+
+/** Lane tabs, the selected lane's source with the current gate's line highlighted, and the outputs. */
+@Composable
+private fun LanesPane(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LaneTabs(
+            lanes = state.lanes,
+            selected = state.selectedLane,
+            onSelect = { onUiEvent(BenchUiEvent.LaneSelected(it)) },
+            onToggleVisibility = { onUiEvent(BenchUiEvent.LaneVisibilityToggled(it)) },
+        )
+        val lane = state.lanes.getOrNull(state.selectedLane)
+        Box(Modifier.weight(1f).fillMaxWidth().background(BenchTokens.Surface)) {
+            SourcePane(lane, highlightLine = state.gauge.gateLine.takeIf { state.gauge.gateLane == state.selectedLane })
+        }
+        if (state.outputs.isNotEmpty()) LaneOutputs(state.outputs, state.lanes, split = state.gauge.split)
+    }
+}
+
+/** The Structure Builder (or the Reduction theatre while reducing). */
+@Composable
+private fun ProbePane(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        StructureBuilder(
+            params = state.params,
+            selected = state.selectedParam,
+            onSelect = { onUiEvent(BenchUiEvent.ParamSelected(it)) },
+            onChange = { p, v -> onUiEvent(BenchUiEvent.ProbeChanged(p, v)) },
+            onCommit = { onUiEvent(BenchUiEvent.ProbeCommitted) },
+            onBrush = { p, id -> onUiEvent(BenchUiEvent.BrushApplied(p, id)) },
+            reduction = state.reduction,
+            reduceMotion = state.reduceMotion,
+            enabled = state.busy != BenchBusy.Reducing,
+        )
+    }
+}
+
+/** Outputs now; Trace Replay docks here in Epic 6. */
+@Composable
+private fun TracePanel(state: BenchUiState) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (state.outputs.isNotEmpty()) {
+            MonoText(stringResource(Res.string.bench_outputs), style = MonoType.caption)
+            LaneOutputs(state.outputs, state.lanes, split = state.gauge.split)
+        }
+        MonoText(stringResource(Res.string.bench_trace_pending), style = MonoType.caption, maxLines = 3)
+    }
+}
+
+/** The thumb-zone dock: verdict, history, Gauge and Run bar. */
+@Composable
+private fun ControlDock(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit) {
+    val current = state.history.lastOrNull { it.isCurrent } ?: state.history.lastOrNull()
+    Column(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        VerdictBanner(
+            grade = current?.grade,
+            split = state.split,
+            reduction = state.reduction,
+            witness = state.witness,
+            contractMessage = state.contractMessage,
+            ghost = state.ghost,
+            reducing = state.busy == BenchBusy.Reducing,
+        )
+        ProbeHistoryStrip(state.history, onSelect = { onUiEvent(BenchUiEvent.HistorySelected(it)) })
+        val gauge = state.gauge
+        ProximityGauge(
+            proximity = { gauge.proximity },
+            gateIndex = gauge.gateIndex,
+            gateCount = gauge.gateCount,
+            gateText = gauge.gateText,
+            targetKind = gauge.targetKind,
+            split = gauge.split,
+            coarse = gauge.coarse,
+            onRevealGate = if (state.revealsLeft > 0 && gauge.gateLane != null) ({ onUiEvent(BenchUiEvent.RevealGate) }) else null,
+            gateLine = gauge.gateLine,
+            reduceMotion = state.reduceMotion,
+        )
+        RunBar(
+            busy = state.busy,
+            canRun = state.canRun,
+            canReduce = state.canReduce,
+            canUndo = state.canUndo,
+            canRedo = state.canRedo,
+            onRun = { onUiEvent(BenchUiEvent.RunPressed) },
+            onReduce = { onUiEvent(BenchUiEvent.ReducePressed) },
+            onSeal = { onUiEvent(BenchUiEvent.SealPressed) },
+            onUndo = { onUiEvent(BenchUiEvent.Undo) },
+            onRedo = { onUiEvent(BenchUiEvent.Redo) },
+        )
+    }
+}
+
+/** Expanded only: Trace, Debrief, Rulings, Tunnel and Capsule tabs. Only Trace has content in Epic 5. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun InspectorPane(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, modifier: Modifier = Modifier) {
+    val tabs = listOf(
+        InspectorTab.Trace to Res.string.bench_inspector_trace,
+        InspectorTab.Debrief to Res.string.bench_inspector_debrief,
+        InspectorTab.Rulings to Res.string.bench_inspector_rulings,
+        InspectorTab.Tunnel to Res.string.bench_inspector_tunnel,
+        InspectorTab.Capsule to Res.string.bench_inspector_capsule,
+    )
+    Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            tabs.forEach { (tab, label) ->
+                FilterChip(
+                    selected = tab == state.inspector,
+                    onClick = { onUiEvent(BenchUiEvent.InspectorSelected(tab)) },
+                    label = { Text(stringResource(label), style = MonoType.caption, color = BenchTokens.TextPrimary) },
+                    colors = FilterChipDefaults.filterChipColors(containerColor = BenchTokens.Surface, selectedContainerColor = BenchTokens.SurfaceRaised),
+                )
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (state.inspector == InspectorTab.Trace) {
+                TracePanel(state)
+            } else {
+                MonoText(stringResource(Res.string.bench_inspector_pending), style = MonoType.caption)
+            }
+        }
+    }
+}

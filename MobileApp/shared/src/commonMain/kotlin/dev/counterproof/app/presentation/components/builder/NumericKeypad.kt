@@ -1,0 +1,137 @@
+package dev.counterproof.app.presentation.components.builder
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.generated.resources.Res
+import dev.counterproof.app.generated.resources.keypad_cancel
+import dev.counterproof.app.generated.resources.keypad_clear
+import dev.counterproof.app.generated.resources.keypad_done
+import dev.counterproof.app.generated.resources.keypad_range
+import dev.counterproof.app.generated.resources.keypad_title
+import dev.counterproof.app.presentation.components.common.MonoText
+import dev.counterproof.app.presentation.theme.BenchTokens
+import dev.counterproof.app.presentation.theme.MonoType
+import org.jetbrains.compose.resources.stringResource
+
+/** Applies one keypad key to the text being typed: digits, `-` toggles the sign, `<` deletes. At most 20 characters. */
+internal fun keypadInput(text: String, key: Char): String = when (key) {
+    '-' -> if (text.startsWith("-")) text.drop(1) else "-$text"
+
+    '<' -> text.dropLast(1)
+
+    in '0'..'9' -> {
+        val digits = text.removePrefix("-")
+        val next = if (digits == "0") key.toString() else digits + key
+        if (next.length > 19) text else (if (text.startsWith("-")) "-" else "") + next
+    }
+
+    else -> text
+}
+
+/** The typed value when it parses and lies in `lo..hi`; null otherwise. */
+internal fun keypadValue(text: String, lo: Long, hi: Long): Long? = text.toLongOrNull()?.takeIf { it in lo..hi }
+
+/** A numeric keypad for an exact value in `lo..hi`. Done is enabled only for a value in range. */
+@Composable
+fun NumericKeypad(
+    title: String,
+    initial: Long,
+    lo: Long,
+    hi: Long,
+    onDone: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) { NumericKeypadContent(title, initial, lo, hi, onDone, onDismiss) }
+}
+
+/** The keypad body without its dialog window, for previews and embedding. */
+@Composable
+fun NumericKeypadContent(
+    title: String,
+    initial: Long,
+    lo: Long,
+    hi: Long,
+    onDone: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var text by remember { mutableStateOf(initial.toString()) }
+    val value = keypadValue(text, lo, hi)
+    run {
+        Column(
+            Modifier
+                .width(300.dp)
+                .background(BenchTokens.SurfaceRaised, RoundedCornerShape(16.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            MonoText(stringResource(Res.string.keypad_title, title), style = MonoType.value)
+            MonoText(stringResource(Res.string.keypad_range, lo.toString(), hi.toString()), style = MonoType.caption)
+            MonoText(
+                text.ifEmpty { " " },
+                modifier = Modifier.fillMaxWidth().background(BenchTokens.Surface, RoundedCornerShape(8.dp)).padding(12.dp).semantics { contentDescription = title },
+                style = MonoType.value.copy(fontSize = 24.sp),
+                color = if (value == null) BenchTokens.Contract else BenchTokens.TextPrimary,
+                maxLines = 1,
+            )
+            listOf("123", "456", "789", "-0<").forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { key ->
+                        OutlinedButton(onClick = { text = keypadInput(text, key) }, modifier = Modifier.weight(1f).heightIn(min = BenchTokens.MinTouch)) {
+                            Text(
+                                when (key) {
+                                    '-' -> "±"
+                                    '<' -> "⌫"
+                                    else -> key.toString()
+                                },
+                                style = MonoType.value,
+                            )
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { text = "" }) { Text(stringResource(Res.string.keypad_clear)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(Res.string.keypad_cancel)) }
+                Button(
+                    onClick = { value?.let(onDone) },
+                    enabled = value != null,
+                    colors = ButtonDefaults.buttonColors(containerColor = BenchTokens.GaugeFill, contentColor = BenchTokens.Surface),
+                ) { Text(stringResource(Res.string.keypad_done)) }
+            }
+        }
+    }
+}
+
+@Preview
+@Composable
+private fun NumericKeypadPreview() {
+    AppTheme(isDarkMode = true) {
+        NumericKeypadContent(title = "a[3]", initial = 9, lo = -1000, hi = 1000, onDone = {}, onDismiss = {})
+    }
+}

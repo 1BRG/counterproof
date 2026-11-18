@@ -1,20 +1,436 @@
 package dev.counterproof.app.presentation.screens.bench
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.counterproof.app.data.repository.BenchSessionHolder
+import dev.counterproof.app.data.repository.CaseRepository
+import dev.counterproof.app.data.repository.SessionRepository
+import dev.counterproof.app.data.repository.SettingsRepository
+import dev.counterproof.app.data.repository.WitnessRepository
+import dev.counterproof.app.domain.model.CaseSummary
+import dev.counterproof.app.domain.model.LaneInfo
+import dev.counterproof.app.engine.casefile.CaseSpec
+import dev.counterproof.app.engine.casefile.CompileOutcome
+import dev.counterproof.app.engine.casefile.CompiledCase
+import dev.counterproof.app.engine.debrief.AttemptGrade
+import dev.counterproof.app.engine.probe.Probe
+import dev.counterproof.app.engine.probe.ProbeValue
+import dev.counterproof.app.engine.proximity.GaugeReading
+import dev.counterproof.app.engine.run.BenchEngine
+import dev.counterproof.app.engine.run.RunOutcome
+import dev.counterproof.app.engine.shrink.ShrinkFrame
+import dev.counterproof.app.presentation.screens.bench.state.GhostReplayController
+import dev.counterproof.app.presentation.screens.bench.state.ProbeEditorState
+import dev.counterproof.app.presentation.screens.bench.state.RunController
+import dev.counterproof.app.util.Platform
+import dev.counterproof.app.util.extensions.nowEpochMillis
+import dev.counterproof.app.util.getPlatform
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.time.TimeSource
 
-/** Placeholder Bench ViewModel for Epic 0; Epic 5 wires it to `BenchEngine` and the repositories. */
-class BenchViewModel : ViewModel() {
+/**
+ * The Bench (blueprint Section 7.1). Observes the open case in [BenchSessionHolder], compiles it on [engineDispatcher]
+ * and owns three plain state holders per open case: [ProbeEditorState] (the probe and its undo stack), [RunController]
+ * (the Gauge pipeline, commits, reduction and persistence) and [GhostReplayController]. State changes go through
+ * `_uiState.update`; one-off effects (haptics) through [effects].
+ *
+ * A committed split is reduced at once ([autoReduce]); frames are paced by [reductionFrameMillis] so the Reduction
+ * theatre can play them (no pacing with reduced motion).
+ */
+class BenchViewModel(
+    private val sessionHolder: BenchSessionHolder,
+    private val cases: CaseRepository,
+    private val engine: BenchEngine,
+    private val sessions: SessionRepository,
+    private val witnesses: WitnessRepository,
+    private val settings: SettingsRepository,
+    private val engineDispatcher: CoroutineDispatcher,
+    private val clock: () -> Long = ::nowEpochMillis,
+    private val timeSource: TimeSource = TimeSource.Monotonic,
+    private val platform: String = platformName(),
+    private val reductionFrameMillis: Long = REDUCTION_FRAME_MS,
+    private val autoReduce: Boolean = true,
+) : ViewModel() {
     private val _uiState = MutableStateFlow(BenchUiState())
     val uiState: StateFlow<BenchUiState> = _uiState.asStateFlow()
 
+    private val _effects = Channel<BenchEffect>(Channel.BUFFERED)
+    val effects: Flow<BenchEffect> = _effects.receiveAsFlow()
+
+    private val ghost = GhostReplayController()
+    private var hapticsEnabled = true
+
+    /** The open case's state holders; main thread only. */
+    private var open: OpenCase? = null
+
+    private class OpenCase(
+        val controller: RunController,
+        val editor: ProbeEditorState,
+        val scope: CoroutineScope,
+        var lastCommitAt: Long,
+        var currentOrdinal: Int? = null,
+        var reducibleOrdinal: Int? = null,
+    )
+
+    init {
+        viewModelScope.launch {
+            settings.settings.filterNotNull().collect { s ->
+                hapticsEnabled = s.haptics
+                _uiState.update {
+                    it.copy(reduceMotion = s.reduceMotion, rigor = RatingUi(s.rigor.rating.roundToInt(), s.rigor.deviation.roundToInt()))
+                }
+            }
+        }
+        viewModelScope.launch { ghost.ghost.collect { g -> _uiState.update { it.copy(ghost = g) } } }
+        viewModelScope.launch {
+            sessionHolder.openCaseId.collectLatest { id ->
+                open = null
+                if (id == null) _uiState.update { fresh(it, loading = false) } else openCase(id)
+            }
+        }
+    }
+
     fun onUiEvent(event: BenchUiEvent) {
+        if (event !is BenchUiEvent.GhostSkipped) ghost.skip()
         when (event) {
-            is BenchUiEvent.OnOpenCase -> _uiState.update { it.copy(openCaseId = event.caseId) }
-            BenchUiEvent.OnCloseCase -> _uiState.update { it.copy(openCaseId = null) }
+            is BenchUiEvent.ProbeChanged -> onProbeChanged(event.param, event.value)
+
+            BenchUiEvent.ProbeCommitted -> withOpen { if (it.editor.commit()) runCommit(it, viaBrush = null) }
+
+            BenchUiEvent.RunPressed -> withOpen {
+                if (_uiState.value.busy == BenchBusy.Idle) {
+                    it.editor.commit()
+                    runCommit(it, viaBrush = null)
+                }
+            }
+
+            is BenchUiEvent.BrushApplied -> onBrush(event.param, event.brushId)
+
+            is BenchUiEvent.ParamSelected -> _uiState.update { it.copy(selectedParam = event.index.coerceIn(0, max(0, it.params.size - 1))) }
+
+            is BenchUiEvent.LaneSelected -> _uiState.update { it.copy(selectedLane = event.index.coerceIn(0, max(0, it.lanes.size - 1))) }
+
+            is BenchUiEvent.LaneVisibilityToggled -> _uiState.update { s ->
+                val lanes = s.lanes.map { if (it.index == event.index) it.copy(visible = !it.visible) else it }
+                if (lanes.none { it.visible }) s else s.copy(lanes = lanes)
+            }
+
+            is BenchUiEvent.HistorySelected -> onHistorySelected(event.ordinal)
+
+            is BenchUiEvent.PanelSelected -> _uiState.update { it.copy(panel = event.panel) }
+
+            is BenchUiEvent.InspectorSelected -> _uiState.update { it.copy(inspector = event.tab) }
+
+            BenchUiEvent.Undo -> withOpen { o -> if (idle()) o.editor.undo()?.let { probeReplaced(o, it) } }
+
+            BenchUiEvent.Redo -> withOpen { o -> if (idle()) o.editor.redo()?.let { probeReplaced(o, it) } }
+
+            BenchUiEvent.ReducePressed -> withOpen { o -> if (idle()) o.reducibleOrdinal?.let { startReduction(o, it) } }
+
+            BenchUiEvent.RevealGate -> onReveal()
+
+            BenchUiEvent.GhostSkipped -> ghost.skip()
+
+            BenchUiEvent.AbandonCase -> withOpen { o ->
+                o.scope.launch {
+                    o.controller.abandon()
+                    sessionHolder.close()
+                }
+            }
+
+            // Seams for later epics: Seal (7), Debrief (7), Replay (6), the Arbitrate fuzzer (8). The Run bar keeps
+            // their controls disabled until then.
+            BenchUiEvent.SealPressed, BenchUiEvent.OpenDebrief, BenchUiEvent.OpenReplay, BenchUiEvent.ToggleFuzz -> Unit
+        }
+    }
+
+    // ── Case lifecycle ──────────────────────────────────────────────────────────
+
+    private suspend fun openCase(id: String): Unit = coroutineScope {
+        _uiState.update { fresh(it, loading = true) }
+        val spec = cases.loadSpec(id).getOrNull()
+        if (spec == null) {
+            _uiState.update { it.copy(loading = false, error = "Case $id is not installed.") }
+            return@coroutineScope
+        }
+        val summary = cases.getCase(id).getOrNull()
+        val laneInfos = cases.getLanes(id).getOrNull().orEmpty()
+        val compiled = when (val r = withContext(engineDispatcher) { engine.compile(spec) }) {
+            is CompileOutcome.Success -> r.case
+
+            is CompileOutcome.Failure -> {
+                val first = r.diagnostics.firstOrNull()
+                val detail = first?.let { "${it.file}:${it.diagnostic.span.line}: ${it.diagnostic.message}" } ?: "unknown error"
+                _uiState.update { it.copy(loading = false, error = "Case $id does not compile ($detail).") }
+                return@coroutineScope
+            }
+        }
+        val appSettings = settings.current()
+        settings.update { it.copy(lastCaseId = id) }
+
+        val controller = RunController(
+            engine = engine,
+            case = compiled,
+            sessions = sessions,
+            witnesses = witnesses,
+            sessionSeed = appSettings.sessionSeed,
+            platform = platform,
+            engineDispatcher = engineDispatcher,
+            clock = clock,
+            timeSource = timeSource,
+            onHaptic = ::haptic,
+        )
+        val editor = ProbeEditorState(controller.initialProbe())
+        val o = OpenCase(controller, editor, this, lastCommitAt = clock())
+        open = o
+        _uiState.update {
+            it.copy(
+                loading = false,
+                case = header(compiled, summary),
+                lanes = lanes(compiled, spec, laneInfos, closed = summary?.isClosed == true),
+                params = compiled.schema.params.mapIndexed { i, p ->
+                    ParamUi(p.name, p.type, editor.probe.value.values[i], p.builderMax, controller.brushes(i).map { b -> BrushUi(b.id, b.label) })
+                },
+            )
+        }
+        launch { controller.readings(editor.probe).collect { r -> _uiState.update { it.withReading(r) } } }
+        launch { controller.coarse.collect { c -> _uiState.update { it.copy(gauge = it.gauge.copy(coarse = c)) } } }
+        awaitCancellation()
+    }
+
+    // ── Probe editing ───────────────────────────────────────────────────────────
+
+    private fun onProbeChanged(param: Int, value: ProbeValue) = withOpen { o ->
+        if (_uiState.value.busy == BenchBusy.Reducing) return@withOpen
+        o.editor.edit(param, value)
+        _uiState.update { it.copy(params = it.params.withProbe(o.editor.probe.value), reduction = null) }
+    }
+
+    private fun onBrush(param: Int, brushId: String) = withOpen { o ->
+        if (!idle()) return@withOpen
+        val current = o.editor.probe.value
+        val spec = _uiState.value.params.getOrNull(param) ?: return@withOpen
+        val target = max(RunController.elementsOf(current.values[param]), DEFAULT_BRUSH_SIZE)
+        val size = spec.builderMax?.let { min(target, it) } ?: target
+        val next = o.controller.applyBrush(current, param, brushId, size) ?: return@withOpen
+        o.editor.set(next)
+        _uiState.update { it.copy(params = it.params.withProbe(next), selectedParam = param, reduction = null) }
+        if (o.editor.commit()) runCommit(o, viaBrush = brushId)
+    }
+
+    private fun onHistorySelected(ordinal: Int) = withOpen { o ->
+        if (!idle()) return@withOpen
+        val attempt = o.controller.attempts.getOrNull(ordinal - 1) ?: return@withOpen
+        o.currentOrdinal = ordinal
+        o.editor.set(attempt.probe)
+        _uiState.update { it.copy(params = it.params.withProbe(attempt.probe), history = history(o), reduction = null) }
+    }
+
+    private fun probeReplaced(o: OpenCase, probe: Probe) {
+        _uiState.update {
+            it.copy(params = it.params.withProbe(probe), canUndo = o.editor.canUndo, canRedo = o.editor.canRedo, reduction = null)
+        }
+    }
+
+    private fun onReveal() = withOpen { o ->
+        val state = _uiState.value
+        val lane = state.gauge.gateLane ?: return@withOpen
+        if (state.revealsLeft <= 0 || state.gauge.gateText != null) return@withOpen
+        _uiState.update { it.copy(revealsLeft = it.revealsLeft - 1) }
+        o.scope.launch {
+            o.controller.reveal(lane)
+            val reading = o.controller.gauge(o.editor.probe.value)
+            _uiState.update { it.withReading(reading) }
+        }
+    }
+
+    // ── Commit and reduce ───────────────────────────────────────────────────────
+
+    private fun runCommit(o: OpenCase, viaBrush: String?) {
+        if (!idle()) return
+        val probe = o.editor.committed
+        val now = clock()
+        val think = (now - o.lastCommitAt).coerceAtLeast(0)
+        o.lastCommitAt = now
+        _uiState.update { it.copy(busy = BenchBusy.Running, canUndo = o.editor.canUndo, canRedo = o.editor.canRedo) }
+        o.scope.launch {
+            val commit = o.controller.commit(probe, viaBrush, think)
+            val ordinal = commit.attempt.ordinal
+            o.currentOrdinal = ordinal
+            val split = commit.outcome.split != null
+            if (split) o.reducibleOrdinal = ordinal
+            _uiState.update {
+                it.withReading(commit.outcome.reading).copy(
+                    busy = BenchBusy.Idle,
+                    history = history(o),
+                    split = splitUi(o.controller, commit.outcome),
+                    canReduce = o.reducibleOrdinal != null,
+                )
+            }
+            if (split && autoReduce) startReduction(o, ordinal)
+        }
+    }
+
+    private fun startReduction(o: OpenCase, ordinal: Int) {
+        val frames = o.controller.reduce(ordinal) ?: return
+        val attempt = o.controller.attempts[ordinal - 1]
+        o.reducibleOrdinal = null
+        _uiState.update {
+            it.copy(
+                busy = BenchBusy.Reducing,
+                canReduce = false,
+                reduction = ReductionUi(attempt.probe, null, "", attempt.elements, attempt.elements, evaluations = 0, frame = 0),
+            )
+        }
+        o.scope.launch {
+            var last: ShrinkFrame? = null
+            var index = 0
+            frames.collect { f ->
+                last = f
+                index++
+                _uiState.update { s ->
+                    s.copy(
+                        reduction = ReductionUi(
+                            probe = f.probe,
+                            previous = s.reduction?.probe,
+                            pass = f.pass,
+                            fromElements = attempt.elements,
+                            toElements = f.sizeAfter.elements,
+                            evaluations = f.evaluations,
+                            frame = index,
+                            done = f.done,
+                            minimal = f.minimal,
+                        ),
+                    )
+                }
+                if (!f.done && !_uiState.value.reduceMotion && reductionFrameMillis > 0) delay(reductionFrameMillis)
+            }
+            val final = last ?: return@launch
+            val witness = o.controller.recordWitness(ordinal, final)
+            o.editor.set(witness.minimalProbe)
+            o.editor.commit()
+            _uiState.update {
+                it.copy(
+                    busy = BenchBusy.Idle,
+                    params = it.params.withProbe(witness.minimalProbe),
+                    history = history(o),
+                    canUndo = o.editor.canUndo,
+                    canRedo = o.editor.canRedo,
+                    witness = WitnessUi(
+                        id = witness.id,
+                        foundElements = attempt.elements,
+                        minimalElements = final.sizeAfter.elements,
+                        minimal = witness.isMinimal,
+                        minimalText = RunController.probeText(witness.minimalProbe),
+                    ),
+                )
+            }
+        }
+    }
+
+    // ── Helpers ─────────────────────────────────────────────────────────────────
+
+    private inline fun withOpen(block: (OpenCase) -> Unit) {
+        open?.let(block)
+    }
+
+    private fun idle(): Boolean = _uiState.value.busy == BenchBusy.Idle
+
+    private fun haptic(kind: HapticKind) {
+        if (hapticsEnabled) _effects.trySend(BenchEffect.Haptic(kind))
+    }
+
+    private fun history(o: OpenCase): List<AttemptChipUi> = o.controller.attempts.map { a ->
+        AttemptChipUi(a.ordinal, AttemptGrade.fromName(a.grade), a.proximity, isCurrent = a.ordinal == o.currentOrdinal)
+    }
+
+    companion object {
+        /** How long the Reduction theatre shows each accepted frame. */
+        const val REDUCTION_FRAME_MS = 220L
+
+        /** Elements a generating brush draws when the current value is smaller. */
+        const val DEFAULT_BRUSH_SIZE = 8
+
+        fun platformName(): String = when (getPlatform()) {
+            Platform.Android -> "android"
+            Platform.Desktop -> "desktop"
+        }
+
+        /** A clean state for a new case that keeps the settings-derived fields. */
+        private fun fresh(current: BenchUiState, loading: Boolean) = BenchUiState(
+            loading = loading,
+            ghost = current.ghost,
+            rigor = current.rigor,
+            reduceMotion = current.reduceMotion,
+        )
+
+        private fun header(case: CompiledCase, summary: CaseSummary?): CaseHeaderUi {
+            val m = case.manifest
+            return CaseHeaderUi(
+                id = m.id,
+                title = m.title,
+                statement = m.statement,
+                claim = m.claim,
+                family = m.family,
+                resilience = (summary?.resilience?.rating ?: m.resilience).roundToInt(),
+                closed = summary?.isClosed == true,
+            )
+        }
+
+        private fun lanes(case: CompiledCase, spec: CaseSpec, stored: List<LaneInfo>, closed: Boolean): List<LaneUi> = case.lanes.map { lane ->
+            val info = stored.firstOrNull { it.ordinal == lane.index }
+            val source = info?.sourceText ?: spec.laneSources[lane.index]
+            LaneUi(
+                index = lane.index,
+                label = lane.label,
+                role = lane.role,
+                sealed = lane.sealed,
+                struck = info?.isStruck == true,
+                lines = if (lane.sealed && !closed) emptyList() else source.trimEnd().lines(),
+            )
+        }
+
+        private fun List<ParamUi>.withProbe(probe: Probe): List<ParamUi> = mapIndexed { i, p -> probe.values.getOrNull(i)?.let { p.copy(value = it) } ?: p }
+
+        private fun BenchUiState.withReading(r: GaugeReading): BenchUiState = copy(
+            gauge = GaugeUi(
+                proximity = r.proximity,
+                gateIndex = r.gateIndex,
+                gateCount = r.gateCount,
+                gateText = r.gateText,
+                gateLane = r.gateLane,
+                gateLine = r.gateLine,
+                targetKind = r.targetKind,
+                split = r.split,
+                valid = r.valid,
+                coarse = gauge.coarse,
+            ),
+            contractMessage = if (r.valid) null else r.gateText,
+            outputs = r.outputs.map { OutputChipUi(it.lane, it.text, it.trapped, it.block) },
+        )
+
+        private fun splitUi(controller: RunController, outcome: RunOutcome): SplitUi? {
+            val split = outcome.split ?: return null
+            val text = outcome.lanes.joinToString(" · ") { "${controller.case.lanes[it.lane].label} ${it.valueText}" }
+            return SplitUi(RunController.splitKindOf(split), text)
         }
     }
 }
