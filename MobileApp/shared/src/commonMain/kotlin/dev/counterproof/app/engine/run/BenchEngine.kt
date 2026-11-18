@@ -1,5 +1,13 @@
 package dev.counterproof.app.engine.run
 
+import dev.counterproof.app.engine.capsule.CapsuleLane
+import dev.counterproof.app.engine.capsule.CapsuleOrigin
+import dev.counterproof.app.engine.capsule.CapsuleSplitKind
+import dev.counterproof.app.engine.capsule.CapsuleVerifier
+import dev.counterproof.app.engine.capsule.LaneSeal
+import dev.counterproof.app.engine.capsule.ProofCapsule
+import dev.counterproof.app.engine.capsule.SplitSummary
+import dev.counterproof.app.engine.capsule.VerifyOutcome
 import dev.counterproof.app.engine.casefile.CaseCompiler
 import dev.counterproof.app.engine.casefile.CaseSpec
 import dev.counterproof.app.engine.casefile.Claim
@@ -8,6 +16,7 @@ import dev.counterproof.app.engine.casefile.CompiledCase
 import dev.counterproof.app.engine.casefile.Guard
 import dev.counterproof.app.engine.fuzz.guards.GuardCheck
 import dev.counterproof.app.engine.fuzz.guards.GuardViolation
+import dev.counterproof.app.engine.kite.Kite
 import dev.counterproof.app.engine.probe.ContractResult
 import dev.counterproof.app.engine.probe.InputSchema
 import dev.counterproof.app.engine.probe.ParamType
@@ -35,9 +44,12 @@ import dev.counterproof.app.engine.slice.ForkRequest
 import dev.counterproof.app.engine.slice.ForkResult
 import dev.counterproof.app.engine.slice.TraceAlignment
 import dev.counterproof.app.engine.slice.WhatIfFork
+import dev.counterproof.app.engine.tunnel.ProbeRecipe
+import dev.counterproof.app.engine.tunnel.RecipeExpander
 import dev.counterproof.app.engine.vm.RunConfig
 import dev.counterproof.app.engine.vm.TrapKind
 import dev.counterproof.app.engine.vm.VmState
+import dev.counterproof.app.engine.vm.trace.ScrubLimits
 import dev.counterproof.app.engine.vm.trace.TraceRecorder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
@@ -53,11 +65,11 @@ import kotlinx.coroutines.flow.flow
  * - [run]: a committed probe with full results; with a session, its outcomes join the coverage frontier.
  * - [reduce]: a cold flow of [ShrinkFrame]s shrinking a witness under a [FailureSignature].
  * - [record]: a probe recorded forensically for Trace Replay and the slicer; [fork] runs a what-if fork of it.
+ * - [seal]: a splitting probe as a [ProofCapsule]; [verify] re-runs a capsule from its embedded sources.
  *
  * The remaining facade functions arrive with the engines they front, with these signatures:
  * `fuzz(case, config: FuzzConfig): Flow<FuzzEvent>` (Epic 8),
- * `sweep(case, lane, family, sizes, seed): Flow<SweepPoint>` (Epic 9), `seal(case, probe, origin): ProofCapsule` and
- * `verify(capsule): VerifyOutcome` (Epic 7).
+ * `sweep(case, lane, family, sizes, seed): Flow<SweepPoint>` (Epic 9).
  *
  * [parallelism] is the worker count of the parallel engines (the fuzzer); [guardCheck] decides per-probe guards.
  */
@@ -208,6 +220,82 @@ class BenchEngine(val parallelism: Int = 1, private val guardCheck: GuardCheck =
         val usable = candidates.filter { (a, b) -> (minOf(a, b) to maxOf(a, b)) in aligned && lanes.any { it.lane == a } && lanes.any { it.lane == b } }
         fun run(lane: Int) = lanes.first { it.lane == lane }.run
         return usable.firstOrNull { (a, b) -> !BehaviourSignature.same(run(a), run(b)) } ?: usable.firstOrNull()
+    }
+
+    /**
+     * Seals [probe] as a [ProofCapsule]: runs every lane with [RunConfig.Standard], records each lane's [LaneSeal]
+     * (result or trap, steps, fuel, trace hash) and a [SplitSummary], and embeds the case's claim, schema, contract and
+     * lane sources with `Kite.VM_VERSION`. An output split whose pair is aligned also records forensically to name the
+     * first divergence (step, line, text); otherwise the summary lists each lane's output, the cost against the budget,
+     * or the guard detail.
+     *
+     * With a Stress [recipe], the capsule stores the recipe instead of the data; the recipe must expand to [probe].
+     *
+     * @throws IllegalArgumentException when the contract rejects the probe, the lanes do not split, or [recipe] does not
+     * expand to [probe].
+     */
+    fun seal(case: CompiledCase, probe: Probe, origin: CapsuleOrigin, note: String? = null, recipe: ProbeRecipe? = null): ProofCapsule {
+        val sizeParam = sizeParamName(case)
+        if (recipe != null) {
+            require(expand(case, recipe) == probe) { "The recipe ${recipe.family}@${recipe.size} does not expand to the sealed probe" }
+        }
+        val outcome = run(case, probe, RunConfig.Standard)
+        val contract = outcome.contract
+        if (contract is ContractResult.Violation) throw IllegalArgumentException("The contract rejects the probe: ${contract.message}")
+        val split = requireNotNull(outcome.split) { "The lanes do not split on this probe" }
+        val expected = outcome.lanes.map { run ->
+            val hash = checkNotNull(run.traceHash) { "Lane ${run.lane} ran without a trace hash" }
+            LaneSeal(run.lane, run.result?.hex, run.trap?.kind, run.steps, run.fuel, hash.hi, hash.lo)
+        }
+        return ProofCapsule(
+            vmVersion = Kite.VM_VERSION,
+            caseId = case.id,
+            title = case.manifest.title,
+            claim = case.manifest.claim,
+            schema = case.schema,
+            contractSource = case.spec.contractSource,
+            lanes = case.lanes.map { CapsuleLane(it.label, it.role, it.sealed, case.spec.laneSources[it.index]) },
+            probe = if (recipe == null) probe else null,
+            recipe = recipe,
+            expected = expected,
+            split = summarize(case, outcome, split),
+            origin = origin,
+            note = note,
+            budget = case.manifest.budget,
+            sizeParam = sizeParam,
+            guards = case.guards,
+            hashHint = case.manifest.hashHint,
+        )
+    }
+
+    /** The probe [recipe] expands to on [case] (see [RecipeExpander]); null when it does not expand. */
+    fun expand(case: CompiledCase, recipe: ProbeRecipe): Probe? = RecipeExpander.expand(recipe, case.schema, sizeParamName(case), case.manifest.hashHint)
+
+    /** Re-runs [capsule] from its embedded sources on this device (see [CapsuleVerifier]). */
+    fun verify(capsule: ProofCapsule): VerifyOutcome = CapsuleVerifier(this).verify(capsule)
+
+    private fun sizeParamName(case: CompiledCase): String? = (case.claim as? Claim.Stress)?.let { case.schema.params.getOrNull(it.sizeParam)?.name } ?: case.manifest.sizeParam
+
+    private fun summarize(case: CompiledCase, outcome: RunOutcome, split: Split): SplitSummary = when (split) {
+        is Split.Output -> {
+            val small = outcome.lanes.all { it.steps <= ScrubLimits.MAX_SCRUB_STEPS }
+            val divergence = if (small) record(case, outcome.probe).firstDivergence else null
+            if (divergence != null) {
+                SplitSummary(CapsuleSplitKind.OUTPUT, listOf(divergence.laneA, divergence.laneB), divergence.stepA, divergence.line, divergence.what)
+            } else {
+                SplitSummary(
+                    kind = CapsuleSplitKind.OUTPUT,
+                    lanes = split.partition.blocks.mapNotNull { it.firstOrNull() },
+                    text = outcome.lanes.joinToString(" · ") { "${case.lanes[it.lane].label} ${it.valueText}" },
+                )
+            }
+        }
+
+        is Split.State -> SplitSummary(CapsuleSplitKind.STATE, listOf(split.laneA, split.laneB), split.stepA, split.line, split.what)
+
+        is Split.Cost -> SplitSummary(CapsuleSplitKind.COST, listOf(split.lane), text = "${case.lanes[split.lane].label} spent ${split.fuel} of ${split.budget}")
+
+        is Split.Guarded -> SplitSummary(CapsuleSplitKind.GUARD, listOf(split.violation.lane), text = split.violation.detail)
     }
 
     /** The empty probe a case opens with: every parameter at its schema default. */

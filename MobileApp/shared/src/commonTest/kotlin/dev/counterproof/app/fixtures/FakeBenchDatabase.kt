@@ -1,18 +1,28 @@
 package dev.counterproof.app.fixtures
 
 import dev.counterproof.app.data.BackgroundExecutor
+import dev.counterproof.app.data.repository.CapsuleRepository
 import dev.counterproof.app.data.repository.CaseRepository
+import dev.counterproof.app.data.repository.RatingRepository
 import dev.counterproof.app.data.repository.SessionRepository
+import dev.counterproof.app.data.repository.SettingsRepository
+import dev.counterproof.app.data.repository.SuiteRepository
 import dev.counterproof.app.data.repository.WitnessRepository
+import dev.counterproof.app.data.source.local.dao.CapsuleDao
 import dev.counterproof.app.data.source.local.dao.CaseDao
+import dev.counterproof.app.data.source.local.dao.DistilledSuiteDao
 import dev.counterproof.app.data.source.local.dao.LaneDao
 import dev.counterproof.app.data.source.local.dao.ProbeAttemptDao
+import dev.counterproof.app.data.source.local.dao.RatingHistoryDao
 import dev.counterproof.app.data.source.local.dao.SessionDao
 import dev.counterproof.app.data.source.local.dao.WitnessDao
+import dev.counterproof.app.data.source.local.entity.CapsuleEntity
 import dev.counterproof.app.data.source.local.entity.CaseEntity
+import dev.counterproof.app.data.source.local.entity.DistilledSuiteEntity
 import dev.counterproof.app.data.source.local.entity.FamilyStatRow
 import dev.counterproof.app.data.source.local.entity.LaneEntity
 import dev.counterproof.app.data.source.local.entity.ProbeAttemptEntity
+import dev.counterproof.app.data.source.local.entity.RatingHistoryEntity
 import dev.counterproof.app.data.source.local.entity.SessionEntity
 import dev.counterproof.app.data.source.local.entity.WitnessEntity
 import kotlinx.coroutines.flow.Flow
@@ -22,7 +32,7 @@ import kotlinx.coroutines.flow.update
 import kotlin.coroutines.CoroutineContext
 
 /**
- * In-memory stand-ins for the five Bench DAOs, so commonTest (JVM and Android host) can drive the real repositories
+ * In-memory stand-ins for the five Bench DAOs and the rating, capsule and suite DAOs, so commonTest (JVM and Android host) can drive the real repositories
  * without Room. Queries mirror the SQL orderings of the real DAOs.
  */
 class FakeBenchDatabase {
@@ -31,6 +41,9 @@ class FakeBenchDatabase {
     val sessions = MutableStateFlow<Map<String, SessionEntity>>(emptyMap())
     val attempts = MutableStateFlow<Map<String, ProbeAttemptEntity>>(emptyMap())
     val witnesses = MutableStateFlow<Map<String, WitnessEntity>>(emptyMap())
+    val ratingRows = MutableStateFlow<List<RatingHistoryEntity>>(emptyList())
+    val capsules = MutableStateFlow<Map<String, CapsuleEntity>>(emptyMap())
+    val suites = MutableStateFlow<Map<String, DistilledSuiteEntity>>(emptyMap())
 
     val caseDao: CaseDao = object : CaseDao {
         override suspend fun upsert(entity: CaseEntity) = cases.update { it + (entity.id to entity) }
@@ -110,6 +123,39 @@ class FakeBenchDatabase {
         override suspend fun getBySession(sessionId: String) = witnesses.value.values.filter { it.sessionId == sessionId }.sortedByDescending { it.createdAt }
         override suspend fun minimalForCase(caseId: String) = witnesses.value.values.filter { it.caseId == caseId && it.isMinimal }.maxByOrNull { it.createdAt }
     }
+
+    val ratingHistoryDao: RatingHistoryDao = object : RatingHistoryDao {
+        override suspend fun insert(row: RatingHistoryEntity): Long {
+            var seq = 0L
+            ratingRows.update { rows ->
+                seq = (rows.maxOfOrNull { it.seq } ?: 0L) + 1
+                rows + row.copy(seq = seq)
+            }
+            return seq
+        }
+        override fun observe(actorId: String): Flow<List<RatingHistoryEntity>> = ratingRows.map { rows -> rows.filter { it.actorId == actorId }.sortedBy { it.seq } }
+        override suspend fun latest(actorId: String) = ratingRows.value.filter { it.actorId == actorId }.maxByOrNull { it.seq }
+    }
+
+    val capsuleDao: CapsuleDao = object : CapsuleDao {
+        override suspend fun upsert(entity: CapsuleEntity) = capsules.update { it + (entity.id to entity) }
+        override suspend fun getById(id: String) = capsules.value[id]
+        override fun observeAll(): Flow<List<CapsuleEntity>> = capsules.map { m -> m.values.sortedWith(compareByDescending<CapsuleEntity> { it.createdAt }.thenBy { it.id }) }
+        override suspend fun findByToken(token: String) = capsules.value.values.firstOrNull { it.token == token }
+    }
+
+    val distilledSuiteDao: DistilledSuiteDao = object : DistilledSuiteDao {
+        override suspend fun upsert(entity: DistilledSuiteEntity) = suites.update { it + (entity.id to entity) }
+        override suspend fun getById(id: String) = suites.value[id]
+        override suspend fun latestForCase(caseId: String) = suites.value.values.filter { it.caseId == caseId }.sortedWith(compareByDescending<DistilledSuiteEntity> { it.createdAt }.thenBy { it.id }).firstOrNull()
+        override fun observeAll(): Flow<List<DistilledSuiteEntity>> = suites.map { m -> m.values.sortedWith(compareByDescending<DistilledSuiteEntity> { it.createdAt }.thenBy { it.id }) }
+    }
+
+    fun ratingRepository(context: CoroutineContext, settings: SettingsRepository) = RatingRepository(settings, ratingHistoryDao, BackgroundExecutor(context))
+
+    fun capsuleRepository(context: CoroutineContext) = CapsuleRepository(capsuleDao, BackgroundExecutor(context))
+
+    fun suiteRepository(context: CoroutineContext) = SuiteRepository(distilledSuiteDao, BackgroundExecutor(context))
 
     fun caseRepository(context: CoroutineContext) = CaseRepository(caseDao, laneDao, BackgroundExecutor(context))
 

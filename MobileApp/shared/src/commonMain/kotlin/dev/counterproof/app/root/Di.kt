@@ -3,21 +3,32 @@ package dev.counterproof.app.root
 import dev.counterproof.app.data.BackgroundExecutor
 import dev.counterproof.app.data.corpus.CorpusInstaller
 import dev.counterproof.app.data.repository.BenchSessionHolder
+import dev.counterproof.app.data.repository.CapsuleRepository
 import dev.counterproof.app.data.repository.CaseRepository
+import dev.counterproof.app.data.repository.RatingRepository
 import dev.counterproof.app.data.repository.SessionRepository
 import dev.counterproof.app.data.repository.SettingsRepository
+import dev.counterproof.app.data.repository.SuiteRepository
 import dev.counterproof.app.data.repository.WitnessRepository
 import dev.counterproof.app.data.source.preferences.PreferencesDataStoreProvider
 import dev.counterproof.app.data.source.preferences.UserPreferences
 import dev.counterproof.app.data.source.preferences.UserPreferencesImpl
 import dev.counterproof.app.data.source.remote.HttpClientFactory
+import dev.counterproof.app.domain.usecase.ConcludeSessionUseCase
 import dev.counterproof.app.domain.usecase.InstallCorpusUseCase
+import dev.counterproof.app.domain.usecase.SealWitnessUseCase
+import dev.counterproof.app.domain.usecase.VerifyCapsuleUseCase
+import dev.counterproof.app.engine.capsule.CapsuleCodec
+import dev.counterproof.app.engine.capsule.CapsuleVerifier
+import dev.counterproof.app.engine.debrief.AttemptClassifier
+import dev.counterproof.app.engine.rating.Glicko2
 import dev.counterproof.app.engine.run.BenchEngine
 import dev.counterproof.app.presentation.screens.bench.BenchViewModel
 import dev.counterproof.app.presentation.screens.docket.DocketViewModel
 import dev.counterproof.app.presentation.screens.lab.LabViewModel
 import dev.counterproof.app.presentation.screens.ledger.LedgerViewModel
 import dev.counterproof.app.presentation.screens.replay.ReplayViewModel
+import dev.counterproof.app.util.AppUtil
 import dev.counterproof.app.util.ApplicationScope
 import dev.counterproof.app.util.defaultAsyncDispatcher
 import dev.counterproof.app.util.logging.Logger
@@ -50,6 +61,10 @@ private val domainModule = module {
 // Pure engine services: stateless or internally confined, safe as singletons.
 private val engineModule = module {
     single { BenchEngine(parallelism = platformEngineParallelism()) }
+    single { Glicko2() }
+    single { AttemptClassifier }
+    single { CapsuleCodec }
+    single { CapsuleVerifier(get()) }
 }
 
 // Infrastructure + repositories: scopes/dispatchers, preferences, network and loggers.
@@ -76,6 +91,9 @@ private val dataModule = module {
     single { SessionRepository(get(), get(), get()) }
     singleOf(::WitnessRepository)
     single { BenchSessionHolder() } // StateFlow<String?> of the open case id
+    single { RatingRepository(get(), get(), get()) }
+    singleOf(::CapsuleRepository)
+    singleOf(::SuiteRepository)
 
     // Bundled corpus
     single { CorpusInstaller(get(), get(), get()) }
@@ -84,6 +102,29 @@ private val dataModule = module {
 // Use cases that coordinate two or more repositories with the engine. No pass-through use cases.
 private val useCaseModule = module {
     factoryOf(::InstallCorpusUseCase)
+    // Single: its mutex serialises concurrent conclusions of the same session.
+    single { ConcludeSessionUseCase(get(), get(), get(), get(), get(), get()) }
+    factory {
+        SealWitnessUseCase(
+            cases = get(),
+            witnesses = get(),
+            capsules = get(),
+            engine = get(),
+            engineDispatcher = Dispatchers.Default, // CPU-bound: reduce, seal and verify
+            codec = get(),
+            verifier = get(),
+            appVersion = get<AppUtil>().getAppVersionInfo(),
+        )
+    }
+    factory {
+        VerifyCapsuleUseCase(
+            capsules = get(),
+            cases = get(),
+            verifier = get(),
+            engineDispatcher = Dispatchers.Default,
+            codec = get(),
+        )
+    }
 }
 
 // ViewModels, scoped per NavEntry.
