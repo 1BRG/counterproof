@@ -1,0 +1,175 @@
+package dev.counterproof.app.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.withKeyDown
+import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.presentation.navigation.AppWindowClass
+import dev.counterproof.app.presentation.screens.bench.BenchPreviewData
+import dev.counterproof.app.presentation.screens.bench.BenchScreen
+import dev.counterproof.app.presentation.screens.bench.BenchUiEvent
+import dev.counterproof.app.presentation.screens.bench.BenchUiState
+import dev.counterproof.app.presentation.screens.bench.DebriefSummaryUi
+import dev.counterproof.app.presentation.screens.bench.InspectorTab
+import dev.counterproof.app.presentation.screens.debrief.DebriefPreviewData
+import dev.counterproof.app.presentation.screens.debrief.DebriefScreen
+import dev.counterproof.app.presentation.screens.debrief.DebriefUiEvent
+import dev.counterproof.app.presentation.screens.debrief.DebriefUiState
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/** The pure Debrief overload from [DebriefPreviewData], and the Bench's Debrief and Seal wiring, rendered headlessly. */
+@OptIn(ExperimentalTestApi::class)
+class DebriefScreenUiTest {
+    private fun ComposeUiTest.debrief(state: DebriefUiState = DebriefPreviewData.concluded, windowClass: AppWindowClass = AppWindowClass.Compact): MutableList<DebriefUiEvent> {
+        val events = mutableListOf<DebriefUiEvent>()
+        setContent {
+            AppTheme(isDarkMode = true) {
+                DebriefScreen(uiState = state, onUiEvent = { events += it }, windowClass = windowClass)
+            }
+        }
+        return events
+    }
+
+    private fun ComposeUiTest.bench(state: BenchUiState, windowClass: AppWindowClass = AppWindowClass.Compact): MutableList<BenchUiEvent> {
+        val events = mutableListOf<BenchUiEvent>()
+        setContent {
+            AppTheme(isDarkMode = true) {
+                BenchScreen(uiState = state, onUiEvent = { events += it }, windowClass = windowClass)
+            }
+        }
+        return events
+    }
+
+    private val concludedBench = BenchPreviewData.split.copy(
+        lastSessionId = "s1",
+        debrief = DebriefSummaryUi("s1", efficiency = 83, ratingBefore = 1500, ratingAfter = 1562, band = "Auditor"),
+    )
+
+    @Test
+    fun `the debrief shows every grade, efficiency and the rigor change`() = runComposeUiTest {
+        debrief()
+
+        onNodeWithContentDescription("Rigor change").assertIsDisplayed()
+        onNodeWithText("Rigor 1500? → 1562?").assertIsDisplayed()
+        onNodeWithText("+62 · Auditor").assertIsDisplayed()
+        onNodeWithText("Efficiency 83").assertIsDisplayed()
+        onNodeWithText("4 of 4 probes valid · par 6").assertIsDisplayed()
+        onNodeWithText("Your witness [0, 0] · 2 elements · minimal").assertIsDisplayed()
+        onNodeWithText("As small as the reference witness").performScrollTo().assertIsDisplayed()
+        onNodeWithText("Case Resilience 950 → 938").performScrollTo().assertIsDisplayed()
+        onNodeWithContentDescription("Probe 4").performScrollTo()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Witness"))
+        onNodeWithContentDescription("Probe 3")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "NearMiss"))
+        onNodeWithText("100% · reducible by 78%").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `seal, replay and next case emit their events, distill and bout are seams`() = runComposeUiTest {
+        val events = debrief()
+
+        onNodeWithText("Seal").performScrollTo().performClick()
+        onNodeWithText("Open replay").performScrollTo().performClick()
+        onNodeWithText("Next case").performScrollTo().performClick()
+        onNodeWithText("Distill · soon").performScrollTo().assertIsNotEnabled()
+        onNodeWithText("Bout · soon").performScrollTo().assertIsNotEnabled()
+
+        assertEquals(listOf(DebriefUiEvent.Seal, DebriefUiEvent.OpenReplay, DebriefUiEvent.NextCase), events)
+    }
+
+    @Test
+    fun `a session closed without probes says rigor is unchanged and cannot be sealed`() = runComposeUiTest {
+        debrief(DebriefPreviewData.abandoned)
+
+        onNodeWithText("Rigor unchanged: no probe was committed").assertIsDisplayed()
+        onNodeWithText("No Efficiency: the session ended without a probe").assertIsDisplayed()
+        onNodeWithText("Seal").performScrollTo().assertIsNotEnabled()
+        onNodeWithText("Open replay").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
+    fun `the expanded debrief puts the summary beside the grades`() = runComposeUiTest {
+        debrief(windowClass = AppWindowClass.Expanded)
+
+        onNodeWithText("Rigor 1500? → 1562?").assertIsDisplayed()
+        onNodeWithText("Grades").assertIsDisplayed()
+        onNodeWithContentDescription("Probe 1").assertIsDisplayed()
+    }
+
+    @Test
+    fun `loading shows the loading line`() = runComposeUiTest {
+        debrief(DebriefPreviewData.loading)
+        onNodeWithText("Loading the debrief…").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the bench dock shows the concluded session and reopens its debrief`() = runComposeUiTest {
+        val events = bench(concludedBench)
+
+        onNodeWithText("Efficiency 83 · Rigor 1500 → 1562 · Auditor").assertIsDisplayed()
+        onNodeWithText("Debrief").performClick()
+
+        assertEquals(listOf<BenchUiEvent>(BenchUiEvent.OpenDebrief(AppWindowClass.Compact)), events)
+    }
+
+    @Test
+    fun `seal is enabled with a stored witness, by button and by the S key`() = runComposeUiTest {
+        val events = bench(BenchPreviewData.split)
+        waitForIdle()
+
+        onNodeWithText("Seal").assertIsEnabled().performClick()
+        onRoot().performKeyInput { pressKey(Key.S) }
+
+        assertEquals(listOf<BenchUiEvent>(BenchUiEvent.SealPressed(AppWindowClass.Compact), BenchUiEvent.SealPressed(AppWindowClass.Compact)), events)
+    }
+
+    @Test
+    fun `ctrl+o asks to import a capsule`() = runComposeUiTest {
+        val events = bench(BenchPreviewData.split, AppWindowClass.Expanded)
+        waitForIdle()
+
+        onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.O) } }
+
+        assertEquals(listOf<BenchUiEvent>(BenchUiEvent.ImportCapsule), events)
+    }
+
+    @Test
+    fun `the expanded inspector shows the debrief and capsule tabs`() = runComposeUiTest {
+        var state by mutableStateOf(concludedBench.copy(inspector = InspectorTab.Debrief))
+        val events = mutableListOf<BenchUiEvent>()
+        setContent {
+            AppTheme(isDarkMode = true) {
+                BenchScreen(uiState = state, onUiEvent = { events += it }, windowClass = AppWindowClass.Expanded)
+            }
+        }
+
+        // Without live panels (no Koin in a pure test) the Debrief tab shows the session's summary beside the dock's row.
+        assertEquals(2, onAllNodesWithContentDescription("Debrief summary").fetchSemanticsNodes().size)
+
+        state = concludedBench.copy(inspector = InspectorTab.Capsule)
+        waitForIdle()
+        onNodeWithContentDescription("Capsule pending").assertIsDisplayed()
+        onNodeWithText("Import a capsule").performClick()
+        assertEquals(listOf<BenchUiEvent>(BenchUiEvent.ImportCapsule), events)
+    }
+}

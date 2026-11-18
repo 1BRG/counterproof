@@ -107,6 +107,12 @@ class CaseRepository(
     }
 
     internal companion object {
+        /** Bundled cases ship calibrated (blueprint Section 4.5): their Resilience starts at deviation 80, not 350. */
+        const val BUNDLED_RESILIENCE_DEVIATION: Double = 80.0
+
+        /** The Resilience deviation a newly installed case starts with; an existing row keeps its own triple. */
+        fun initialResilienceDeviation(source: CaseSource): Double = if (source == CaseSource.BUNDLED) BUNDLED_RESILIENCE_DEVIATION else RatingSnapshot.DEFAULT_DEVIATION
+
         fun toRows(
             spec: CaseSpec,
             source: CaseSource,
@@ -129,7 +135,7 @@ class CaseRepository(
                 manifestJson = CaseJson.encodeManifest(manifest),
                 contractSource = spec.contractSource,
                 resilience = manifest.resilience,
-                resilienceDeviation = RatingSnapshot.DEFAULT_DEVIATION,
+                resilienceDeviation = initialResilienceDeviation(source),
                 resilienceVolatility = RatingSnapshot.DEFAULT_VOLATILITY,
                 parProbes = manifest.parProbes,
                 sortOrder = sortOrder,

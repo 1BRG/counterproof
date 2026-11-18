@@ -4,11 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.counterproof.app.data.repository.BenchSessionHolder
 import dev.counterproof.app.data.repository.CaseRepository
+import dev.counterproof.app.data.repository.InspectorRequest
 import dev.counterproof.app.data.repository.SessionRepository
 import dev.counterproof.app.data.repository.SettingsRepository
 import dev.counterproof.app.data.repository.WitnessRepository
 import dev.counterproof.app.domain.model.CaseSummary
 import dev.counterproof.app.domain.model.LaneInfo
+import dev.counterproof.app.domain.model.SessionOutcome
+import dev.counterproof.app.domain.usecase.ConcludeSessionUseCase
+import dev.counterproof.app.domain.usecase.SealWitnessUseCase
 import dev.counterproof.app.engine.casefile.CaseSpec
 import dev.counterproof.app.engine.casefile.CompileOutcome
 import dev.counterproof.app.engine.casefile.CompiledCase
@@ -66,6 +70,8 @@ class BenchViewModel(
     private val engine: BenchEngine,
     private val sessions: SessionRepository,
     private val witnesses: WitnessRepository,
+    private val concludeSession: ConcludeSessionUseCase,
+    private val sealWitness: SealWitnessUseCase,
     private val settings: SettingsRepository,
     private val engineDispatcher: CoroutineDispatcher,
     private val clock: () -> Long = ::nowEpochMillis,
@@ -103,6 +109,10 @@ class BenchViewModel(
         var reducibleOrdinal: Int? = null,
         /** A release arrived while a commit was running; it is committed when that run finishes. */
         var pendingCommit: Boolean = false,
+        /** The session was (or is being) concluded: on a witness, on Abandon, or when the case was switched away. */
+        var concluded: Boolean = false,
+        /** Sealed lanes' source, revealed in the Lanes pane once the case closes. */
+        val sealedLines: Map<Int, List<String>> = emptyMap(),
     )
 
     init {
@@ -117,8 +127,16 @@ class BenchViewModel(
         viewModelScope.launch { ghost.ghost.collect { g -> _uiState.update { it.copy(ghost = g) } } }
         viewModelScope.launch {
             sessionHolder.openCaseId.collectLatest { id ->
+                // collectLatest has already cancelled the previous case's scope; its session is concluded here.
+                open?.let(::concludeLeft)
                 open = null
                 if (id == null) _uiState.update { fresh(it, loading = false) } else openCase(id)
+            }
+        }
+        viewModelScope.launch {
+            sessionHolder.inspectorRequest.filterNotNull().collect { request ->
+                showInInspector(request)
+                sessionHolder.consumeInspectorRequest(request)
             }
         }
     }
@@ -175,11 +193,25 @@ class BenchViewModel(
             BenchUiEvent.GhostSkipped -> ghost.skip()
 
             BenchUiEvent.AbandonCase -> withOpen { o ->
-                o.scope.launch {
-                    o.controller.abandon()
+                o.concluded = true
+                viewModelScope.launch {
+                    o.controller.abandon()?.onFailure { e -> _effects.trySend(BenchEffect.Message("Could not close the session: ${e.message}")) }
                     sessionHolder.close()
                 }
             }
+
+            is BenchUiEvent.SealPressed -> onSeal(event.windowClass)
+
+            is BenchUiEvent.OpenDebrief -> {
+                val sessionId = _uiState.value.lastSessionId ?: return
+                if (event.windowClass == AppWindowClass.Expanded) {
+                    _uiState.update { it.copy(inspector = InspectorTab.Debrief) }
+                } else {
+                    _effects.trySend(BenchEffect.OpenDebrief(sessionId))
+                }
+            }
+
+            BenchUiEvent.ImportCapsule -> _effects.trySend(BenchEffect.OpenCapsule(""))
 
             is BenchUiEvent.OpenReplay -> onOpenReplay(event.windowClass)
 
@@ -201,9 +233,8 @@ class BenchViewModel(
 
             BenchUiEvent.TraceClearFork -> withOpen { it.trace.clearFork() }
 
-            // Seams for later epics: Seal (7), Debrief (7), the Arbitrate fuzzer (8). The Run bar keeps their
-            // controls disabled until then.
-            BenchUiEvent.SealPressed, BenchUiEvent.OpenDebrief, BenchUiEvent.ToggleFuzz -> Unit
+            // Seam: the Arbitrate fuzzer lands in Epic 8.
+            BenchUiEvent.ToggleFuzz -> Unit
         }
     }
 
@@ -236,6 +267,7 @@ class BenchViewModel(
             case = compiled,
             sessions = sessions,
             witnesses = witnesses,
+            concludeSession = concludeSession,
             sessionSeed = appSettings.sessionSeed,
             platform = platform,
             engineDispatcher = engineDispatcher,
@@ -249,7 +281,10 @@ class BenchViewModel(
             TraceLaneSpec(lane.index, lane.label, sealed = lane.sealed && !closed, struck = laneInfos.firstOrNull { it.ordinal == lane.index }?.isStruck == true)
         }
         val trace = TraceController(engine, engineDispatcher, this)
-        val o = OpenCase(controller, editor, this, trace, laneSpecs, lastCommitAt = clock())
+        val sealedLines = compiled.lanes.filter { it.sealed }.associate { lane ->
+            lane.index to (laneInfos.firstOrNull { it.ordinal == lane.index }?.sourceText ?: spec.laneSources[lane.index]).trimEnd().lines()
+        }
+        val o = OpenCase(controller, editor, this, trace, laneSpecs, lastCommitAt = clock(), sealedLines = sealedLines)
         open = o
         _uiState.update {
             it.copy(
@@ -343,15 +378,12 @@ class BenchViewModel(
             }
             val pending = o.pendingCommit
             o.pendingCommit = false
-            when {
-                // The reduced witness replaces the builder's probe, so a release made during the run is dropped. The
-                // trace is recorded on the minimal witness once the reduction ends.
-                split && autoReduce && startReduction(o, ordinal) -> Unit
-
-                pending && o.editor.commit() -> runCommit(o, viaBrush = null)
-
-                else -> recordTrace(o, probe)
-            }
+            // The reduced witness replaces the builder's probe, so a release made during the run is dropped. The
+            // trace is recorded on the minimal witness once the reduction ends, and the session concluded then.
+            if (split && autoReduce && startReduction(o, ordinal)) return@launch
+            // A split that is not reduced now (auto-reduce off, or nothing to shrink) concludes the session at once.
+            if (split) concludeWitness(o)
+            if (pending && o.editor.commit()) runCommit(o, viaBrush = null) else recordTrace(o, probe)
         }
     }
 
@@ -450,8 +482,95 @@ class BenchViewModel(
                 )
             }
             recordTrace(o, witness.minimalProbe)
+            concludeWitness(o)
         }
         return true
+    }
+
+    // ── Conclusion, Debrief and Seal ────────────────────────────────────────────
+
+    /**
+     * Concludes the open session as a witness once (after its reduction, or at once without one) through
+     * [ConcludeSessionUseCase]; then the Bench shows the new Rigor and the case as closed (sealed lanes' source
+     * revealed), selects the Inspector's Debrief tab (Expanded), and emits [BenchEffect.OpenDebrief] (the sheet on
+     * Compact and Medium). Runs on the ViewModel scope, so leaving the case right after a split still concludes it.
+     */
+    private fun concludeWitness(o: OpenCase) {
+        if (o.concluded) return
+        o.concluded = true
+        viewModelScope.launch {
+            val conclusion = o.controller.conclude(SessionOutcome.WITNESS)?.getOrElse { e ->
+                o.concluded = false
+                _effects.trySend(BenchEffect.Message("Could not conclude the session: ${e.message}"))
+                return@launch
+            } ?: return@launch
+            if (open !== o) return@launch
+            val closed = conclusion.outcome == SessionOutcome.WITNESS
+            _uiState.update { s ->
+                s.copy(
+                    lastSessionId = conclusion.session.id,
+                    debrief = DebriefSummaryUi(
+                        sessionId = conclusion.session.id,
+                        efficiency = conclusion.efficiency,
+                        ratingBefore = conclusion.ratingBefore?.rating?.roundToInt(),
+                        ratingAfter = conclusion.ratingAfter?.rating?.roundToInt(),
+                        band = conclusion.band?.label,
+                    ),
+                    rigor = conclusion.ratingAfter?.let { RatingUi(it.rating.roundToInt(), it.deviation.roundToInt()) } ?: s.rigor,
+                    case = s.case?.let { c ->
+                        c.copy(
+                            closed = c.closed || closed,
+                            resilience = conclusion.resilienceAfter?.rating?.roundToInt() ?: c.resilience,
+                        )
+                    },
+                    lanes = if (closed) s.lanes.map { lane -> o.sealedLines[lane.index]?.takeIf { lane.lines.isEmpty() }?.let { lane.copy(lines = it) } ?: lane } else s.lanes,
+                    inspector = InspectorTab.Debrief,
+                )
+            }
+            _effects.trySend(BenchEffect.OpenDebrief(conclusion.session.id))
+        }
+    }
+
+    /** A case left behind (switched away from, or the Bench emptied) concludes its session as abandoned. */
+    private fun concludeLeft(o: OpenCase) {
+        if (o.concluded) return
+        o.concluded = true
+        viewModelScope.launch { o.controller.abandon() }
+    }
+
+    /** Seals the stored witness; Expanded shows the capsule in the Inspector, otherwise the Capsule route opens. */
+    private fun onSeal(windowClass: AppWindowClass) = withOpen { o ->
+        val witness = _uiState.value.witness ?: return@withOpen
+        if (!idle()) return@withOpen
+        o.trace.pause()
+        _uiState.update { it.copy(busy = BenchBusy.Sealing) }
+        o.scope.launch {
+            val result = sealWitness(witness.id)
+            _uiState.update { it.copy(busy = BenchBusy.Idle) }
+            result.fold(
+                onSuccess = { sealed ->
+                    val id = sealed.capsule.id
+                    if (windowClass == AppWindowClass.Expanded) {
+                        _uiState.update { it.copy(lastCapsuleId = id, inspector = InspectorTab.Capsule) }
+                    } else {
+                        _uiState.update { it.copy(lastCapsuleId = id) }
+                        _effects.trySend(BenchEffect.OpenCapsule(id))
+                    }
+                },
+                onFailure = { e -> _effects.trySend(BenchEffect.Message("Could not seal the witness: ${e.message}")) },
+            )
+        }
+    }
+
+    /** An Inspector request from the [InspectorRouter][dev.counterproof.app.presentation.navigation.InspectorRouter]. */
+    private fun showInInspector(request: InspectorRequest) {
+        _uiState.update {
+            when (request) {
+                is InspectorRequest.Debrief -> it.copy(lastSessionId = request.sessionId, inspector = InspectorTab.Debrief)
+                is InspectorRequest.Capsule -> it.copy(lastCapsuleId = request.capsuleId, inspector = InspectorTab.Capsule)
+                is InspectorRequest.Replay -> it.copy(inspector = InspectorTab.Trace)
+            }
+        }
     }
 
     // ── Helpers ─────────────────────────────────────────────────────────────────

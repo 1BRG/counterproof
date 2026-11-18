@@ -3,10 +3,13 @@
 package dev.counterproof.app.presentation
 
 import dev.counterproof.app.data.repository.BenchSessionHolder
+import dev.counterproof.app.data.repository.InspectorRequest
 import dev.counterproof.app.data.repository.SessionRepository
 import dev.counterproof.app.data.repository.SettingsRepository
 import dev.counterproof.app.data.source.preferences.FakeUserPreferences
 import dev.counterproof.app.domain.model.CaseSource
+import dev.counterproof.app.domain.usecase.ConcludeSessionUseCase
+import dev.counterproof.app.domain.usecase.SealWitnessUseCase
 import dev.counterproof.app.engine.debrief.AttemptGrade
 import dev.counterproof.app.engine.probe.Probe
 import dev.counterproof.app.engine.probe.ProbeJson
@@ -52,6 +55,11 @@ import kotlin.time.TestTimeSource
 class BenchViewModelTest {
     private val main = StandardTestDispatcher()
 
+    private companion object {
+        /** Day 100 in epoch millis, so Glicko-2 periods are well defined. */
+        const val DAY_100 = 100L * 86_400_000L
+    }
+
     @BeforeTest
     fun setUp() {
         Dispatchers.setMain(main)
@@ -62,28 +70,56 @@ class BenchViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private class Env(val vm: BenchViewModel, val db: FakeBenchDatabase, val holder: BenchSessionHolder, val settings: SettingsRepository, val effects: List<BenchEffect>)
+    private class Env(
+        val vm: BenchViewModel,
+        val db: FakeBenchDatabase,
+        val holder: BenchSessionHolder,
+        val settings: SettingsRepository,
+        val effects: List<BenchEffect>,
+    )
 
-    private suspend fun TestScope.env(install: Boolean = true): Env {
+    private suspend fun TestScope.env(install: Boolean = true, autoReduce: Boolean = true, extraCases: List<String> = emptyList()): Env {
         val db = FakeBenchDatabase()
         val cases = db.caseRepository(main)
-        if (install) cases.install(CaseFixtures.loadSpec("longest-run"), CaseSource.BUNDLED, corpusVersion = 1, sortOrder = 0, createdAt = 0).getOrThrow()
+        if (install) {
+            cases.install(CaseFixtures.loadSpec("longest-run"), CaseSource.BUNDLED, corpusVersion = 1, sortOrder = 0, createdAt = 0).getOrThrow()
+            extraCases.forEachIndexed { i, id ->
+                cases.install(CaseFixtures.loadSpec(id), CaseSource.BUNDLED, corpusVersion = 1, sortOrder = i + 1, createdAt = 0).getOrThrow()
+            }
+        }
         var ids = 0
-        var now = 1_000L
+        var now = DAY_100
         val settings = SettingsRepository(FakeUserPreferences(), backgroundScope)
         runCurrent()
         val holder = BenchSessionHolder()
+        val engine = BenchEngine()
+        val sessions = db.sessionRepository(main, clock = { now }, newId = { "s${++ids}" })
+        val witnesses = db.witnessRepository(main)
+        val ratings = db.ratingRepository(main, settings)
+        val capsules = db.capsuleRepository(main)
         val vm = BenchViewModel(
             sessionHolder = holder,
             cases = cases,
-            engine = BenchEngine(),
-            sessions = db.sessionRepository(main, clock = { now }, newId = { "s${++ids}" }),
-            witnesses = db.witnessRepository(main),
+            engine = engine,
+            sessions = sessions,
+            witnesses = witnesses,
+            concludeSession = ConcludeSessionUseCase(sessions, witnesses, cases, ratings),
+            sealWitness = SealWitnessUseCase(
+                cases = cases,
+                witnesses = witnesses,
+                capsules = capsules,
+                engine = engine,
+                engineDispatcher = main,
+                platform = "desktop-jvm",
+                clock = { now },
+                newId = { "cap${++ids}" },
+            ),
             settings = settings,
             engineDispatcher = main,
             clock = { now++ },
             timeSource = TestTimeSource(),
             reductionFrameMillis = 0,
+            autoReduce = autoReduce,
         )
         val effects = mutableListOf<BenchEffect>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.effects.toList(effects) }
@@ -436,5 +472,185 @@ class BenchViewModelTest {
         assertFalse(s.loading)
         assertNotNull(s.error)
         assertNull(s.case)
+    }
+
+    // ── Epic 7B: conclusion, Debrief, Seal, Inspector ───────────────────────────
+
+    @Test
+    fun `a split concludes the session after auto-reduction, rates it, closes the case and opens the debrief`() = runTest {
+        val e = opened()
+        assertEquals(1500, e.vm.uiState.value.rigor.rating)
+
+        e.send(BenchUiEvent.ProbeChanged(0, ints(7, 3, 3, 9, 4, 4, 8, 1, 6)), BenchUiEvent.ProbeCommitted)
+        advanceUntilIdle()
+
+        val s = e.vm.uiState.value
+        val session = e.db.sessions.value.getValue("s1")
+        assertEquals("WITNESS", session.outcome)
+        assertNotNull(session.endedAt)
+        assertNotNull(session.efficiency)
+        assertEquals("s1", s.lastSessionId)
+        val debrief = assertNotNull(s.debrief)
+        assertEquals(session.efficiency, debrief.efficiency)
+        assertEquals(1500, debrief.ratingBefore)
+        assertTrue(debrief.ratingAfter!! > 1500, "a clean first-probe witness raises Rigor: ${debrief.ratingAfter}")
+        assertEquals(debrief.ratingAfter, s.rigor.rating, "the Bench shows the new Rigor")
+        assertTrue(s.case!!.closed, "a witness closes the case")
+        assertTrue(s.lanes[1].lines.isNotEmpty(), "the sealed reference's source is revealed once the case closes")
+        assertEquals(InspectorTab.Debrief, s.inspector)
+        assertTrue(BenchEffect.OpenDebrief("s1") in e.effects)
+        assertNotNull(e.db.cases.value.getValue("longest-run").closedAt)
+        assertTrue(s.canSeal)
+    }
+
+    @Test
+    fun `without auto-reduce a split concludes at once`() = runTest {
+        val e = env(autoReduce = false)
+        e.holder.open("longest-run")
+        advanceUntilIdle()
+
+        e.send(BenchUiEvent.ProbeChanged(0, ints(7, 3, 3, 9, 4, 4, 8, 1, 6)), BenchUiEvent.ProbeCommitted)
+        advanceUntilIdle()
+
+        val s = e.vm.uiState.value
+        assertNull(s.reduction, "nothing was reduced")
+        assertTrue(s.canReduce)
+        assertEquals("WITNESS", e.db.sessions.value.getValue("s1").outcome)
+        assertTrue(BenchEffect.OpenDebrief("s1") in e.effects)
+        assertFalse(s.canSeal, "no witness is stored until a reduction")
+    }
+
+    @Test
+    fun `the debrief row reopens the sheet, or the inspector tab on expanded`() = runTest {
+        val e = opened()
+        e.send(BenchUiEvent.OpenDebrief(AppWindowClass.Compact))
+        advanceUntilIdle()
+        assertTrue(e.effects.none { it is BenchEffect.OpenDebrief }, "nothing to show before a conclusion")
+
+        e.send(BenchUiEvent.ProbeChanged(0, ints(7, 3, 3, 9, 4, 4, 8, 1, 6)), BenchUiEvent.ProbeCommitted)
+        advanceUntilIdle()
+        e.send(BenchUiEvent.InspectorSelected(InspectorTab.Trace), BenchUiEvent.OpenDebrief(AppWindowClass.Compact))
+        advanceUntilIdle()
+        assertEquals(2, e.effects.count { it == BenchEffect.OpenDebrief("s1") })
+
+        e.send(BenchUiEvent.OpenDebrief(AppWindowClass.Expanded))
+        assertEquals(InspectorTab.Debrief, e.vm.uiState.value.inspector)
+    }
+
+    @Test
+    fun `seal produces a verified capsule and opens it`() = runTest {
+        val e = opened()
+        e.send(BenchUiEvent.ProbeChanged(0, ints(7, 3, 3, 9, 4, 4, 8, 1, 6)), BenchUiEvent.ProbeCommitted)
+        advanceUntilIdle()
+
+        e.send(BenchUiEvent.SealPressed(AppWindowClass.Compact))
+        assertEquals(BenchBusy.Sealing, e.vm.uiState.value.busy)
+        advanceUntilIdle()
+
+        val s = e.vm.uiState.value
+        assertEquals(BenchBusy.Idle, s.busy)
+        val capsuleId = assertNotNull(s.lastCapsuleId)
+        assertTrue(BenchEffect.OpenCapsule(capsuleId) in e.effects)
+        val stored = e.db.capsules.value.getValue(capsuleId)
+        assertTrue(stored.verifiedHere, "sealing verifies at once: ${stored.verifyDetail}")
+        assertEquals("longest-run", stored.caseId)
+        assertEquals(s.witness?.id, stored.witnessId)
+        assertTrue(stored.token.startsWith("cp1."))
+    }
+
+    @Test
+    fun `seal on expanded shows the capsule in the inspector instead of pushing it`() = runTest {
+        val e = opened()
+        e.send(BenchUiEvent.ProbeChanged(0, ints(7, 3, 3, 9, 4, 4, 8, 1, 6)), BenchUiEvent.ProbeCommitted)
+        advanceUntilIdle()
+
+        e.send(BenchUiEvent.SealPressed(AppWindowClass.Expanded))
+        advanceUntilIdle()
+
+        val s = e.vm.uiState.value
+        assertEquals(InspectorTab.Capsule, s.inspector)
+        assertNotNull(s.lastCapsuleId)
+        assertTrue(e.effects.none { it is BenchEffect.OpenCapsule })
+    }
+
+    @Test
+    fun `seal does nothing without a stored witness`() = runTest {
+        val e = opened()
+        e.send(BenchUiEvent.SealPressed(AppWindowClass.Compact))
+        advanceUntilIdle()
+
+        assertFalse(e.vm.uiState.value.canSeal)
+        assertTrue(e.db.capsules.value.isEmpty())
+    }
+
+    @Test
+    fun `switching cases concludes the open session as abandoned through the use case`() = runTest {
+        val e = env(extraCases = listOf("mean-empty"))
+        e.holder.open("longest-run")
+        advanceUntilIdle()
+        e.send(BenchUiEvent.ProbeChanged(0, ints(1, 2)), BenchUiEvent.ProbeCommitted)
+        advanceUntilIdle()
+
+        e.holder.open("mean-empty")
+        advanceUntilIdle()
+
+        val session = e.db.sessions.value.getValue("s1")
+        assertEquals("ABANDONED", session.outcome)
+        assertNotNull(session.endedAt)
+        assertEquals(0.0, session.score, "a session without a witness scores 0")
+        assertNotNull(session.ratingAfter, "a session with probes is rated")
+        assertTrue(e.db.ratingRows.value.any { it.sessionId == "s1" })
+        assertNull(e.db.cases.value.getValue("longest-run").closedAt)
+        assertEquals("mean-empty", e.vm.uiState.value.case?.id)
+    }
+
+    @Test
+    fun `switching away from a case without probes closes nothing and rates nothing`() = runTest {
+        val e = env(extraCases = listOf("mean-empty"))
+        e.holder.open("longest-run")
+        advanceUntilIdle()
+
+        e.holder.open("mean-empty")
+        advanceUntilIdle()
+
+        assertTrue(e.db.sessions.value.isEmpty(), "no probe, no session")
+        assertTrue(e.db.ratingRows.value.isEmpty())
+    }
+
+    @Test
+    fun `abandoning a case concludes once, even when the bench then empties`() = runTest {
+        val e = opened()
+        e.send(BenchUiEvent.ProbeChanged(0, ints(1, 2)), BenchUiEvent.ProbeCommitted)
+        advanceUntilIdle()
+
+        e.send(BenchUiEvent.AbandonCase)
+        advanceUntilIdle()
+
+        assertEquals("ABANDONED", e.db.sessions.value.getValue("s1").outcome)
+        assertEquals(2, e.db.ratingRows.value.size, "one Rigor row and one Resilience row")
+    }
+
+    @Test
+    fun `inspector requests from the router select the debrief and capsule tabs`() = runTest {
+        val e = opened()
+
+        e.holder.inspect(InspectorRequest.Capsule("cap-x"))
+        advanceUntilIdle()
+        assertEquals(InspectorTab.Capsule, e.vm.uiState.value.inspector)
+        assertEquals("cap-x", e.vm.uiState.value.lastCapsuleId)
+        assertNull(e.holder.inspectorRequest.value, "the request is consumed")
+
+        e.holder.inspect(InspectorRequest.Debrief("s9"))
+        advanceUntilIdle()
+        assertEquals(InspectorTab.Debrief, e.vm.uiState.value.inspector)
+        assertEquals("s9", e.vm.uiState.value.lastSessionId)
+    }
+
+    @Test
+    fun `ctrl+o asks for the capsule import screen`() = runTest {
+        val e = opened()
+        e.send(BenchUiEvent.ImportCapsule)
+        advanceUntilIdle()
+        assertTrue(BenchEffect.OpenCapsule("") in e.effects)
     }
 }

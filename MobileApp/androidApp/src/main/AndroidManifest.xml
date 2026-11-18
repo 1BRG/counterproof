@@ -17,10 +17,33 @@
             android:theme="@style/Theme.App.Starting"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:exported="true"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- A proof capsule token shared as text (or a shared .cproof file). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
+            <!-- Opening a .cproof file. The repeated patterns work around pathPattern's non-greedy matching of
+                 paths that contain more than one dot. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:pathPattern=".*\\.cproof" />
+                <data android:pathPattern=".*\\..*\\.cproof" />
+                <data android:pathPattern=".*\\..*\\..*\\.cproof" />
             </intent-filter>
         </activity>
 

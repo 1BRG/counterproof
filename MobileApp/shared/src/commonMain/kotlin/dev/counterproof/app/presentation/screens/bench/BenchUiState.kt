@@ -43,7 +43,16 @@ data class BenchUiState(
     val reduceMotion: Boolean = false,
     /** Why the open case could not be shown (missing or not compiling). */
     val error: String? = null,
+    /** The session the Debrief shows: set when this Bench concluded one, or when the Inspector was asked to show one. */
+    val lastSessionId: String? = null,
+    /** The concluded session's headline numbers, for the dock's Debrief row. */
+    val debrief: DebriefSummaryUi? = null,
+    /** The capsule the Inspector's Capsule tab shows (sealed here, or requested through the Inspector router). */
+    val lastCapsuleId: String? = null,
 ) {
+    /** Seal needs a stored witness and an idle Bench. */
+    val canSeal: Boolean get() = witness != null && busy == BenchBusy.Idle
+
     /** No case is open and nothing is loading. */
     val isEmpty: Boolean get() = !loading && case == null && error == null
 
@@ -155,6 +164,17 @@ data class WitnessUi(
 
 data class GhostUi(val text: String)
 
+/** A concluded session in one line: "Efficiency 83 · Rigor 1500 → 1562". Ratings are null when it was not rated. */
+data class DebriefSummaryUi(
+    val sessionId: String,
+    val efficiency: Int?,
+    val ratingBefore: Int?,
+    val ratingAfter: Int?,
+    val band: String?,
+) {
+    val rigorText: String? get() = if (ratingBefore != null && ratingAfter != null) "$ratingBefore → $ratingAfter" else null
+}
+
 data class RatingUi(val rating: Int = 1500, val deviation: Int = 350)
 
 enum class BenchPanel { Source, Probe, Trace }
@@ -184,9 +204,15 @@ sealed interface BenchUiEvent {
     data object RunPressed : BenchUiEvent
     data object ReducePressed : BenchUiEvent
 
-    /** Epic 7 (capsules). */
-    data object SealPressed : BenchUiEvent
+    /**
+     * Seals the stored witness as a proof capsule. On [AppWindowClass.Expanded] the Inspector's Capsule tab shows it;
+     * otherwise [BenchEffect.OpenCapsule] pushes the Capsule route.
+     */
+    data class SealPressed(val windowClass: AppWindowClass = AppWindowClass.Compact) : BenchUiEvent
     data object RevealGate : BenchUiEvent
+
+    /** Ctrl+O: open the Capsule screen in Import mode ([BenchEffect.OpenCapsule] with an empty id). */
+    data object ImportCapsule : BenchUiEvent
 
     /** Epic 8 (Arbitrate fuzzer). */
     data object ToggleFuzz : BenchUiEvent
@@ -208,8 +234,11 @@ sealed interface BenchUiEvent {
     data class TraceFork(val lane: Int, val slot: Int, val name: String, val newValue: Long) : BenchUiEvent
     data object TraceClearFork : BenchUiEvent
 
-    /** Epic 7 (Debrief). */
-    data object OpenDebrief : BenchUiEvent
+    /**
+     * Shows the last concluded session's Debrief: the Inspector tab on [AppWindowClass.Expanded], otherwise
+     * [BenchEffect.OpenDebrief] (the modal sheet).
+     */
+    data class OpenDebrief(val windowClass: AppWindowClass = AppWindowClass.Compact) : BenchUiEvent
     data object GhostSkipped : BenchUiEvent
     data object AbandonCase : BenchUiEvent
 }
@@ -217,7 +246,11 @@ sealed interface BenchUiEvent {
 /** One-off effects, delivered through a channel. */
 sealed interface BenchEffect {
     data class Haptic(val kind: HapticKind) : BenchEffect
+
+    /** A session concluded (or the dock's Debrief row was tapped) on Compact or Medium: show the Debrief sheet. */
     data class OpenDebrief(val sessionId: String) : BenchEffect
+
+    /** Push the Capsule route; an empty [capsuleId] opens it in Import mode. */
     data class OpenCapsule(val capsuleId: String) : BenchEffect
     data class OpenReplay(val witnessId: String) : BenchEffect
     data class Message(val text: String) : BenchEffect

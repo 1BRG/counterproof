@@ -8,6 +8,8 @@ import dev.counterproof.app.domain.model.ProbeAttempt
 import dev.counterproof.app.domain.model.SessionOutcome
 import dev.counterproof.app.domain.model.SplitKind
 import dev.counterproof.app.domain.model.Witness
+import dev.counterproof.app.domain.usecase.ConcludeSessionUseCase
+import dev.counterproof.app.domain.usecase.SessionConclusion
 import dev.counterproof.app.engine.casefile.CompiledCase
 import dev.counterproof.app.engine.debrief.AttemptClassifier
 import dev.counterproof.app.engine.debrief.AttemptFacts
@@ -59,6 +61,7 @@ class RunController(
     val case: CompiledCase,
     private val sessions: SessionRepository,
     private val witnesses: WitnessRepository,
+    private val concludeSession: ConcludeSessionUseCase,
     private val sessionSeed: Long,
     private val platform: String,
     private val engineDispatcher: CoroutineDispatcher,
@@ -217,11 +220,18 @@ class RunController(
         stored
     }
 
-    /** Ends the session as abandoned, if one was opened. */
-    suspend fun abandon() {
-        val sid = mutex.withLock { sessionId } ?: return
-        sessions.finish(sid, SessionOutcome.ABANDONED)
+    /**
+     * Concludes the Room session through [ConcludeSessionUseCase] (grades, Efficiency, Rigor and Resilience, closing
+     * the case on a witness); null when no commit or Reveal ever opened one. Waits for an attempt or witness write in
+     * progress (the controller's lock). The use case is idempotent, so a second call only summarises.
+     */
+    suspend fun conclude(outcome: SessionOutcome): Result<SessionConclusion>? {
+        val sid = mutex.withLock { sessionId } ?: return null
+        return concludeSession(sid, outcome, clock())
     }
+
+    /** Ends the session as abandoned, if one was opened (a session that found a witness still concludes as one). */
+    suspend fun abandon(): Result<SessionConclusion>? = conclude(SessionOutcome.ABANDONED)
 
     /** Opens the Room session on first use. Persistence failures are logged by the repository; the Bench keeps going. */
     private suspend fun ensureSession(): String {

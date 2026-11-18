@@ -5,13 +5,22 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
+import dev.counterproof.app.domain.usecase.CapsuleCheck
+import dev.counterproof.app.domain.usecase.VerifyCapsuleUseCase
+import dev.counterproof.app.domain.usecase.capsulePlatformName
+import dev.counterproof.app.engine.capsule.CapsuleCodec
 import dev.counterproof.app.presentation.screens.bench.BenchScreen
 import dev.counterproof.app.presentation.screens.bench.BenchViewModel
+import dev.counterproof.app.presentation.screens.capsule.CapsuleScreen
+import dev.counterproof.app.presentation.screens.capsule.CapsuleViewModel
+import dev.counterproof.app.presentation.screens.debrief.DebriefScreen
+import dev.counterproof.app.presentation.screens.debrief.DebriefViewModel
 import dev.counterproof.app.presentation.screens.docket.DocketScreen
 import dev.counterproof.app.presentation.screens.docket.DocketViewModel
 import dev.counterproof.app.presentation.screens.lab.LabScreen
@@ -20,6 +29,10 @@ import dev.counterproof.app.presentation.screens.ledger.LedgerScreen
 import dev.counterproof.app.presentation.screens.ledger.LedgerViewModel
 import dev.counterproof.app.presentation.screens.replay.ReplayScreen
 import dev.counterproof.app.presentation.screens.replay.ReplayViewModel
+import dev.counterproof.app.root.AppGlobalUiState
+import dev.counterproof.app.util.IncomingCapsuleBus
+import dev.counterproof.app.util.UiMessage
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -50,6 +63,25 @@ fun AppNavigation(windowClass: AppWindowClass) {
     val navigator = remember(navigationState) { Navigator(navigationState) }
 
     val entryProvider = remember(navigator) { entryProvider { screens(navigator) } }
+
+    // Capsules from outside the app (Android share intent or opened file, desktop File menu): verify, store, show.
+    val verifyCapsule = koinInject<VerifyCapsuleUseCase>()
+    LaunchedEffect(navigator, verifyCapsule) {
+        IncomingCapsuleBus.tokens.collect { raw ->
+            val check = verifyCapsule.importAndVerify(raw, capsulePlatformName())
+            val capsuleId = (check.getOrNull() as? CapsuleCheck.Checked)?.capsule?.id
+            if (capsuleId != null) {
+                navigator.navigate(CapsuleScreenRoute(capsuleId))
+            } else {
+                val reason = when (val c = check.getOrNull()) {
+                    is CapsuleCheck.Rejected -> CapsuleCodec.describe(c.error)
+                    else -> check.exceptionOrNull()?.message ?: "The capsule could not be imported."
+                }
+                AppGlobalUiState.showUiMessage(UiMessage.Message(reason))
+                navigator.navigate(CapsuleScreenRoute(""))
+            }
+        }
+    }
 
     CompositionLocalProvider(LocalNavigator provides navigator) {
         AdaptiveNavChrome(
@@ -94,6 +126,17 @@ private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
     entry<ReplayScreenRoute> { key ->
         val viewModel = koinViewModel<ReplayViewModel>(parameters = { parametersOf(key.witnessId) })
         ReplayScreen(viewModel = viewModel, onBack = { navigator.goBack() })
+    }
+
+    entry<DebriefScreenRoute> { key ->
+        val viewModel = koinViewModel<DebriefViewModel>(parameters = { parametersOf(key.sessionId) })
+        DebriefScreen(viewModel = viewModel, onBack = { navigator.goBack() })
+    }
+
+    entry<CapsuleScreenRoute> { key ->
+        val viewModel = koinViewModel<CapsuleViewModel>(parameters = { parametersOf(key.capsuleId) })
+        val router = rememberInspectorRouter()
+        CapsuleScreen(viewModel = viewModel, onBack = { navigator.goBack() }, onShowBench = { router.showBench() })
     }
 
     // Add new screen entries below — generate_screen.sh inserts here.

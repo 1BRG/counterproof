@@ -24,6 +24,8 @@ import dev.counterproof.app.engine.debrief.AttemptClassifier
 import dev.counterproof.app.engine.rating.Glicko2
 import dev.counterproof.app.engine.run.BenchEngine
 import dev.counterproof.app.presentation.screens.bench.BenchViewModel
+import dev.counterproof.app.presentation.screens.capsule.CapsuleViewModel
+import dev.counterproof.app.presentation.screens.debrief.DebriefViewModel
 import dev.counterproof.app.presentation.screens.docket.DocketViewModel
 import dev.counterproof.app.presentation.screens.lab.LabViewModel
 import dev.counterproof.app.presentation.screens.ledger.LedgerViewModel
@@ -136,8 +138,31 @@ private val presentationModule = module {
             engine = get(),
             sessions = get(),
             witnesses = get(),
+            concludeSession = get(),
+            sealWitness = get(),
             settings = get(),
             engineDispatcher = Dispatchers.Default, // CPU-bound engine work; RunController narrows it to one thread for the Gauge
+        )
+    }
+    viewModel { (sessionId: String) ->
+        DebriefViewModel(
+            sessionId = sessionId,
+            sessions = get(),
+            witnesses = get(),
+            cases = get(),
+            ratings = get(),
+            sealWitness = get(),
+            benchSession = get(),
+        )
+    }
+    viewModel { (capsuleId: String) ->
+        CapsuleViewModel(
+            capsuleId = capsuleId,
+            capsules = get(),
+            verifyCapsule = get(),
+            benchSession = get(),
+            appUtil = get(),
+            engineDispatcher = Dispatchers.Default, // decoding a token and re-running its lanes is CPU-bound
         )
     }
     viewModelOf(::DocketViewModel)

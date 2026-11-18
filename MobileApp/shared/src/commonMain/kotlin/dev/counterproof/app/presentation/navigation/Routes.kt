@@ -42,4 +42,14 @@ data object LabScreenRoute : TopLevelScreenRoute
 @SerialName("Replay")
 data class ReplayScreenRoute(val witnessId: String) : ScreenRoute
 
+/** The Debrief of a concluded Bench session (a sheet on Compact Bench, an Inspector tab on Expanded). */
+@Serializable
+@SerialName("Debrief")
+data class DebriefScreenRoute(val sessionId: String) : ScreenRoute
+
+/** A stored proof capsule; an empty [capsuleId] opens the screen in Import mode (paste a token or open a `.cproof`). */
+@Serializable
+@SerialName("Capsule")
+data class CapsuleScreenRoute(val capsuleId: String = "") : ScreenRoute
+
 // Add new routes below — generate_screen.sh inserts here.

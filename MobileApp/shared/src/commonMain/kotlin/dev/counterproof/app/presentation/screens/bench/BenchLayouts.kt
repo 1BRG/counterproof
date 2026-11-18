@@ -21,11 +21,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,20 +35,25 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.bench_case_meta
+import dev.counterproof.app.generated.resources.bench_debrief_summary
 import dev.counterproof.app.generated.resources.bench_header_collapse
 import dev.counterproof.app.generated.resources.bench_header_expand
 import dev.counterproof.app.generated.resources.bench_inspector_capsule
+import dev.counterproof.app.generated.resources.bench_inspector_capsule_pending
 import dev.counterproof.app.generated.resources.bench_inspector_debrief
+import dev.counterproof.app.generated.resources.bench_inspector_debrief_pending
 import dev.counterproof.app.generated.resources.bench_inspector_pending
 import dev.counterproof.app.generated.resources.bench_inspector_rulings
 import dev.counterproof.app.generated.resources.bench_inspector_trace
 import dev.counterproof.app.generated.resources.bench_inspector_tunnel
+import dev.counterproof.app.generated.resources.bench_open_debrief
 import dev.counterproof.app.generated.resources.bench_open_replay
 import dev.counterproof.app.generated.resources.bench_outputs
 import dev.counterproof.app.generated.resources.bench_panel_probe
 import dev.counterproof.app.generated.resources.bench_panel_source
 import dev.counterproof.app.generated.resources.bench_panel_trace
 import dev.counterproof.app.generated.resources.bench_trace_pending
+import dev.counterproof.app.generated.resources.capsule_import_title
 import dev.counterproof.app.presentation.components.bench.LaneOutputs
 import dev.counterproof.app.presentation.components.bench.LaneTabs
 import dev.counterproof.app.presentation.components.bench.ProbeHistoryStrip
@@ -74,6 +81,7 @@ import org.jetbrains.compose.resources.stringResource
  */
 @Composable
 internal fun BenchCompact(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, modifier: Modifier = Modifier) {
+    val windowClass = AppWindowClass.Compact
     Column(modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(CompactGap)) {
         CompactCaseHeader(state)
         PanelSwitch(state.panel, onSelect = { onUiEvent(BenchUiEvent.PanelSelected(it)) })
@@ -84,12 +92,13 @@ internal fun BenchCompact(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit
                 BenchPanel.Trace -> TracePanel(state, onUiEvent, AppWindowClass.Compact)
             }
         }
-        ControlDock(state, onUiEvent, gap = CompactGap)
+        ControlDock(state, onUiEvent, windowClass, gap = CompactGap)
     }
 }
 
 @Composable
 internal fun BenchMedium(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, modifier: Modifier = Modifier) {
+    val windowClass = AppWindowClass.Medium
     Row(modifier.fillMaxSize().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(0.45f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             CaseHeader(state)
@@ -99,16 +108,21 @@ internal fun BenchMedium(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit,
         }
         Column(Modifier.weight(0.55f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.weight(1f)) { ProbePane(state, onUiEvent) }
-            ControlDock(state, onUiEvent)
+            ControlDock(state, onUiEvent, windowClass)
         }
     }
 }
 
 @Composable
-internal fun BenchExpanded(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, modifier: Modifier = Modifier) {
+internal fun BenchExpanded(
+    state: BenchUiState,
+    onUiEvent: (BenchUiEvent) -> Unit,
+    modifier: Modifier = Modifier,
+    slots: BenchInspectorSlots = BenchInspectorSlots(),
+) {
     val trace = state.trace
     Column(modifier.fillMaxSize()) {
-        BenchExpandedPanes(state, onUiEvent, Modifier.weight(1f))
+        BenchExpandedPanes(state, onUiEvent, slots, Modifier.weight(1f))
         // Trace Replay's timeline docks across the bottom of all three panes (blueprint Section 1.3).
         if (trace != null) {
             HorizontalDivider(color = BenchTokens.Grid)
@@ -118,7 +132,7 @@ internal fun BenchExpanded(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Uni
 }
 
 @Composable
-private fun BenchExpandedPanes(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, modifier: Modifier) {
+private fun BenchExpandedPanes(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, slots: BenchInspectorSlots, modifier: Modifier) {
     SplitPane(
         weights = listOf(0.30f, 0.36f, 0.34f),
         modifier = modifier.fillMaxSize(),
@@ -132,10 +146,10 @@ private fun BenchExpandedPanes(state: BenchUiState, onUiEvent: (BenchUiEvent) ->
             {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.weight(1f)) { ProbePane(state, onUiEvent) }
-                    ControlDock(state, onUiEvent)
+                    ControlDock(state, onUiEvent, AppWindowClass.Expanded)
                 }
             },
-            { InspectorPane(state, onUiEvent, Modifier.padding(end = 12.dp)) },
+            { InspectorPane(state, onUiEvent, slots, Modifier.padding(end = 12.dp)) },
         ),
     )
 }
@@ -290,9 +304,12 @@ private fun TracePanel(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, w
     }
 }
 
-/** The thumb-zone dock: verdict, history, Gauge and Run bar. [gap] is halved on Compact. */
+/**
+ * The thumb-zone dock: verdict, the concluded session's Debrief row, history, Gauge and Run bar. [gap] is halved on
+ * Compact. Seal and the Debrief row pass [windowClass] so the ViewModel picks the Inspector tab or the sheet / route.
+ */
 @Composable
-private fun ControlDock(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, gap: Dp = 8.dp) {
+private fun ControlDock(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, windowClass: AppWindowClass, gap: Dp = 8.dp) {
     val current = state.history.lastOrNull { it.isCurrent } ?: state.history.lastOrNull()
     Column(Modifier.fillMaxWidth().padding(bottom = gap / 2), verticalArrangement = Arrangement.spacedBy(gap)) {
         VerdictBanner(
@@ -304,6 +321,7 @@ private fun ControlDock(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, 
             ghost = state.ghost,
             reducing = state.busy == BenchBusy.Reducing,
         )
+        state.debrief?.let { DebriefRow(it, onOpen = { onUiEvent(BenchUiEvent.OpenDebrief(windowClass)) }) }
         ProbeHistoryStrip(state.history, onSelect = { onUiEvent(BenchUiEvent.HistorySelected(it)) })
         val gauge = state.gauge
         ProximityGauge(
@@ -326,20 +344,56 @@ private fun ControlDock(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, 
             canRedo = state.canRedo,
             onRun = { onUiEvent(BenchUiEvent.RunPressed) },
             onReduce = { onUiEvent(BenchUiEvent.ReducePressed) },
-            onSeal = { onUiEvent(BenchUiEvent.SealPressed) },
+            onSeal = { onUiEvent(BenchUiEvent.SealPressed(windowClass)) },
             onUndo = { onUiEvent(BenchUiEvent.Undo) },
             onRedo = { onUiEvent(BenchUiEvent.Redo) },
+            canSeal = state.canSeal,
         )
     }
 }
 
+/** "Efficiency 83 · Rigor 1500 → 1562" with a Debrief action; tapping reopens the Debrief. */
+@Composable
+private fun DebriefRow(summary: DebriefSummaryUi, onOpen: () -> Unit) {
+    val efficiency = summary.efficiency?.toString() ?: "–"
+    val rigor = summary.rigorText ?: "–"
+    val text = stringResource(Res.string.bench_debrief_summary, efficiency, rigor) + (summary.band?.let { " · $it" } ?: "")
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(BenchTokens.SurfaceRaised)
+            .clickable(onClickLabel = stringResource(Res.string.bench_open_debrief), onClick = onOpen)
+            .padding(horizontal = 8.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "Debrief summary" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        MonoText(text, modifier = Modifier.weight(1f), style = MonoType.caption.copy(color = BenchTokens.TextPrimary), maxLines = 1)
+        TextButton(onClick = onOpen) {
+            Text(stringResource(Res.string.bench_open_debrief), style = MonoType.caption, color = BenchTokens.TextPrimary, maxLines = 1)
+        }
+    }
+}
+
+/**
+ * The live panels the ViewModel overload of `BenchScreen` plugs into the Expanded Inspector's Debrief and Capsule tabs
+ * (each hosts its own ViewModel). Previews and headless tests leave them null and get a summary instead.
+ */
+class BenchInspectorSlots(
+    val debrief: (@Composable (sessionId: String) -> Unit)? = null,
+    val capsule: (@Composable (capsuleId: String) -> Unit)? = null,
+)
+
 /** Vertical gap between the Compact column's blocks (8 dp elsewhere). */
 private val CompactGap = 4.dp
 
-/** Expanded only: Trace, Debrief, Rulings, Tunnel and Capsule tabs. Only Trace has content in Epic 5. */
+/**
+ * Expanded only: Trace, Debrief, Rulings, Tunnel and Capsule tabs. Debrief shows [BenchUiState.lastSessionId] and
+ * Capsule [BenchUiState.lastCapsuleId] through [slots] (a summary without them); Rulings and Tunnel land in Epics 8-9.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun InspectorPane(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, modifier: Modifier = Modifier) {
+private fun InspectorPane(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, slots: BenchInspectorSlots, modifier: Modifier = Modifier) {
     val tabs = listOf(
         InspectorTab.Trace to Res.string.bench_inspector_trace,
         InspectorTab.Debrief to Res.string.bench_inspector_debrief,
@@ -359,10 +413,33 @@ private fun InspectorPane(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (state.inspector == InspectorTab.Trace) {
-                TracePanel(state, onUiEvent, AppWindowClass.Expanded)
-            } else {
-                MonoText(stringResource(Res.string.bench_inspector_pending), style = MonoType.caption)
+            val sessionId = state.lastSessionId
+            val capsuleId = state.lastCapsuleId
+            when (state.inspector) {
+                InspectorTab.Trace -> TracePanel(state, onUiEvent, AppWindowClass.Expanded)
+
+                InspectorTab.Debrief -> when {
+                    sessionId == null -> MonoText(stringResource(Res.string.bench_inspector_debrief_pending), style = MonoType.caption)
+                    slots.debrief != null -> key(sessionId) { slots.debrief.invoke(sessionId) }
+                    else -> state.debrief?.let { DebriefRow(it, onOpen = {}) }
+                }
+
+                InspectorTab.Capsule -> when {
+                    capsuleId != null && slots.capsule != null -> key(capsuleId) { slots.capsule.invoke(capsuleId) }
+
+                    else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MonoText(
+                            if (capsuleId != null) capsuleId else stringResource(Res.string.bench_inspector_capsule_pending),
+                            style = MonoType.caption,
+                            modifier = Modifier.semantics { contentDescription = "Capsule pending" },
+                        )
+                        TextButton(onClick = { onUiEvent(BenchUiEvent.ImportCapsule) }) {
+                            Text(stringResource(Res.string.capsule_import_title), style = MonoType.caption, color = BenchTokens.TextPrimary)
+                        }
+                    }
+                }
+
+                InspectorTab.Rulings, InspectorTab.Tunnel -> MonoText(stringResource(Res.string.bench_inspector_pending), style = MonoType.caption)
             }
         }
     }

@@ -3,11 +3,19 @@ package dev.counterproof.app.presentation.screens.bench
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -15,6 +23,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.counterproof.app.designsystem.components.ScreenWithToolbar
 import dev.counterproof.app.designsystem.theme.AppTheme
@@ -28,13 +37,25 @@ import dev.counterproof.app.presentation.components.common.PlaceholderPane
 import dev.counterproof.app.presentation.components.common.benchKeyMap
 import dev.counterproof.app.presentation.components.replay.traceActionFor
 import dev.counterproof.app.presentation.navigation.AppWindowClass
+import dev.counterproof.app.presentation.navigation.CapsuleScreenRoute
 import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
 import dev.counterproof.app.presentation.navigation.LocalNavigator
 import dev.counterproof.app.presentation.navigation.ReplayScreenRoute
+import dev.counterproof.app.presentation.navigation.rememberInspectorRouter
+import dev.counterproof.app.presentation.screens.capsule.CapsulePanel
+import dev.counterproof.app.presentation.screens.capsule.CapsuleViewModel
+import dev.counterproof.app.presentation.screens.debrief.DebriefPanel
+import dev.counterproof.app.presentation.screens.debrief.DebriefViewModel
+import dev.counterproof.app.presentation.theme.BenchTokens
+import dev.counterproof.app.root.AppGlobalUiState
 import dev.counterproof.app.util.StoreDevice
 import dev.counterproof.app.util.StoreScreenshot
+import dev.counterproof.app.util.UiMessage
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.parameter.parametersOf
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BenchScreen(
     viewModel: BenchViewModel,
@@ -43,6 +64,11 @@ fun BenchScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
     val navigator = LocalNavigator.current
+    val router = rememberInspectorRouter()
+    val windowClass = LocalAppWindowClass.current
+    val currentWindowClass by rememberUpdatedState(windowClass)
+    // The Debrief sheet (Compact and Medium); Expanded shows the Debrief in the Inspector instead.
+    var debriefSheet by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
@@ -56,18 +82,58 @@ fun BenchScreen(
 
                 is BenchEffect.OpenReplay -> navigator.navigate(ReplayScreenRoute(effect.witnessId))
 
-                // Debrief and Capsule routes land in Epic 7; messages get a snackbar with them.
-                is BenchEffect.OpenDebrief, is BenchEffect.OpenCapsule, is BenchEffect.Message -> Unit
+                is BenchEffect.OpenDebrief -> if (currentWindowClass != AppWindowClass.Expanded) debriefSheet = effect.sessionId
+
+                // An empty id is Import mode, which is always pushed.
+                is BenchEffect.OpenCapsule -> router.open(CapsuleScreenRoute(effect.capsuleId))
+
+                is BenchEffect.Message -> AppGlobalUiState.showUiMessage(UiMessage.Message(effect.text))
             }
         }
+    }
+
+    val slots = remember(viewModel) {
+        BenchInspectorSlots(
+            debrief = { sessionId ->
+                val debrief = koinViewModel<DebriefViewModel>(key = "debrief:$sessionId", parameters = { parametersOf(sessionId) })
+                DebriefPanel(
+                    viewModel = debrief,
+                    onClose = { viewModel.onUiEvent(BenchUiEvent.InspectorSelected(InspectorTab.Trace)) },
+                    windowClass = AppWindowClass.Compact, // the Inspector pane is narrow: one column
+                    modifier = Modifier.fillMaxSize(),
+                )
+            },
+            capsule = { capsuleId ->
+                val capsule = koinViewModel<CapsuleViewModel>(key = "capsule:$capsuleId", parameters = { parametersOf(capsuleId) })
+                CapsulePanel(viewModel = capsule, onShowBench = {})
+            },
+        )
     }
 
     BenchScreen(
         modifier = modifier.fillMaxSize(),
         uiState = uiState,
         onUiEvent = viewModel::onUiEvent,
-        windowClass = LocalAppWindowClass.current,
+        windowClass = windowClass,
+        inspectorSlots = slots,
     )
+
+    debriefSheet?.let { sessionId ->
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { debriefSheet = null },
+            sheetState = sheetState,
+            containerColor = BenchTokens.Surface,
+        ) {
+            val debrief = koinViewModel<DebriefViewModel>(key = "debrief:$sessionId", parameters = { parametersOf(sessionId) })
+            DebriefPanel(
+                viewModel = debrief,
+                onClose = { debriefSheet = null },
+                windowClass = AppWindowClass.Compact,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp),
+            )
+        }
+    }
 }
 
 /**
@@ -80,6 +146,7 @@ fun BenchScreen(
     onUiEvent: (BenchUiEvent) -> Unit,
     windowClass: AppWindowClass,
     modifier: Modifier = Modifier,
+    inspectorSlots: BenchInspectorSlots = BenchInspectorSlots(),
 ) {
     val case = uiState.case
     if (case == null) {
@@ -104,7 +171,7 @@ fun BenchScreen(
         modifier = modifier
             .focusRequester(focus)
             .focusable()
-            .benchKeyMap { action -> handleKey(action, state, onUiEvent) },
+            .benchKeyMap { action -> handleKey(action, state, windowClass, onUiEvent) },
         title = case.title,
         includeBottomInsets = true,
     ) {
@@ -112,18 +179,19 @@ fun BenchScreen(
             when (windowClass) {
                 AppWindowClass.Compact -> BenchCompact(uiState, onUiEvent)
                 AppWindowClass.Medium -> BenchMedium(uiState, onUiEvent)
-                AppWindowClass.Expanded -> BenchExpanded(uiState, onUiEvent)
+                AppWindowClass.Expanded -> BenchExpanded(uiState, onUiEvent, slots = inspectorSlots)
             }
         }
     }
 }
 
 /** Maps a keyboard action to a Bench event; trace keys act on the recorded trace when there is one. */
-private fun handleKey(action: BenchKeyAction, state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit): Boolean {
+private fun handleKey(action: BenchKeyAction, state: BenchUiState, windowClass: AppWindowClass, onUiEvent: (BenchUiEvent) -> Unit): Boolean {
     val event = when (action) {
         BenchKeyAction.Run -> BenchUiEvent.RunPressed
         BenchKeyAction.Reduce -> BenchUiEvent.ReducePressed
-        BenchKeyAction.Seal -> BenchUiEvent.SealPressed
+        BenchKeyAction.Seal -> BenchUiEvent.SealPressed(windowClass)
+        BenchKeyAction.ImportCapsule -> BenchUiEvent.ImportCapsule
         BenchKeyAction.Undo -> BenchUiEvent.Undo
         BenchKeyAction.Redo -> BenchUiEvent.Redo
         BenchKeyAction.Fuzz -> BenchUiEvent.ToggleFuzz
