@@ -51,7 +51,10 @@ data class TraceLaneSpec(val index: Int, val label: String, val sealed: Boolean,
  *
  * - The playhead moves at once; the Watch at the playhead follows through a conflated request, so while scrubbing or
  *   playing only the newest step is seeked (`collectLatest`).
- * - Playback advances `speed` steps every [frameMillis] (30 steps a second at 1x) and pauses at the last step.
+ * - Playback advances `speed` steps every [frameMillis] (30 steps a second at 1x) and pauses at the last step. A
+ *   user seek, step or jump stops it (the scrubbed position wins), as do [pause], [load], [clear] and a fork.
+ * - A seek result applies only while its recording is still on screen and the playhead still sits at its step, so a
+ *   slow, older seek can never overwrite the Watch of a newer playhead or of the next recording.
  * - A [load] replaces everything, including a fork; results of work started for an older recording are dropped.
  */
 class TraceController(
@@ -107,6 +110,8 @@ class TraceController(
             return null
         }
         val model = withContext(engineDispatcher) { build(run, lanes, selectedLane) }
+        // A play pressed on the previous trace while this one was being built must not keep ticking.
+        stopPlayback()
         recorded = run
         specs = lanes
         baseMaxSteps = model.maxSteps
@@ -139,24 +144,33 @@ class TraceController(
         }
     }
 
+    /** A user seek (tap, drag, slider): stops playback, then moves the playhead. */
     fun seek(step: Long) {
-        val t = _trace.value ?: return
-        val s = step.coerceIn(0, t.maxSteps)
-        if (s == t.playhead && t.watch != null) return
-        _trace.value = t.copy(playhead = s)
-        requestSeek(s)
+        stopPlayback()
+        moveTo(step)
     }
 
     fun stepBy(delta: Int) {
         val t = _trace.value ?: return
-        if (t.playing) stopPlayback()
-        seek(t.playhead + delta)
+        stopPlayback()
+        moveTo(t.playhead + delta)
     }
 
     fun jumpToSplit() {
         val step = _trace.value?.split?.step ?: return
         stopPlayback()
-        seek(step)
+        moveTo(step)
+    }
+
+    /** Stops playback (a new probe is being committed or reduced; the trace on screen is about to be replaced). */
+    fun pause() = stopPlayback()
+
+    private fun moveTo(step: Long) {
+        val t = _trace.value ?: return
+        val s = step.coerceIn(0, t.maxSteps)
+        if (s == t.playhead && t.watch != null) return
+        _trace.value = t.copy(playhead = s)
+        requestSeek(s)
     }
 
     fun toggleSlice() {
@@ -174,15 +188,16 @@ class TraceController(
             return
         }
         if (t.maxSteps <= 0) return
-        if (t.playhead >= t.maxSteps) seek(0)
+        if (t.playhead >= t.maxSteps) moveTo(0)
         _trace.update { it?.copy(playing = true) }
+        playJob?.cancel()
         playJob = scope.launch {
             while (true) {
                 delay(frameMillis)
                 val cur = _trace.value ?: break
                 if (!cur.playing) break
                 val next = (cur.playhead + cur.speed).coerceAtMost(cur.maxSteps)
-                seek(next)
+                moveTo(next)
                 if (next >= cur.maxSteps) {
                     _trace.update { it?.copy(playing = false) }
                     break

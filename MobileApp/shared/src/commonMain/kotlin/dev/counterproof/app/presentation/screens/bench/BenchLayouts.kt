@@ -1,6 +1,7 @@
 package dev.counterproof.app.presentation.screens.bench
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,10 +20,21 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.bench_case_meta
+import dev.counterproof.app.generated.resources.bench_header_collapse
+import dev.counterproof.app.generated.resources.bench_header_expand
 import dev.counterproof.app.generated.resources.bench_inspector_capsule
 import dev.counterproof.app.generated.resources.bench_inspector_debrief
 import dev.counterproof.app.generated.resources.bench_inspector_pending
@@ -56,22 +68,23 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * The three Bench layouts (blueprint Section 1.3):
  * - [BenchCompact]: one column; a segmented switch selects Source, Probe or Trace; Gauge and Run bar pinned below.
+ *   The header is one line (tap for the case's details) and the gaps are halved, so the active pane gets the height.
  * - [BenchMedium]: Lanes over Trace on the left, Probe with the dock on the right.
  * - [BenchExpanded]: three panes with draggable splitters: Lanes 30%, Probe with Gauge and Run bar 36%, Inspector 34%.
  */
 @Composable
 internal fun BenchCompact(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CaseHeader(state)
+    Column(modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(CompactGap)) {
+        CompactCaseHeader(state)
         PanelSwitch(state.panel, onSelect = { onUiEvent(BenchUiEvent.PanelSelected(it)) })
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (state.panel) {
-                BenchPanel.Source -> LanesPane(state, onUiEvent)
-                BenchPanel.Probe -> ProbePane(state, onUiEvent)
+                BenchPanel.Source -> LanesPane(state, onUiEvent, gap = CompactGap)
+                BenchPanel.Probe -> ProbePane(state, onUiEvent, gap = CompactGap)
                 BenchPanel.Trace -> TracePanel(state, onUiEvent, AppWindowClass.Compact)
             }
         }
-        ControlDock(state, onUiEvent)
+        ControlDock(state, onUiEvent, gap = CompactGap)
     }
 }
 
@@ -140,6 +153,42 @@ private fun CaseHeader(state: BenchUiState) {
     }
 }
 
+/**
+ * Compact only: the statement on one line with a disclosure mark; a tap shows the claim, family and resilience and the
+ * whole statement. Collapsed by default so the panes below get the height.
+ */
+@Composable
+private fun CompactCaseHeader(state: BenchUiState) {
+    val case = state.case ?: return
+    var expanded by rememberSaveable(case.id) { mutableStateOf(false) }
+    val toggleLabel = stringResource(if (expanded) Res.string.bench_header_collapse else Res.string.bench_header_expand)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = toggleLabel) { expanded = !expanded }
+            .semantics { stateDescription = if (expanded) "expanded" else "collapsed" },
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                case.statement,
+                modifier = Modifier.weight(1f),
+                style = MonoType.caption.copy(color = BenchTokens.TextPrimary),
+                maxLines = if (expanded) 4 else 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            MonoText(if (expanded) "▴" else "▾", style = MonoType.caption)
+        }
+        if (expanded) {
+            MonoText(
+                stringResource(Res.string.bench_case_meta, case.claim.name.lowercase().replaceFirstChar { it.uppercase() }, case.family, case.resilience),
+                style = MonoType.caption,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
 @Composable
 private fun PanelSwitch(selected: BenchPanel, onSelect: (BenchPanel) -> Unit) {
     val labels = listOf(
@@ -166,8 +215,8 @@ private fun <T> TabChips(items: List<Pair<T, StringResource>>, selected: T, onSe
 
 /** Lane tabs, the selected lane's source with the current gate's line highlighted, and the outputs. */
 @Composable
-private fun LanesPane(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit) {
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun LanesPane(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, gap: Dp = 8.dp) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
         LaneTabs(
             lanes = state.lanes,
             selected = state.selectedLane,
@@ -194,8 +243,8 @@ private fun LanesPane(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit) {
 
 /** The Structure Builder (or the Reduction theatre while reducing). */
 @Composable
-private fun ProbePane(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun ProbePane(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, gap: Dp = 8.dp) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(gap)) {
         StructureBuilder(
             params = state.params,
             selected = state.selectedParam,
@@ -241,11 +290,11 @@ private fun TracePanel(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, w
     }
 }
 
-/** The thumb-zone dock: verdict, history, Gauge and Run bar. */
+/** The thumb-zone dock: verdict, history, Gauge and Run bar. [gap] is halved on Compact. */
 @Composable
-private fun ControlDock(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit) {
+private fun ControlDock(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, gap: Dp = 8.dp) {
     val current = state.history.lastOrNull { it.isCurrent } ?: state.history.lastOrNull()
-    Column(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(bottom = gap / 2), verticalArrangement = Arrangement.spacedBy(gap)) {
         VerdictBanner(
             grade = current?.grade,
             split = state.split,
@@ -283,6 +332,9 @@ private fun ControlDock(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit) 
         )
     }
 }
+
+/** Vertical gap between the Compact column's blocks (8 dp elsewhere). */
+private val CompactGap = 4.dp
 
 /** Expanded only: Trace, Debrief, Rulings, Tunnel and Capsule tabs. Only Trace has content in Epic 5. */
 @OptIn(ExperimentalLayoutApi::class)

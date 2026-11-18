@@ -1,6 +1,8 @@
 package dev.counterproof.app.presentation.components.bench
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,9 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -35,6 +37,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -53,8 +56,14 @@ import org.jetbrains.compose.resources.stringResource
  * A lane's Kite source with line numbers, gutter heat bars (execution counts from the trace, `lane.lineHeat`, with
  * [lineCounts] as labels) and two highlights: the current gate's line ([highlightLine]) and the playhead's
  * ([playheadLine], followed by scrolling). With the Slice on ([sliceLines] not null) lines outside it are dimmed.
- * Hovering (desktop) or tapping (touch) an identifier reports it through [onHoverVar]; [hoveredVar] is underlaid.
- * A sealed lane shows only that it is sealed.
+ *
+ * Long lines scroll sideways together: every row's code sits in a `horizontalScroll` sharing one state, and each is
+ * laid out at the width of the longest line, so all rows report the same scroll range and stay column-aligned while
+ * the gutter (marker, heat bar, count, line number) stays put.
+ *
+ * A tap or click on an identifier (not a press that turns into a scroll, and not a mouse passing over it) inspects it
+ * through [onHoverVar]; tapping the inspected one again clears it. [hoveredVar] is underlaid. A sealed lane shows only
+ * that it is sealed.
  */
 @Composable
 fun SourcePane(
@@ -84,6 +93,15 @@ fun SourcePane(
         if (!shown) listState.animateScrollToItem((follow - 3).coerceAtLeast(0))
     }
     val hover by rememberUpdatedState(onHoverVar)
+    val codeStyle = MonoType.code
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    // Every row is as wide as the longest line, so the shared horizontal scroll state gets one range from all rows.
+    val codeWidth = remember(lane.lines, codeStyle, density) {
+        val longest = lane.lines.maxByOrNull { it.length }.orEmpty().ifEmpty { " " }
+        with(density) { measurer.measure(longest, codeStyle, softWrap = false, maxLines = 1).size.width.toDp() } + 8.dp
+    }
+    val sideways = rememberScrollState()
     LazyColumn(
         modifier
             .fillMaxSize()
@@ -140,7 +158,9 @@ fun SourcePane(
                     style = MonoType.caption.copy(textAlign = TextAlign.End),
                     maxLines = 1,
                 )
-                SourceLine(line, hoveredVar, hover)
+                Box(Modifier.weight(1f).horizontalScroll(sideways)) {
+                    SourceLine(line, hoveredVar, hover, Modifier.width(codeWidth))
+                }
             }
         }
     }
@@ -149,35 +169,27 @@ fun SourcePane(
 private val HeatWidth = 20.dp
 
 @Composable
-private fun SourceLine(line: String, hoveredVar: String?, onHover: ((String?) -> Unit)?) {
+private fun SourceLine(line: String, hoveredVar: String?, onHover: ((String?) -> Unit)?, modifier: Modifier = Modifier) {
     val text = remember(line, hoveredVar) { annotate(line.ifEmpty { " " }, hoveredVar) }
     val layout = remember { mutableStateOf<TextLayoutResult?>(null) }
     val hovered by rememberUpdatedState(hoveredVar)
-    val modifier = if (onHover == null) {
+    val report by rememberUpdatedState(onHover)
+    val tap = if (onHover == null) {
         Modifier
     } else {
-        Modifier.pointerInput(line, onHover) {
-            var reported: String? = null
-            awaitPointerEventScope {
-                while (true) {
-                    val event = awaitPointerEvent()
-                    val change = event.changes.firstOrNull() ?: continue
-                    val l = layout.value ?: continue
-                    val name = identifierAt(line, l.getOffsetForPosition(change.position))
-                    if (change.type == PointerType.Mouse) {
-                        val next = if (event.type == PointerEventType.Exit) null else name
-                        if (next != reported) {
-                            reported = next
-                            onHover(next)
-                        }
-                    } else if (event.type == PointerEventType.Release && name != null) {
-                        onHover(if (hovered == name) null else name)
-                    }
-                }
-            }
+        // detectTapGestures waits for the up: a press that moves past the touch slop, or whose move a scrolling
+        // parent consumes, is cancelled, so scrolling the source never inspects whatever the finger landed on.
+        Modifier.pointerInput(line) {
+            detectTapGestures(
+                onTap = { position ->
+                    val l = layout.value ?: return@detectTapGestures
+                    val name = identifierAt(line, l.getOffsetForPosition(position)) ?: return@detectTapGestures
+                    report?.invoke(if (hovered == name) null else name)
+                },
+            )
         }
     }
-    Text(text, style = MonoType.code, maxLines = 1, softWrap = false, onTextLayout = { layout.value = it }, modifier = modifier)
+    Text(text, style = MonoType.code, maxLines = 1, softWrap = false, onTextLayout = { layout.value = it }, modifier = modifier.then(tap))
 }
 
 private val KEYWORDS = setOf(

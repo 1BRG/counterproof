@@ -126,7 +126,9 @@ fun ExecutionLanes(
                 val steps = max(1L, maxSteps)
                 val cols = min(plotW.toLong(), steps).toInt().coerceAtLeast(1)
 
-                val tracks = lanes.mapIndexed { i, lane ->
+                // An array, walked by index in the draw lambda: iterating a List there allocates an Iterator per frame.
+                val tracks = Array(lanes.size) { i ->
+                    val lane = lanes[i]
                     val top = flagH + i * (laneH + gap)
                     val mask = if (sliceOn && !lane.isFork) slice?.masks?.get(lane.index) else null
                     val (full, faint) = decimate(lane, mask, sliceOn && !lane.isFork, cols, steps, plotW, top + pad, laneH - 2 * pad)
@@ -169,18 +171,21 @@ fun ExecutionLanes(
                 val chipX = plotW + ChipGap.toPx()
                 val radius = CornerRadius(4.dp.toPx())
                 val signalW = 2.dp.toPx()
+                val labelX = 4.dp.toPx()
+                val strikeW = 1.dp.toPx()
 
                 onDrawBehind {
-                    for (t in tracks) {
+                    for (i in tracks.indices) {
+                        val t = tracks[i]
                         drawRect(BenchTokens.SurfaceRaised, topLeft = Offset(0f, t.top), size = Size(plotW, laneH))
-                        drawText(t.label, topLeft = Offset(4.dp.toPx(), t.top + 1f), alpha = 0.7f)
+                        drawText(t.label, topLeft = Offset(labelX, t.top + 1f), alpha = 0.7f)
                         drawIntoCanvas { canvas ->
                             if (t.faint.isNotEmpty()) canvas.drawRawPoints(PointMode.Lines, t.faint, t.faintPaint)
                             if (t.full.isNotEmpty()) canvas.drawRawPoints(PointMode.Lines, t.full, t.fullPaint)
                         }
-                        if (t.struck) drawLine(t.strikeColor, Offset(0f, t.top + laneH / 2), Offset(plotW, t.top + laneH / 2), strokeWidth = 1.dp.toPx())
+                        if (t.struck) drawLine(t.strikeColor, Offset(0f, t.top + laneH / 2), Offset(plotW, t.top + laneH / 2), strokeWidth = strikeW)
                         drawRoundRect(t.chipColor, topLeft = Offset(chipX, t.top), size = Size(chipW, laneH), cornerRadius = radius)
-                        drawText(t.chip, topLeft = Offset(chipX + 4.dp.toPx(), t.top + (laneH - t.chip.size.height) / 2))
+                        drawText(t.chip, topLeft = Offset(chipX + labelX, t.top + (laneH - t.chip.size.height) / 2))
                     }
                     if (splitX != null) {
                         drawLine(BenchTokens.Signal, Offset(splitX, 0f), Offset(splitX, bottom), strokeWidth = signalW)

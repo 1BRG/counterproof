@@ -57,7 +57,8 @@ import org.jetbrains.compose.resources.stringResource
  * return value or trap), what the statement wrote, and the locals in scope, the ones just written marked with `•`
  * and the ones that differ between lanes with `≠`.
  *
- * Hovering (desktop) or tapping (touch) a local inspects it ([TraceAction.HoverVar]). An Int, Long, Boolean or Char
+ * Tapping or clicking a local inspects it ([TraceAction.HoverVar]); tapping it again, or the inspect bar, clears it.
+ * A press that becomes a scroll inspects nothing, and the inspect bar keeps a fixed height. An Int, Long, Boolean or Char
  * local of a visible, scrubbable lane offers a What-If Fork: a Boolean flips, the others open the [NumericKeypad]; the
  * result ([fork]) shows whether that one value decides the outcome, with a Clear fork chip.
  */
@@ -84,7 +85,7 @@ fun WatchPane(
             },
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        HoverInspectBar(hover)
+        HoverInspectBar(hover, onClear = { onAction(TraceAction.HoverVar(null)) })
         shown.forEach { lane -> LaneWatch(lane, hover, onAction, onFork = { v -> editing = lane.lane to v }) }
         if (fork != null) {
             val text = stringResource(

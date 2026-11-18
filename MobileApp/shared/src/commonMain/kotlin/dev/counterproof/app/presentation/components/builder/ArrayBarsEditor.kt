@@ -126,7 +126,9 @@ class BarScale(val lo: Long, val hi: Long) {
  * - Vertical drag edits a bar ([onChange] every frame, [onCommit] on release). Within 6 dp of a neighbour's height, of
  *   zero or of a bound the bar snaps with a haptic tick, which makes equality easy by touch.
  * - The tail slot appends a copy of the last bar (while below [maxLength]).
- * - Long-press (right-click on desktop) opens Delete, Duplicate, Min, Max and Exact value.
+ * - Long-press (right-click on desktop) opens Delete, Duplicate, Min, Max and "Edit value…".
+ * - A tap on a bar's value readout or index label, or a double tap anywhere on a bar, opens the [NumericKeypad] for
+ *   that element: on a wide (symlog) range a drag cannot land on an exact mid-range value like 600 by touch.
  * - The mouse wheel changes the bar under the pointer by 1 and commits once the wheel rests.
  *
  * Geometry and text layouts are built in `drawWithCache`; the draw lambda allocates nothing.
@@ -201,6 +203,10 @@ fun ArrayBarsEditor(
                             // Keyed on what the handler closes over (the scale, and append's maxLength).
                             .pointerInput(scale, maxLength) {
                                 val snapPx = 6.dp.toPx()
+                                val labelBandPx = LABEL_BAND.toPx()
+                                // The previous tap, for double-tap detection across gestures.
+                                var lastTapIndex = -1
+                                var lastTapUp = 0L
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
                                     val geo = BarGeometry(size.width.toFloat(), size.height.toFloat(), currentValues.size, appendable, density)
@@ -211,19 +217,36 @@ fun ArrayBarsEditor(
                                         return@awaitEachGesture
                                     }
                                     if (currentEvent.buttons.isSecondaryPressed) {
+                                        lastTapIndex = -1
                                         menuFor = index
                                         return@awaitEachGesture
                                     }
                                     val outcome = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { awaitDragOrRelease(down.id, down.position.y) }
                                     when (outcome) {
                                         // A long press.
-                                        null -> menuFor = index
+                                        null -> {
+                                            lastTapIndex = -1
+                                            menuFor = index
+                                        }
 
-                                        // A tap.
-                                        false -> Unit
+                                        // A tap: on the value or index label, or the second of a double tap, opens the keypad.
+                                        false -> {
+                                            val upAt = currentEvent.changes.firstOrNull { it.id == down.id }?.uptimeMillis ?: down.uptimeMillis
+                                            val doubleTap = index == lastTapIndex && down.uptimeMillis - lastTapUp <= viewConfiguration.doubleTapTimeoutMillis
+                                            val vs = currentValues
+                                            val onLabel = index < vs.size && geo.onLabel(scale, vs[index], down.position.y, labelBandPx)
+                                            if (index < vs.size && (doubleTap || onLabel)) {
+                                                lastTapIndex = -1
+                                                keypadFor = index
+                                            } else {
+                                                lastTapIndex = index
+                                                lastTapUp = upAt
+                                            }
+                                        }
 
                                         // A vertical drag.
                                         true -> {
+                                            lastTapIndex = -1
                                             dragging = index
                                             try {
                                                 var snapped: Long? = null
@@ -401,6 +424,17 @@ private class BarGeometry(width: Float, height: Float, val count: Int, val hasTa
 
     fun yOf(fraction: Float): Float = bottom - fraction * (bottom - top)
     fun fractionAt(y: Float): Float = ((bottom - y) / (bottom - top)).coerceIn(0f, 1f)
+
+    /**
+     * Whether [y] falls on a bar's index label (the row under the plot) or its value readout: [band] px above the top
+     * of a bar that rises from the baseline, or below the end of one that hangs under it (where the drawing puts it).
+     */
+    fun onLabel(scale: BarScale, value: Long, y: Float, band: Float): Boolean {
+        if (y >= bottom) return true
+        val end = yOf(scale.fraction(value))
+        val base = yOf(scale.fraction(scale.zero))
+        return if (end <= base) y in (end - band)..(end + band / 4f) else y in (end - band / 4f)..(end + band)
+    }
 }
 
 /**
@@ -416,6 +450,9 @@ private suspend fun AwaitPointerEventScope.awaitDragOrRelease(id: PointerId, sta
 }
 
 private const val WHEEL_COMMIT_DELAY_MS = 450L
+
+/** The height of a value readout's tap target, measured from the bar's end. */
+private val LABEL_BAND = 20.dp
 
 @Preview
 @Composable

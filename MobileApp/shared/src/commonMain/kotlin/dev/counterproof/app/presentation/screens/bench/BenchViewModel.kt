@@ -322,6 +322,8 @@ class BenchViewModel(
         val now = clock()
         val think = (now - o.lastCommitAt).coerceAtLeast(0)
         o.lastCommitAt = now
+        // The trace on screen belongs to the previous probe; stop its playback now rather than when the new one loads.
+        o.trace.pause()
         _uiState.update { it.copy(busy = BenchBusy.Running, canUndo = o.editor.canUndo, canRedo = o.editor.canRedo) }
         o.scope.launch {
             val commit = o.controller.commit(probe, viaBrush, think)
@@ -396,6 +398,7 @@ class BenchViewModel(
         val frames = o.controller.reduce(ordinal) ?: return false
         val attempt = o.controller.attempts[ordinal - 1]
         o.reducibleOrdinal = null
+        o.trace.pause()
         _uiState.update {
             it.copy(
                 busy = BenchBusy.Reducing,

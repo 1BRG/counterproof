@@ -252,14 +252,10 @@ private fun TimelineCanvas(
                 // Ruler: 1-2-5 spacing, about one labelled tick per 72 dp.
                 val tick = niceTick(span.toDouble() / max(2f, w / 72.dp.toPx()))
                 val firstTick = ((s0 + tick - 1) / tick) * tick
-                val tickXs = ArrayList<Float>()
-                val tickLabels = ArrayList<TextLayoutResult>()
-                var t = firstTick
-                while (t <= end && tickXs.size < 64) {
-                    tickXs += xOf(t)
-                    tickLabels += measurer.measure(groupDigits(t), tickStyle)
-                    t += tick
-                }
+                // Primitive and array storage: the draw lambda reads them by index without boxing or iterators.
+                val tickCount = if (firstTick > end) 0 else min(MAX_TICKS.toLong(), (end - firstTick) / tick + 1).toInt()
+                val tickXs = FloatArray(tickCount) { xOf(firstTick + it * tick) }
+                val tickLabels = Array<TextLayoutResult>(tickCount) { measurer.measure(groupDigits(firstTick + it * tick), tickStyle) }
 
                 // Slice density: the share of in-slice steps per 2 px bucket of the window.
                 val mask = slice?.masks?.get(slice.lane)
@@ -300,6 +296,9 @@ private fun TimelineCanvas(
                 val forkX = forkStep?.takeIf { it in s0..end }?.let { xOf(it) }
                 val forkColor = LaneColors.of(LaneColors.palette.size - 1)
                 val sliceColor = BenchTokens.TextPrimary
+                val forkR = 3.dp.toPx()
+                val knobR = 4.dp.toPx()
+                val splitFlag = Size(8.dp.toPx(), 6.dp.toPx())
 
                 onDrawBehind {
                     for (i in tickXs.indices) {
@@ -318,22 +317,25 @@ private fun TimelineCanvas(
                     }
                     if (forkX != null) {
                         drawLine(forkColor, Offset(forkX, markTop), Offset(forkX, h), strokeWidth = two)
-                        drawCircle(forkColor, radius = 3.dp.toPx(), center = Offset(forkX, markTop))
+                        drawCircle(forkColor, radius = forkR, center = Offset(forkX, markTop))
                     }
                     if (splitX != null) {
                         drawLine(BenchTokens.Signal, Offset(splitX, tickTop), Offset(splitX, h), strokeWidth = two)
-                        drawRect(BenchTokens.Signal, Offset(splitX, tickTop), Size(8.dp.toPx(), 6.dp.toPx()))
+                        drawRect(BenchTokens.Signal, Offset(splitX, tickTop), splitFlag)
                     }
                     val p = head().coerceIn(0, maxSteps)
                     if (p in s0..end) {
                         val x = xOf(p)
                         drawLine(BenchTokens.TextPrimary, Offset(x, tickTop), Offset(x, h), strokeWidth = two)
-                        drawCircle(BenchTokens.TextPrimary, radius = 4.dp.toPx(), center = Offset(x, h - 4.dp.toPx()))
+                        drawCircle(BenchTokens.TextPrimary, radius = knobR, center = Offset(x, h - knobR))
                     }
                 }
             },
     )
 }
+
+/** At most this many labelled ruler ticks. */
+private const val MAX_TICKS = 64
 
 /** Steps a timeline window never zooms below. */
 private const val MIN_SPAN = 16L

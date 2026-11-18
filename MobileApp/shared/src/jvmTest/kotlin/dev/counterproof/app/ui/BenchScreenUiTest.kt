@@ -1,12 +1,20 @@
 package dev.counterproof.app.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -15,17 +23,29 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.engine.casefile.LaneRole
+import dev.counterproof.app.presentation.components.bench.RunBar
+import dev.counterproof.app.presentation.components.bench.SourcePane
 import dev.counterproof.app.presentation.components.common.BenchKeyAction
 import dev.counterproof.app.presentation.components.common.BenchKeyMap
 import dev.counterproof.app.presentation.navigation.AppWindowClass
+import dev.counterproof.app.presentation.screens.bench.BenchBusy
 import dev.counterproof.app.presentation.screens.bench.BenchPanel
 import dev.counterproof.app.presentation.screens.bench.BenchPreviewData
 import dev.counterproof.app.presentation.screens.bench.BenchScreen
 import dev.counterproof.app.presentation.screens.bench.BenchUiEvent
 import dev.counterproof.app.presentation.screens.bench.BenchUiState
+import dev.counterproof.app.presentation.screens.bench.LaneUi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -124,5 +144,124 @@ class BenchScreenUiTest {
         assertEquals(BenchKeyAction.ToggleLane(2), BenchKeyMap.actionFor(Key.Three, ctrl = false, shift = false))
         assertEquals(BenchKeyAction.Step(-10), BenchKeyMap.actionFor(Key.DirectionLeft, ctrl = false, shift = true))
         assertNull(BenchKeyMap.actionFor(Key.Q, ctrl = false, shift = false))
+    }
+
+    @Test
+    fun `on a narrow phone every run bar label stays on one line and Run keeps its width`() = runComposeUiTest {
+        var runs = 0
+        setContent {
+            AppTheme(isDarkMode = true) {
+                Box(Modifier.width(280.dp)) {
+                    RunBar(
+                        busy = BenchBusy.Idle,
+                        canRun = true,
+                        canReduce = true,
+                        canUndo = true,
+                        canRedo = true,
+                        onRun = { runs++ },
+                        onReduce = {},
+                        onSeal = {},
+                        onUndo = {},
+                        onRedo = {},
+                    )
+                }
+            }
+        }
+
+        for (label in listOf("Undo", "Redo", "Reduce", "Seal", "Run")) {
+            val box = onNodeWithText(label, useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertTrue(box.width > box.height, "$label is laid out on one line (${box.width} x ${box.height})")
+            assertTrue(box.height < 24.dp, "$label is a single line high (${box.height})")
+        }
+        val run = onNodeWithText("Run").assertIsDisplayed().assertHasClickAction()
+        assertTrue(run.getUnclippedBoundsInRoot().width >= 72.dp, "Run is never squeezed")
+        run.performClick()
+        assertEquals(1, runs)
+    }
+
+    private fun sourceLane(lines: List<String>) = LaneUi(0, "Suspect", LaneRole.SUSPECT, sealed = false, lines = lines)
+
+    @Test
+    fun `long source lines scroll sideways while the line numbers stay put`() = runComposeUiTest {
+        val long = "    val longName = alpha + beta + gamma + delta + epsilon + zeta + eta + theta"
+        setContent {
+            AppTheme(isDarkMode = true) {
+                Box(Modifier.width(240.dp).height(200.dp)) {
+                    SourcePane(sourceLane(listOf("fun solve(): Int {", long, "    return longName", "}")), highlightLine = null)
+                }
+            }
+        }
+        val code = onNodeWithText("val longName", substring = true, useUnmergedTree = true)
+        val before = code.getUnclippedBoundsInRoot()
+        val numberBefore = onNodeWithText("2", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue(before.height < 24.dp, "the long line is not wrapped (${before.height})")
+        assertTrue(before.right > 240.dp, "the long line runs past the pane")
+
+        code.performTouchInput { swipeLeft() }
+        waitForIdle()
+
+        val after = code.getUnclippedBoundsInRoot()
+        assertTrue(after.left < before.left, "the code scrolled left")
+        assertEquals(numberBefore.left, onNodeWithText("2", useUnmergedTree = true).getUnclippedBoundsInRoot().left, "the gutter stays put")
+        // Every row shares the scroll, so the other rows moved by the same amount.
+        val other = onNodeWithText("return longName", substring = true, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals(after.left, other.left)
+    }
+
+    @Test
+    fun `an identifier is inspected by a tap, never by a scroll or a passing mouse`() = runComposeUiTest {
+        val target = "    var best = 1"
+        val lines = listOf("fun solve(): Int {", target) + List(40) { "    x += 1" } + listOf("    return best", "}")
+        val inspected = mutableListOf<String?>()
+        setContent {
+            AppTheme(isDarkMode = true) {
+                Box(Modifier.width(320.dp).height(200.dp)) {
+                    SourcePane(sourceLane(lines), highlightLine = null, onHoverVar = { inspected += it })
+                }
+            }
+        }
+        val row = onNodeWithText(target, useUnmergedTree = true)
+        val rowBox = row.getUnclippedBoundsInRoot()
+        val source = onNodeWithContentDescription("Suspect source")
+        val sourceBox = source.getUnclippedBoundsInRoot()
+        // `target` is the longest line, so the row's text is as wide as it (plus the 8 dp end margin).
+        val charW = (rowBox.width - 8.dp) / target.length
+        val bestX = charW * 10f // inside "best" (characters 8 to 11)
+
+        // A finger that lands on `best` and scrolls the list inspects nothing.
+        source.performTouchInput {
+            val x = (rowBox.left - sourceBox.left + bestX).toPx()
+            val y = (rowBox.top - sourceBox.top + rowBox.height / 2).toPx()
+            swipe(Offset(x, y), Offset(x, y - 120.dp.toPx()), durationMillis = 300)
+        }
+        waitForIdle()
+        assertEquals(emptyList(), inspected, "a scroll is not a tap")
+    }
+
+    @Test
+    fun `a click inspects an identifier and a passing mouse does not`() = runComposeUiTest {
+        val target = "    var best = 1"
+        val inspected = mutableListOf<String?>()
+        setContent {
+            AppTheme(isDarkMode = true) {
+                Box(Modifier.width(320.dp).height(200.dp)) {
+                    SourcePane(sourceLane(listOf("fun solve(): Int {", target, "    return best", "}")), highlightLine = null, onHoverVar = { inspected += it })
+                }
+            }
+        }
+        val row = onNodeWithText(target, useUnmergedTree = true)
+        val charW = (row.getUnclippedBoundsInRoot().width - 8.dp) / target.length
+
+        row.performMouseInput {
+            moveTo(Offset(charW.toPx() * 5f, height / 2f))
+            moveTo(Offset(charW.toPx() * 10f, height / 2f))
+            moveTo(Offset(charW.toPx() * 14f, height / 2f))
+        }
+        waitForIdle()
+        assertEquals(emptyList(), inspected, "hovering is not a click")
+
+        row.performTouchInput { click(Offset(charW.toPx() * 10f, height / 2f)) }
+        waitForIdle()
+        assertEquals(listOf<String?>("best"), inspected)
     }
 }
