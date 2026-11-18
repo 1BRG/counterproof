@@ -2,6 +2,7 @@ package dev.counterproof.app.engine.run
 
 import dev.counterproof.app.engine.casefile.CaseCompiler
 import dev.counterproof.app.engine.casefile.CaseSpec
+import dev.counterproof.app.engine.casefile.Claim
 import dev.counterproof.app.engine.casefile.CompileOutcome
 import dev.counterproof.app.engine.casefile.CompiledCase
 import dev.counterproof.app.engine.casefile.Guard
@@ -29,9 +30,15 @@ import dev.counterproof.app.engine.shrink.ShrinkBudget
 import dev.counterproof.app.engine.shrink.ShrinkFrame
 import dev.counterproof.app.engine.shrink.ShrinkPasses
 import dev.counterproof.app.engine.shrink.Shrinker
+import dev.counterproof.app.engine.slice.FirstDivergence
+import dev.counterproof.app.engine.slice.ForkRequest
+import dev.counterproof.app.engine.slice.ForkResult
+import dev.counterproof.app.engine.slice.TraceAlignment
+import dev.counterproof.app.engine.slice.WhatIfFork
 import dev.counterproof.app.engine.vm.RunConfig
 import dev.counterproof.app.engine.vm.TrapKind
 import dev.counterproof.app.engine.vm.VmState
+import dev.counterproof.app.engine.vm.trace.TraceRecorder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -45,9 +52,10 @@ import kotlinx.coroutines.flow.flow
  *   [RunConfig.Gauge], never consults guards and never changes the session.
  * - [run]: a committed probe with full results; with a session, its outcomes join the coverage frontier.
  * - [reduce]: a cold flow of [ShrinkFrame]s shrinking a witness under a [FailureSignature].
+ * - [record]: a probe recorded forensically for Trace Replay and the slicer; [fork] runs a what-if fork of it.
  *
  * The remaining facade functions arrive with the engines they front, with these signatures:
- * `record(case, probe, lanes): RecordedRun` (Epic 6), `fuzz(case, config: FuzzConfig): Flow<FuzzEvent>` (Epic 8),
+ * `fuzz(case, config: FuzzConfig): Flow<FuzzEvent>` (Epic 8),
  * `sweep(case, lane, family, sizes, seed): Flow<SweepPoint>` (Epic 9), `seal(case, probe, origin): ProofCapsule` and
  * `verify(capsule): VerifyOutcome` (Epic 7).
  *
@@ -137,6 +145,69 @@ class BenchEngine(val parallelism: Int = 1, private val guardCheck: GuardCheck =
     fun reduce(case: CompiledCase, outcome: RunOutcome, budget: ShrinkBudget = ShrinkBudget.Default): Flow<ShrinkFrame>? {
         val keep = FailureSignature.of(case, outcome) ?: return null
         return reduce(case, outcome.probe, keep, budget)
+    }
+
+    /**
+     * Records [probe] on [lanes] (default: every lane) at `RecordLevel.Forensic`: keyframes for seeking, the dependence
+     * graph and default slice, line heat, the aligned pairs, the first state divergence of the claim's pair and the
+     * split. Each lane's result, fuel, steps and trace hash equal those of [run] with [RunConfig.Forensic] (same fuel
+     * as [RunConfig.Standard]); recording only observes. A probe the contract rejects records no lane.
+     */
+    fun record(case: CompiledCase, probe: Probe, lanes: List<Int> = case.lanes.map { it.index }): RecordedRun {
+        val contract = admit(case, probe, VmState(), null)
+        if (contract is ContractResult.Violation) return RecordedRun(case, probe, contract, emptyList(), emptySet(), null, null)
+        val base = lanes.distinct().map { index ->
+            val lane = case.lanes[index]
+            RecordedLane.of(index, TraceRecorder.record(lane.vm, probe, RunConfig.Forensic), case.spec.laneSources[index].lines().size)
+        }
+        val runs = base.map { it.run }
+        val context = SplitContext.Default.copy(guardViolations = guardViolations(case, probe, null))
+        val split = SplitDetector.detect(case.claim, probe, runs, context)
+        val aligned = LinkedHashSet<Pair<Int, Int>>()
+        val ordered = base.sortedBy { it.lane }
+        for (i in ordered.indices) {
+            for (j in i + 1 until ordered.size) {
+                if (TraceAlignment.areAligned(ordered[i], ordered[j])) aligned += ordered[i].lane to ordered[j].lane
+            }
+        }
+        val divergence = divergencePair(case.claim, base, aligned)?.let { (a, b) -> FirstDivergence.find(base.first { it.lane == a }, base.first { it.lane == b }) }
+        // A trapped lane keeps its trapping step as the slice criterion; the others start from the divergence.
+        val recorded = if (divergence == null) {
+            base
+        } else {
+            base.map {
+                when {
+                    it.run.trapped -> it
+                    it.lane == divergence.laneA -> it.withCriterion(divergence.stepA.toInt())
+                    it.lane == divergence.laneB -> it.withCriterion(divergence.stepB.toInt())
+                    else -> it
+                }
+            }
+        }
+        return RecordedRun(case, probe, contract, recorded, aligned, divergence, split)
+    }
+
+    /** A what-if fork of one lane of [recorded] (see [WhatIfFork]). */
+    fun fork(recorded: RecordedRun, request: ForkRequest): ForkResult {
+        val lane = recorded.lane(request.lane) ?: throw IllegalArgumentException("Lane ${request.lane} was not recorded")
+        return WhatIfFork.run(recorded.case, recorded.probe, lane, request)
+    }
+
+    /**
+     * The pair whose first divergence the Replay marks: Refute's Suspect and Reference; for Lineage and Arbitrate the
+     * first aligned pair (claim order) whose outputs differ, else the first aligned pair. Both lanes must be recorded and
+     * aligned; Stress has no pair.
+     */
+    private fun divergencePair(claim: Claim, lanes: List<RecordedLane>, aligned: Set<Pair<Int, Int>>): Pair<Int, Int>? {
+        val candidates: List<Pair<Int, Int>> = when (claim) {
+            is Claim.Refute -> listOf(claim.suspect to claim.reference)
+            is Claim.Lineage -> claim.pairs
+            is Claim.Arbitrate -> claim.variants.flatMapIndexed { i, a -> claim.variants.drop(i + 1).map { b -> a to b } }
+            is Claim.Stress -> emptyList()
+        }
+        val usable = candidates.filter { (a, b) -> (minOf(a, b) to maxOf(a, b)) in aligned && lanes.any { it.lane == a } && lanes.any { it.lane == b } }
+        fun run(lane: Int) = lanes.first { it.lane == lane }.run
+        return usable.firstOrNull { (a, b) -> !BehaviourSignature.same(run(a), run(b)) } ?: usable.firstOrNull()
     }
 
     /** The empty probe a case opens with: every parameter at its schema default. */

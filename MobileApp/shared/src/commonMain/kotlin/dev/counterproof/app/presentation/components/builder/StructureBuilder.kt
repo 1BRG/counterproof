@@ -34,8 +34,11 @@ import dev.counterproof.app.presentation.theme.MonoType
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.min
 
-/** One input element named by the Slice (Epic 6): element [index] of parameter [param]. */
-data class InputRef(val param: Int, val index: Int)
+/**
+ * One input element named by the Slice: element `index` of parameter `param` (`InputRef.WHOLE` = the parameter as a
+ * whole: a scalar's value or a structure's length). The engine type, re-exported for the builder.
+ */
+typealias InputRef = dev.counterproof.app.engine.slice.InputRef
 
 /** A value as a Kotlin-like literal: `[3, 9, 4]`, `5L`, `"ab"`. */
 fun valueText(value: ProbeValue): String = ProbeCodec.render(ProbeCodec.encode(value))

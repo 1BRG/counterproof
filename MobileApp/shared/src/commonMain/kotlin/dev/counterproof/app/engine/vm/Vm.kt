@@ -32,10 +32,32 @@ class Vm(val chunk: Chunk) {
         require(atoms == null || atoms.atomCount == chunk.atoms.size) { "AtomStats sized ${atoms?.atomCount} for a chunk with ${chunk.atoms.size} atoms" }
         return Machine(chunk, state, config, atoms).execute(fn, probe)
     }
+
+    /**
+     * [run] with a forensic [observer] (see [VmObserver]). The observer only reads, so the result is identical to
+     * [run]'s for the same arguments.
+     */
+    internal fun runObserved(probe: Probe, config: RunConfig, observer: VmObserver, function: String = "solve", state: VmState = VmState()): RunResult {
+        val fn = chunk.functionIndex(function)
+        require(fn >= 0) { "No function '$function' in chunk" }
+        return Machine(chunk, state, config, observer = observer).execute(fn, probe)
+    }
+
+    /**
+     * Continues a run from [state], restored from a keyframe of a run of [function] in this chunk, until it ends or
+     * [observer] throws [SeekStop] (which propagates to the caller with [state] paused before the instruction the
+     * observer was shown). Fuel and steps continue from the restored values; [config] supplies the fuel limit and
+     * what is recorded from here on (a [RecordLevel.Steps] log covers only the steps run after the restore).
+     */
+    internal fun resume(state: VmState, config: RunConfig, observer: VmObserver?, function: String = "solve"): RunResult {
+        val fn = chunk.functionIndex(function)
+        require(fn >= 0) { "No function '$function' in chunk" }
+        return Machine(chunk, state, config, observer = observer).resume(fn)
+    }
 }
 
 /** One run's interpreter. Internal state lives in [st]; built-ins reach it through the helpers below. */
-internal class Machine(val chunk: Chunk, val st: VmState, config: RunConfig, atoms: AtomStats? = null) {
+internal class Machine(val chunk: Chunk, val st: VmState, config: RunConfig, atoms: AtomStats? = null, private val observer: VmObserver? = null) {
     private val code = chunk.code
     private val constants = chunk.constants
     private val fuelLimit = config.fuelLimit
@@ -62,7 +84,21 @@ internal class Machine(val chunk: Chunk, val st: VmState, config: RunConfig, ato
         } catch (t: VmTrap) {
             trap = TrapInfo(t.kind, -1, t.message)
         }
-        if (trap == null) trap = loop()
+        if (trap == null) {
+            observer?.started(st, fn, probe)
+            trap = loop()
+        }
+        return finish(fn, trap)
+    }
+
+    /** Continues from the current [st] (a restored keyframe): string constants occupy handles `0 until strings.size`. */
+    fun resume(fn: Int): RunResult {
+        for (i in stringHandles.indices) stringHandles[i] = i
+        stats?.reset()
+        return finish(fn, loop())
+    }
+
+    private fun finish(fn: Int, trap: TrapInfo?): RunResult {
         val bytes = if (trap == null) ResultEncoder.encode(chunk.functions[fn].returnType, result, heap) else null
         hasher?.let { h ->
             if (bytes != null) h.bytes(bytes) else h.word(-(trap!!.kind.ordinal + 1L))
@@ -93,11 +129,13 @@ internal class Machine(val chunk: Chunk, val st: VmState, config: RunConfig, ato
         val code = code
         val st = st
         val stack = st.stack
+        val observer = observer
         while (true) {
             val pc = st.pc
             val op = code[pc]
             val a = code[pc + 1]
             val b = code[pc + 2]
+            if (observer != null && st.ghostDepth == 0) observer.instruction(st, pc, op, a, b)
             st.pc = pc + Op.WIDTH
             if (st.ghostDepth == 0) {
                 if (op != Op.STEP && op != Op.GHOST_ENTER && ++st.fuel > fuelLimit) throw VmTrap(TrapKind.OutOfFuel, "Out of fuel ($fuelLimit)")

@@ -57,4 +57,17 @@ sealed class HeapObject {
 
         fun degree(x: Int): Int = adjStart[x + 1] - adjStart[x]
     }
+
+    /** False for the objects no instruction can change after allocation (shared between keyframes as is). */
+    val isMutable: Boolean get() = this is Ints || this is Longs || this is Bools || this is ListObj || this is IntMapObj
+
+    /** An independent copy of a mutable object; immutable objects are returned as they are. */
+    fun mutableCopy(): HeapObject = when (this) {
+        is Ints -> Ints(a.copyOf())
+        is Longs -> Longs(a.copyOf())
+        is Bools -> Bools(a.copyOf())
+        is ListObj -> ListObj(data.copyOf(), size)
+        is IntMapObj -> IntMapObj(map.copy())
+        else -> this
+    }
 }

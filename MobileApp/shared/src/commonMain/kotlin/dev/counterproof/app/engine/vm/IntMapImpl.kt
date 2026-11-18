@@ -66,6 +66,16 @@ class IntMapImpl(initialCapacity: Int = 8) {
         return out
     }
 
+    /** An independent copy with the same slot layout (keyframes). */
+    fun copy(): IntMapImpl {
+        val c = IntMapImpl(keys.size)
+        keys.copyInto(c.keys)
+        values.copyInto(c.values)
+        used.copyInto(c.used)
+        c.size = size
+        return c
+    }
+
     /** The key in each slot, or null for an empty slot (for layout tests and keyframe inspection). */
     internal fun slotKeys(): List<Int?> = List(keys.size) { if (used[it]) keys[it] else null }
 

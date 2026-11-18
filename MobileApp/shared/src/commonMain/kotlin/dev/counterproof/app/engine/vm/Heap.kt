@@ -47,6 +47,13 @@ class Heap(val cellLimit: Long = CELL_LIMIT) {
         cells = 0
     }
 
+    /** Replaces the whole heap with [objects] (owned by the heap from now on) and its cell count (keyframe restore). */
+    internal fun restore(objects: List<HeapObject>, cells: Long) {
+        this.objects.clear()
+        this.objects.addAll(objects)
+        this.cells = cells
+    }
+
     companion object {
         const val CELL_LIMIT = 4_000_000L
     }

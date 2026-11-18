@@ -12,6 +12,7 @@ import dev.counterproof.app.engine.kite.ast.KiteType
 import dev.counterproof.app.engine.kite.ast.RangeKind
 import dev.counterproof.app.engine.kite.ast.Stmt
 import dev.counterproof.app.engine.kite.ast.UnaryOp
+import dev.counterproof.app.engine.kite.ast.elementType
 import dev.counterproof.app.engine.kite.ast.expressions
 import dev.counterproof.app.engine.kite.ast.forEachExpr
 import dev.counterproof.app.engine.kite.ast.forEachStmt
@@ -41,13 +42,15 @@ class Compiler private constructor(private val checked: CheckedProgram) {
         val continues = mutableListOf<Int>()
     }
 
-    private class LocalBuilder(val name: String, val slot: Int, val start: Int, var end: Int = -1)
+    private class LocalBuilder(val name: String, val slot: Int, val start: Int, val type: KiteType?, var end: Int = -1)
 
     private val program = checked.program
     private val nodeAtoms = checked.nodeAtoms
     private val functionIndexById: Map<Int, Int> = program.functions.withIndex().associate { it.value.id to it.index }
 
     private val instrs = ArrayList<Instr>()
+    private val instrSites = ArrayList<Int>() // owner site per instruction (forensic metadata)
+    private val siteStack = ArrayList<Int>() // sites of the statements being compiled, innermost last
     private val constants = ArrayList<Long>()
     private val constantIndex = HashMap<Long, Int>() // lookup only, never iterated
     private val strings = ArrayList<String>()
@@ -74,6 +77,7 @@ class Compiler private constructor(private val checked: CheckedProgram) {
             sites = sites.toList(),
             atoms = remapAtoms(),
             instructions = instrs.toList(),
+            instructionSites = instrSites.toIntArray(),
         )
     }
 
@@ -90,7 +94,7 @@ class Compiler private constructor(private val checked: CheckedProgram) {
         for (p in f.params) {
             val slot = newSlot()
             slotOf[p.id] = slot
-            locals += LocalBuilder(p.name, slot, entry)
+            locals += LocalBuilder(p.name, slot, entry, p.type)
         }
         block(f.body)
         if (f.returnType == KiteType.Unit) {
@@ -106,7 +110,7 @@ class Compiler private constructor(private val checked: CheckedProgram) {
             localCount = maxSlot,
             paramTypes = f.params.map { it.type },
             returnType = f.returnType,
-            locals = locals.map { LocalInfo(it.name, it.slot, it.start * Op.WIDTH, (if (it.end < 0) end else it.end) * Op.WIDTH) },
+            locals = locals.map { LocalInfo(it.name, it.slot, it.start * Op.WIDTH, (if (it.end < 0) end else it.end) * Op.WIDTH, it.type) },
         )
     }
 
@@ -131,6 +135,12 @@ class Compiler private constructor(private val checked: CheckedProgram) {
             return
         }
         val site = addSite(s)
+        siteStack += site
+        statement(s, site)
+        siteStack.removeAt(siteStack.lastIndex)
+    }
+
+    private fun statement(s: Stmt, site: Int) {
         val stepAt = emit(Instr.Step(site))
         when (s) {
             is Stmt.VarDecl -> {
@@ -138,7 +148,7 @@ class Compiler private constructor(private val checked: CheckedProgram) {
                 val slot = newSlot()
                 slotOf[s.id] = slot
                 emit(Instr.Store(slot))
-                locals += LocalBuilder(s.name, slot, instrs.size)
+                locals += LocalBuilder(s.name, slot, instrs.size, s.declaredType ?: typeOf(s.init))
             }
 
             is Stmt.Assign -> assign(s.target, s.op, s.value)
@@ -291,6 +301,7 @@ class Compiler private constructor(private val checked: CheckedProgram) {
                 val tStep = newSlot()
                 val tLast = newSlot()
                 expr(it.start)
+                locals += LocalBuilder(s.variable, v, instrs.size, if (wide) KiteType.Long else KiteType.Int)
                 emit(Instr.Store(v))
                 expr(it.end)
                 emit(Instr.Store(tEnd))
@@ -311,7 +322,6 @@ class Compiler private constructor(private val checked: CheckedProgram) {
                 emit(Instr.Load(tEnd))
                 emit(Instr.Compare(cmp, atom))
                 exits += emitJump(false)
-                locals += LocalBuilder(s.variable, v, instrs.size)
                 body = instrs.size
                 loops += loop
                 block(s.body)
@@ -355,7 +365,7 @@ class Compiler private constructor(private val checked: CheckedProgram) {
                     emit(Instr.HeapOp(getOp(ownerType)))
                 }
                 emit(Instr.Store(v))
-                locals += LocalBuilder(s.variable, v, instrs.size)
+                locals += LocalBuilder(s.variable, v, instrs.size, if (indices) KiteType.Int else ownerType.elementType())
                 loops += loop
                 block(s.body)
                 loops.removeAt(loops.lastIndex)
@@ -409,12 +419,14 @@ class Compiler private constructor(private val checked: CheckedProgram) {
 
     private fun targetGhost(s: Stmt.TargetGhost) {
         val site = addSite(s)
+        siteStack += site
         val enter = emit(Instr.Ghost(enter = true))
         emit(Instr.Step(site))
         expr(s.condition)
         emit(Instr.Pop)
         emit(Instr.Ghost(enter = false))
         instrs[enter] = Instr.Ghost(enter = true, exit = instrs.size)
+        siteStack.removeAt(siteStack.lastIndex)
     }
 
     // ------------------------------------------------------------------ expressions
@@ -769,6 +781,7 @@ class Compiler private constructor(private val checked: CheckedProgram) {
             }
         }
         instrs += ins
+        instrSites += siteStack.lastOrNull() ?: -1
         return instrs.size - 1
     }
 
