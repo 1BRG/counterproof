@@ -17,6 +17,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -28,6 +29,7 @@ import dev.counterproof.app.generated.resources.bench_inspector_pending
 import dev.counterproof.app.generated.resources.bench_inspector_rulings
 import dev.counterproof.app.generated.resources.bench_inspector_trace
 import dev.counterproof.app.generated.resources.bench_inspector_tunnel
+import dev.counterproof.app.generated.resources.bench_open_replay
 import dev.counterproof.app.generated.resources.bench_outputs
 import dev.counterproof.app.generated.resources.bench_panel_probe
 import dev.counterproof.app.generated.resources.bench_panel_source
@@ -43,6 +45,9 @@ import dev.counterproof.app.presentation.components.bench.VerdictBanner
 import dev.counterproof.app.presentation.components.builder.StructureBuilder
 import dev.counterproof.app.presentation.components.common.MonoText
 import dev.counterproof.app.presentation.components.common.SplitPane
+import dev.counterproof.app.presentation.components.replay.TraceInspector
+import dev.counterproof.app.presentation.components.replay.TraceTimelineFor
+import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.theme.BenchTokens
 import dev.counterproof.app.presentation.theme.MonoType
 import org.jetbrains.compose.resources.StringResource
@@ -63,7 +68,7 @@ internal fun BenchCompact(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit
             when (state.panel) {
                 BenchPanel.Source -> LanesPane(state, onUiEvent)
                 BenchPanel.Probe -> ProbePane(state, onUiEvent)
-                BenchPanel.Trace -> TracePanel(state)
+                BenchPanel.Trace -> TracePanel(state, onUiEvent, AppWindowClass.Compact)
             }
         }
         ControlDock(state, onUiEvent)
@@ -77,7 +82,7 @@ internal fun BenchMedium(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit,
             CaseHeader(state)
             Box(Modifier.weight(0.6f)) { LanesPane(state, onUiEvent) }
             HorizontalDivider(color = BenchTokens.Grid)
-            Box(Modifier.weight(0.4f)) { TracePanel(state) }
+            Box(Modifier.weight(0.4f)) { TracePanel(state, onUiEvent, AppWindowClass.Medium) }
         }
         Column(Modifier.weight(0.55f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.weight(1f)) { ProbePane(state, onUiEvent) }
@@ -88,6 +93,19 @@ internal fun BenchMedium(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit,
 
 @Composable
 internal fun BenchExpanded(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, modifier: Modifier = Modifier) {
+    val trace = state.trace
+    Column(modifier.fillMaxSize()) {
+        BenchExpandedPanes(state, onUiEvent, Modifier.weight(1f))
+        // Trace Replay's timeline docks across the bottom of all three panes (blueprint Section 1.3).
+        if (trace != null) {
+            HorizontalDivider(color = BenchTokens.Grid)
+            TraceTimelineFor(trace, { onUiEvent(it.toBenchEvent()) }, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+        }
+    }
+}
+
+@Composable
+private fun BenchExpandedPanes(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, modifier: Modifier) {
     SplitPane(
         weights = listOf(0.30f, 0.36f, 0.34f),
         modifier = modifier.fillMaxSize(),
@@ -157,8 +175,18 @@ private fun LanesPane(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit) {
             onToggleVisibility = { onUiEvent(BenchUiEvent.LaneVisibilityToggled(it)) },
         )
         val lane = state.lanes.getOrNull(state.selectedLane)
+        val trace = state.trace
+        val slice = trace?.slice
         Box(Modifier.weight(1f).fillMaxWidth().background(BenchTokens.Surface)) {
-            SourcePane(lane, highlightLine = state.gauge.gateLine.takeIf { state.gauge.gateLane == state.selectedLane })
+            SourcePane(
+                lane,
+                highlightLine = state.gauge.gateLine.takeIf { state.gauge.gateLane == state.selectedLane },
+                playheadLine = trace?.playheadLine(state.selectedLane),
+                lineCounts = trace?.lane(state.selectedLane)?.lineCounts.orEmpty(),
+                sliceLines = if (slice != null && slice.enabled && slice.lane == state.selectedLane) slice.lines else null,
+                hoveredVar = trace?.hover?.name,
+                onHoverVar = if (trace != null) ({ onUiEvent(BenchUiEvent.TraceHoverVar(it)) }) else null,
+            )
         }
         if (state.outputs.isNotEmpty()) LaneOutputs(state.outputs, state.lanes, split = state.gauge.split)
     }
@@ -175,6 +203,7 @@ private fun ProbePane(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit) {
             onChange = { p, v -> onUiEvent(BenchUiEvent.ProbeChanged(p, v)) },
             onCommit = { onUiEvent(BenchUiEvent.ProbeCommitted) },
             onBrush = { p, id -> onUiEvent(BenchUiEvent.BrushApplied(p, id)) },
+            highlight = state.builderHighlight,
             reduction = state.reduction,
             reduceMotion = state.reduceMotion,
             enabled = state.busy != BenchBusy.Reducing,
@@ -182,15 +211,33 @@ private fun ProbePane(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit) {
     }
 }
 
-/** Outputs now; Trace Replay docks here in Epic 6. */
+/**
+ * Trace Replay of the committed probe: Execution lanes, the timeline (docked across the bottom instead on Expanded),
+ * the Slice bar and the Watch; on Compact and Medium an "Open full replay" action once a witness is stored.
+ */
 @Composable
-private fun TracePanel(state: BenchUiState) {
+private fun TracePanel(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, windowClass: AppWindowClass) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (state.outputs.isNotEmpty()) {
-            MonoText(stringResource(Res.string.bench_outputs), style = MonoType.caption)
-            LaneOutputs(state.outputs, state.lanes, split = state.gauge.split)
+        val trace = state.trace
+        if (trace == null) {
+            if (state.outputs.isNotEmpty()) {
+                MonoText(stringResource(Res.string.bench_outputs), style = MonoType.caption)
+                LaneOutputs(state.outputs, state.lanes, split = state.gauge.split)
+            }
+            MonoText(stringResource(Res.string.bench_trace_pending), style = MonoType.caption, maxLines = 3)
+        } else {
+            TraceInspector(
+                trace = trace,
+                onAction = { onUiEvent(it.toBenchEvent()) },
+                visibleLanes = state.lanes.filter { it.visible }.mapTo(HashSet()) { it.index },
+                showTimeline = windowClass != AppWindowClass.Expanded,
+            )
         }
-        MonoText(stringResource(Res.string.bench_trace_pending), style = MonoType.caption, maxLines = 3)
+        if (state.witness != null && windowClass != AppWindowClass.Expanded) {
+            TextButton(onClick = { onUiEvent(BenchUiEvent.OpenReplay(windowClass)) }) {
+                Text(stringResource(Res.string.bench_open_replay), style = MonoType.caption, color = BenchTokens.TextPrimary)
+            }
+        }
     }
 }
 
@@ -261,7 +308,7 @@ private fun InspectorPane(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (state.inspector == InspectorTab.Trace) {
-                TracePanel(state)
+                TracePanel(state, onUiEvent, AppWindowClass.Expanded)
             } else {
                 MonoText(stringResource(Res.string.bench_inspector_pending), style = MonoType.caption)
             }

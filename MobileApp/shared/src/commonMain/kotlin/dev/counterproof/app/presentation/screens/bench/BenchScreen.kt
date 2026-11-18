@@ -26,8 +26,11 @@ import dev.counterproof.app.generated.resources.title_screen_bench
 import dev.counterproof.app.presentation.components.common.BenchKeyAction
 import dev.counterproof.app.presentation.components.common.PlaceholderPane
 import dev.counterproof.app.presentation.components.common.benchKeyMap
+import dev.counterproof.app.presentation.components.replay.traceActionFor
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
+import dev.counterproof.app.presentation.navigation.LocalNavigator
+import dev.counterproof.app.presentation.navigation.ReplayScreenRoute
 import dev.counterproof.app.util.StoreDevice
 import dev.counterproof.app.util.StoreScreenshot
 import org.jetbrains.compose.resources.stringResource
@@ -39,6 +42,7 @@ fun BenchScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
+    val navigator = LocalNavigator.current
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
@@ -49,6 +53,8 @@ fun BenchScreen(
                         HapticKind.ContractReject -> HapticFeedbackType.Reject
                     },
                 )
+
+                is BenchEffect.OpenReplay -> navigator.navigate(ReplayScreenRoute(effect.witnessId))
 
                 // Debrief and Capsule routes land in Epic 7; messages get a snackbar with them.
                 is BenchEffect.OpenDebrief, is BenchEffect.OpenCapsule, is BenchEffect.Message -> Unit
@@ -112,7 +118,7 @@ fun BenchScreen(
     }
 }
 
-/** Maps a keyboard action to a Bench event; trace keys (Epic 6) are not handled yet. */
+/** Maps a keyboard action to a Bench event; trace keys act on the recorded trace when there is one. */
 private fun handleKey(action: BenchKeyAction, state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit): Boolean {
     val event = when (action) {
         BenchKeyAction.Run -> BenchUiEvent.RunPressed
@@ -123,7 +129,7 @@ private fun handleKey(action: BenchKeyAction, state: BenchUiState, onUiEvent: (B
         BenchKeyAction.Fuzz -> BenchUiEvent.ToggleFuzz
         BenchKeyAction.Brushes -> BenchUiEvent.PanelSelected(BenchPanel.Probe)
         is BenchKeyAction.ToggleLane -> if (action.lane < state.lanes.size) BenchUiEvent.LaneVisibilityToggled(action.lane) else null
-        else -> null
+        else -> state.trace?.let { traceActionFor(action, it) }?.toBenchEvent()
     } ?: return false
     onUiEvent(event)
     return true

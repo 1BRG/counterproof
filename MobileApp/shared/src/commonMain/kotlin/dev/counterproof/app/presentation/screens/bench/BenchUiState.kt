@@ -8,8 +8,12 @@ import dev.counterproof.app.engine.probe.ParamType
 import dev.counterproof.app.engine.probe.Probe
 import dev.counterproof.app.engine.probe.ProbeValue
 import dev.counterproof.app.engine.proximity.TargetKind
+import dev.counterproof.app.engine.slice.InputRef
+import dev.counterproof.app.presentation.components.replay.TraceAction
+import dev.counterproof.app.presentation.components.replay.TraceUi
+import dev.counterproof.app.presentation.navigation.AppWindowClass
 
-/** The Bench screen (blueprint Section 7.1). `trace` (Epic 6) and `fuzz` (Epic 8) join when their engines land. */
+/** The Bench screen (blueprint Section 7.1). `fuzz` (Epic 8) joins when its engine lands. */
 data class BenchUiState(
     val loading: Boolean = true,
     val case: CaseHeaderUi? = null,
@@ -25,6 +29,8 @@ data class BenchUiState(
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val reduction: ReductionUi? = null,
+    /** The committed probe's forensic recording (Epic 6); null before the first commit or for an Out of Contract probe. */
+    val trace: TraceUi? = null,
     val witness: WitnessUi? = null,
     val ghost: GhostUi? = null,
     val panel: BenchPanel = BenchPanel.Probe,
@@ -45,6 +51,10 @@ data class BenchUiState(
     val visibleLanes: List<LaneUi> get() = lanes.filter { it.visible }
 
     val canRun: Boolean get() = case != null && busy == BenchBusy.Idle
+
+    /** The input elements the Slice names, outlined in the Structure Builder while the Slice is on. */
+    val builderHighlight: Set<InputRef>
+        get() = trace?.slice?.takeIf { it.enabled }?.inputs?.toSet() ?: emptySet()
 }
 
 data class CaseHeaderUi(
@@ -98,7 +108,26 @@ data class GaugeUi(
 
 data class OutputChipUi(val lane: Int, val text: String, val isTrap: Boolean, val block: Int)
 
-data class SplitUi(val kind: SplitKind, val text: String)
+/**
+ * A split. Once a trace is recorded, [step], [line], [laneA] and [laneB] place the first state divergence on the
+ * Execution lanes and the timeline (null for an unaligned pair, or before recording).
+ */
+data class SplitUi(
+    val kind: SplitKind,
+    val text: String,
+    val step: Long? = null,
+    val line: Int? = null,
+    val laneA: Int? = null,
+    val laneB: Int? = null,
+) {
+    /** The marker's flag: "line 6: took different branches", "line 4: mid = -1 vs 1". */
+    val flag: String
+        get() {
+            val l = line ?: return text
+            val suffix = " at line $l"
+            return if (text.endsWith(suffix)) "line $l: ${text.removeSuffix(suffix)}" else "line $l: $text"
+        }
+}
 
 data class AttemptChipUi(val ordinal: Int, val grade: AttemptGrade?, val proximity: Float, val isCurrent: Boolean)
 
@@ -162,8 +191,22 @@ sealed interface BenchUiEvent {
     /** Epic 8 (Arbitrate fuzzer). */
     data object ToggleFuzz : BenchUiEvent
 
-    /** Epic 6 (Replay). */
-    data object OpenReplay : BenchUiEvent
+    /**
+     * Opens Trace Replay: on [AppWindowClass.Expanded] the Inspector's Trace tab; otherwise the full Replay route of the
+     * stored witness, or the Trace panel when there is none.
+     */
+    data class OpenReplay(val windowClass: AppWindowClass = AppWindowClass.Compact) : BenchUiEvent
+
+    // ── Trace Replay (Epic 6) ──
+    data class TraceSeek(val step: Long) : BenchUiEvent
+    data class TraceStepBy(val delta: Int) : BenchUiEvent
+    data object TraceJumpToSplit : BenchUiEvent
+    data object TraceToggleSlice : BenchUiEvent
+    data object TraceTogglePlay : BenchUiEvent
+    data object TraceCycleSpeed : BenchUiEvent
+    data class TraceHoverVar(val name: String?) : BenchUiEvent
+    data class TraceFork(val lane: Int, val slot: Int, val name: String, val newValue: Long) : BenchUiEvent
+    data object TraceClearFork : BenchUiEvent
 
     /** Epic 7 (Debrief). */
     data object OpenDebrief : BenchUiEvent
@@ -176,5 +219,20 @@ sealed interface BenchEffect {
     data class Haptic(val kind: HapticKind) : BenchEffect
     data class OpenDebrief(val sessionId: String) : BenchEffect
     data class OpenCapsule(val capsuleId: String) : BenchEffect
+    data class OpenReplay(val witnessId: String) : BenchEffect
     data class Message(val text: String) : BenchEffect
+}
+
+/** A trace component's action as a Bench event (lane selection goes through [BenchUiEvent.LaneSelected]). */
+fun TraceAction.toBenchEvent(): BenchUiEvent = when (this) {
+    is TraceAction.Seek -> BenchUiEvent.TraceSeek(step)
+    is TraceAction.StepBy -> BenchUiEvent.TraceStepBy(delta)
+    TraceAction.JumpToSplit -> BenchUiEvent.TraceJumpToSplit
+    TraceAction.ToggleSlice -> BenchUiEvent.TraceToggleSlice
+    TraceAction.TogglePlay -> BenchUiEvent.TraceTogglePlay
+    TraceAction.CycleSpeed -> BenchUiEvent.TraceCycleSpeed
+    is TraceAction.SelectLane -> BenchUiEvent.LaneSelected(index)
+    is TraceAction.HoverVar -> BenchUiEvent.TraceHoverVar(name)
+    is TraceAction.Fork -> BenchUiEvent.TraceFork(lane, slot, name, newValue)
+    TraceAction.ClearFork -> BenchUiEvent.TraceClearFork
 }

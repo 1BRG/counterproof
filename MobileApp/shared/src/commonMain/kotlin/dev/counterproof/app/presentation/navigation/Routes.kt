@@ -37,4 +37,9 @@ data object LabScreenRoute : TopLevelScreenRoute
 
 // ── Pushed routes ──────────────────────────────────────────────────────────────
 
+/** Trace Replay of a stored witness's minimal probe (pushed on Compact and Medium; an Inspector tab on Expanded). */
+@Serializable
+@SerialName("Replay")
+data class ReplayScreenRoute(val witnessId: String) : ScreenRoute
+
 // Add new routes below — generate_screen.sh inserts here.

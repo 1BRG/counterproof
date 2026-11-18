@@ -8,6 +8,7 @@ import dev.counterproof.app.engine.probe.ParamType
 import dev.counterproof.app.engine.probe.Probe
 import dev.counterproof.app.engine.probe.ProbeValue
 import dev.counterproof.app.engine.proximity.TargetKind
+import dev.counterproof.app.presentation.screens.replay.ReplayPreviewData
 
 /** Fixtures for `@Preview`s, store screenshots and headless UI tests (blueprint Section 7.2). */
 object BenchPreviewData {
@@ -79,7 +80,8 @@ object BenchPreviewData {
         params = listOf(ParamUi("a", intArray, ints(0, 0), builderMax = 12, brushes = brushes)),
         gauge = GaugeUi(1f, 2, 2, "a[i] == a[i - 1]", gateLane = 0, gateLine = 5, targetKind = TargetKind.Authored, split = true),
         outputs = listOf(OutputChipUi(0, "2", isTrap = false, block = 0), OutputChipUi(1, "1", isTrap = false, block = 1)),
-        split = SplitUi(SplitKind.OUTPUT, "Suspect 2 · Reference 1"),
+        split = SplitUi(SplitKind.OUTPUT, "Suspect 2 · Reference 1", step = 4, line = 6, laneA = 0, laneB = 1),
+        trace = ReplayPreviewData.trace,
         history = listOf(
             AttemptChipUi(1, AttemptGrade.Hold, 0f, isCurrent = false),
             AttemptChipUi(2, AttemptGrade.Advance, 0.88f, isCurrent = false),

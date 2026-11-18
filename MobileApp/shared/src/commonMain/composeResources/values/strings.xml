@@ -110,4 +110,45 @@
     <string name="lab_placeholder_title">Agents and tools</string>
     <string name="lab_placeholder_description">Replay bundled agent runs, configure an AI provider, and manage your telemetry.</string>
     <string name="lab_provider">AI provider: %1$s</string>
+    <!-- Trace Replay (Epic 6B) -->
+    <string name="bench_open_replay">Open full replay</string>
+    <string name="trace_step_back">−1</string>
+    <string name="trace_step_forward">+1</string>
+    <string name="trace_play">Play</string>
+    <string name="trace_pause">Pause</string>
+    <string name="trace_speed">%1$dx</string>
+    <string name="trace_jump_split">Split · D</string>
+    <string name="trace_slice">Slice · X</string>
+    <string name="trace_cd_step_back">Step back</string>
+    <string name="trace_cd_step_forward">Step forward</string>
+    <string name="trace_cd_play">Play</string>
+    <string name="trace_cd_pause">Pause</string>
+    <string name="trace_cd_speed">Playback speed %1$dx</string>
+    <string name="trace_cd_jump_split">Jump to split</string>
+    <string name="trace_cd_slice">Toggle Slice</string>
+    <string name="slice_toggle">Slice</string>
+    <string name="slice_summary">%1$s of %2$s steps · %3$d of %4$d lines</string>
+    <string name="slice_inputs">inputs %1$s</string>
+    <string name="slice_no_inputs">no inputs</string>
+    <string name="slice_unscrubbable">This run is too long to scrub. Reduce the witness first to enable scrubbing and the Slice; line heat and totals stay visible.</string>
+    <string name="watch_header">%1$s · step %2$d · %3$s · line %4$d</string>
+    <string name="watch_return">returns %1$s</string>
+    <string name="watch_trap">trap %1$s</string>
+    <string name="watch_writes">writes %1$s</string>
+    <string name="watch_sealed">Sealed until the case is closed</string>
+    <string name="watch_unscrubbable">Not scrubbable: reduce the witness first</string>
+    <string name="watch_no_locals">No locals in scope</string>
+    <string name="watch_fork">Fork</string>
+    <string name="watch_fork_title">Fork %1$s at step %2$d</string>
+    <string name="watch_fork_changed">What-if %1$s = %2$s at step %3$d → %4$s · outcome changed</string>
+    <string name="watch_fork_same">What-if %1$s = %2$s at step %3$d → %4$s · outcome unchanged</string>
+    <string name="watch_fork_error">Fork failed: %1$s</string>
+    <string name="watch_clear_fork">Clear fork</string>
+    <string name="hover_sealed">sealed</string>
+    <string name="hover_unset">—</string>
+    <string name="hover_writes">written at %1$d steps</string>
+    <string name="replay_title">Trace Replay</string>
+    <string name="replay_loading">Recording the witness…</string>
+    <string name="replay_witness">Witness %1$s</string>
+    <string name="replay_witness_minimal">minimal</string>
 </resources>

@@ -18,7 +18,10 @@ import dev.counterproof.app.presentation.screens.lab.LabScreen
 import dev.counterproof.app.presentation.screens.lab.LabViewModel
 import dev.counterproof.app.presentation.screens.ledger.LedgerScreen
 import dev.counterproof.app.presentation.screens.ledger.LedgerViewModel
+import dev.counterproof.app.presentation.screens.replay.ReplayScreen
+import dev.counterproof.app.presentation.screens.replay.ReplayViewModel
 import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.parameter.parametersOf
 
 /** Access the [Navigator] from any screen without threading it through every composable. */
 val LocalNavigator = compositionLocalOf<Navigator> { error("No Navigator provided") }
@@ -67,7 +70,6 @@ fun AppNavigation(windowClass: AppWindowClass) {
 
 // Maps each route to its screen. Every `entry<X>` wires the screen's navigation callbacks to the
 // Navigator; ViewModels are obtained per-entry via koinViewModel<…>().
-@Suppress("UNUSED_PARAMETER") // `navigator` is unused until the first pushed destination lands.
 private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
     // ── Top-level (no animation when switching) ─────────────────────────────────
 
@@ -88,6 +90,11 @@ private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
     }
 
     // ── Pushed destinations ─────────────────────────────────────────────────────
+
+    entry<ReplayScreenRoute> { key ->
+        val viewModel = koinViewModel<ReplayViewModel>(parameters = { parametersOf(key.witnessId) })
+        ReplayScreen(viewModel = viewModel, onBack = { navigator.goBack() })
+    }
 
     // Add new screen entries below — generate_screen.sh inserts here.
 }

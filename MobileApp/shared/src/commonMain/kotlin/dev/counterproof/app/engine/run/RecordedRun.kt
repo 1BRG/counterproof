@@ -7,6 +7,7 @@ import dev.counterproof.app.engine.probe.Probe
 import dev.counterproof.app.engine.slice.BackwardSlicer
 import dev.counterproof.app.engine.slice.DependenceGraph
 import dev.counterproof.app.engine.slice.Slice
+import dev.counterproof.app.engine.vm.trace.DepRecorder
 import dev.counterproof.app.engine.vm.trace.KeyframeRing
 import dev.counterproof.app.engine.vm.trace.LaneTrace
 import dev.counterproof.app.engine.vm.trace.StepLog
@@ -56,11 +57,33 @@ class RecordedLane internal constructor(
         return BackwardSlicer.slice(g, trace.log, chunk.sites, criterion)
     }
 
+    /**
+     * The 1-based steps (ascending) whose attributed writes store to a local named [name] in any frame; empty when the
+     * run is not scrubbable. Feeds the timeline's write markers for a hovered variable.
+     */
+    fun localWriteSteps(name: String): LongArray {
+        val forensic = trace.forensic ?: return LongArray(0)
+        val flow = trace.flow
+        val out = ArrayList<Long>()
+        for (k in 1..forensic.steps) {
+            for (w in forensic.writesOf(k)) {
+                if (w.locationClass != LOCAL_CLASS || w.pc < 0) continue
+                if (flow.localStoredAt(flow.functionOf(w.pc), w.slot, w.pc)?.name == name) {
+                    out += k.toLong()
+                    break
+                }
+            }
+        }
+        return out.toLongArray()
+    }
+
     internal fun withCriterion(step: Int): RecordedLane = RecordedLane(lane, run, trace, lineHeat, step)
 
     override fun toString(): String = "RecordedLane($lane, ${run.valueText}, steps=$steps, scrubbable=$scrubbable)"
 
     internal companion object {
+        private val LOCAL_CLASS = (DepRecorder.LOC_LOCAL ushr 56).toInt()
+
         fun of(lane: Int, trace: LaneTrace, sourceLines: Int): RecordedLane {
             val counts = trace.lineCounts
             val max = counts.values.maxOrNull() ?: 0

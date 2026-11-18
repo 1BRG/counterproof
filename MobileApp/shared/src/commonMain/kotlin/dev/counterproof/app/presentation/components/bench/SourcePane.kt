@@ -13,15 +13,28 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -37,14 +50,22 @@ import dev.counterproof.app.presentation.theme.MonoType
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * A lane's Kite source with line numbers, gutter heat bars (execution counts, Epic 6) and the current gate's line
- * highlighted. A sealed lane shows only that it is sealed.
+ * A lane's Kite source with line numbers, gutter heat bars (execution counts from the trace, `lane.lineHeat`, with
+ * [lineCounts] as labels) and two highlights: the current gate's line ([highlightLine]) and the playhead's
+ * ([playheadLine], followed by scrolling). With the Slice on ([sliceLines] not null) lines outside it are dimmed.
+ * Hovering (desktop) or tapping (touch) an identifier reports it through [onHoverVar]; [hoveredVar] is underlaid.
+ * A sealed lane shows only that it is sealed.
  */
 @Composable
 fun SourcePane(
     lane: LaneUi?,
     highlightLine: Int?,
     modifier: Modifier = Modifier,
+    playheadLine: Int? = null,
+    lineCounts: Map<Int, Int> = emptyMap(),
+    sliceLines: Set<Int>? = null,
+    hoveredVar: String? = null,
+    onHoverVar: ((String?) -> Unit)? = null,
 ) {
     if (lane == null) return
     val color = LaneColors.of(lane.index)
@@ -55,15 +76,24 @@ fun SourcePane(
         return
     }
     val listState = rememberLazyListState()
-    LaunchedEffect(highlightLine) {
-        if (highlightLine != null && highlightLine - 1 in lane.lines.indices) listState.animateScrollToItem((highlightLine - 3).coerceAtLeast(0))
+    val follow = playheadLine ?: highlightLine
+    LaunchedEffect(follow) {
+        if (follow == null || follow - 1 !in lane.lines.indices) return@LaunchedEffect
+        val visible = listState.layoutInfo.visibleItemsInfo
+        val shown = visible.size > 2 && follow - 1 in (visible.first().index + 1) until visible.last().index
+        if (!shown) listState.animateScrollToItem((follow - 3).coerceAtLeast(0))
     }
+    val hover by rememberUpdatedState(onHoverVar)
     LazyColumn(
         modifier
             .fillMaxSize()
             .semantics {
                 contentDescription = "${lane.label} source"
-                stateDescription = highlightLine?.let { "line $it" } ?: ""
+                stateDescription = listOfNotNull(
+                    playheadLine?.let { "playhead line $it" },
+                    highlightLine?.let { "line $it" },
+                    sliceLines?.let { "Slice ${it.size} lines" },
+                ).joinToString(" · ")
             },
         state = listState,
         contentPadding = PaddingValues(vertical = 8.dp),
@@ -71,31 +101,134 @@ fun SourcePane(
         itemsIndexed(lane.lines) { i, line ->
             val number = i + 1
             val heat = lane.lineHeat.getOrNull(i) ?: 0f
-            val current = number == highlightLine
+            val count = lineCounts[number]
+            val atPlayhead = number == playheadLine
+            val current = number == highlightLine || atPlayhead
+            val inSlice = sliceLines == null || number in sliceLines
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(if (current) BenchTokens.Grid else BenchTokens.Surface),
+                    .background(if (current) BenchTokens.Grid else BenchTokens.Surface)
+                    .alpha(if (inSlice) 1f else 0.35f),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Spacer(
                     Modifier.width(4.dp).height(18.dp).drawWithCache {
                         onDrawBehind {
-                            if (heat > 0f) drawRect(color.copy(alpha = 0.3f + 0.7f * heat), size = Size(size.width, size.height))
-                            if (current) drawRect(color, size = Size(size.width, size.height))
+                            if (atPlayhead || number == highlightLine) drawRect(color, size = Size(size.width, size.height))
+                        }
+                    },
+                )
+                // Heat gutter: a bar as long as the line's share of the busiest line's executions.
+                Spacer(
+                    Modifier.width(HeatWidth).height(10.dp).drawWithCache {
+                        val w = size.width * heat
+                        onDrawBehind {
+                            if (heat > 0f) drawRect(color.copy(alpha = 0.35f + 0.65f * heat), size = Size(w, size.height))
                         }
                     },
                 )
                 MonoText(
+                    count?.let { compactCount(it) } ?: "",
+                    modifier = Modifier.width(32.dp).padding(start = 2.dp),
+                    style = MonoType.caption,
+                    maxLines = 1,
+                )
+                MonoText(
                     "$number",
-                    modifier = Modifier.width(32.dp).padding(end = 8.dp),
+                    modifier = Modifier.width(28.dp).padding(end = 8.dp),
                     style = MonoType.caption.copy(textAlign = TextAlign.End),
                     maxLines = 1,
                 )
-                MonoText(line.ifEmpty { " " }, style = MonoType.code, maxLines = 1)
+                SourceLine(line, hoveredVar, hover)
             }
         }
     }
+}
+
+private val HeatWidth = 20.dp
+
+@Composable
+private fun SourceLine(line: String, hoveredVar: String?, onHover: ((String?) -> Unit)?) {
+    val text = remember(line, hoveredVar) { annotate(line.ifEmpty { " " }, hoveredVar) }
+    val layout = remember { mutableStateOf<TextLayoutResult?>(null) }
+    val hovered by rememberUpdatedState(hoveredVar)
+    val modifier = if (onHover == null) {
+        Modifier
+    } else {
+        Modifier.pointerInput(line, onHover) {
+            var reported: String? = null
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull() ?: continue
+                    val l = layout.value ?: continue
+                    val name = identifierAt(line, l.getOffsetForPosition(change.position))
+                    if (change.type == PointerType.Mouse) {
+                        val next = if (event.type == PointerEventType.Exit) null else name
+                        if (next != reported) {
+                            reported = next
+                            onHover(next)
+                        }
+                    } else if (event.type == PointerEventType.Release && name != null) {
+                        onHover(if (hovered == name) null else name)
+                    }
+                }
+            }
+        }
+    }
+    Text(text, style = MonoType.code, maxLines = 1, softWrap = false, onTextLayout = { layout.value = it }, modifier = modifier)
+}
+
+private val KEYWORDS = setOf(
+    "fun", "val", "var", "if", "else", "for", "in", "while", "do", "return", "when", "until", "downTo", "step",
+    "true", "false", "null", "is", "as", "break", "continue", "require", "check", "error",
+)
+
+/** The identifier at [offset] of [line] that can name a variable (not a keyword, a type or a call), or null. */
+internal fun identifierAt(line: String, offset: Int): String? {
+    if (offset < 0 || offset > line.length) return null
+    fun part(c: Char) = c.isLetterOrDigit() || c == '_'
+    var start = offset.coerceAtMost(line.length)
+    if (start == line.length || !part(line[start])) {
+        if (start > 0 && part(line[start - 1])) start-- else return null
+    }
+    while (start > 0 && part(line[start - 1])) start--
+    var end = start
+    while (end < line.length && part(line[end])) end++
+    val word = line.substring(start, end)
+    if (word.isEmpty() || word[0].isDigit() || word[0].isUpperCase() || word in KEYWORDS) return null
+    if (line.startsWith("//", line.indexOfFirst { !it.isWhitespace() }.coerceAtLeast(0))) return null
+    var after = end
+    while (after < line.length && line[after] == ' ') after++
+    if (after < line.length && line[after] == '(') return null
+    return word
+}
+
+private fun annotate(line: String, name: String?): AnnotatedString {
+    if (name == null) return AnnotatedString(line)
+    return buildAnnotatedString {
+        append(line)
+        var from = 0
+        while (true) {
+            val i = line.indexOf(name, from)
+            if (i < 0) break
+            val end = i + name.length
+            val boundary = (i == 0 || !isWordChar(line[i - 1])) && (end == line.length || !isWordChar(line[end]))
+            if (boundary) addStyle(SpanStyle(background = BenchTokens.Grid, color = BenchTokens.TextPrimary), i, end)
+            from = end
+        }
+    }
+}
+
+private fun isWordChar(c: Char): Boolean = c.isLetterOrDigit() || c == '_'
+
+/** `7`, `1.2k`, `34k`, `1.2M`. */
+internal fun compactCount(n: Int): String = when {
+    n < 1_000 -> "$n"
+    n < 10_000 -> "${n / 1000}.${(n % 1000) / 100}k"
+    n < 1_000_000 -> "${n / 1000}k"
+    else -> "${n / 1_000_000}.${(n % 1_000_000) / 100_000}M"
 }
 
 @Preview
@@ -117,9 +250,17 @@ private fun SourcePanePreview() {
             return best
         }
     """.trimIndent().lines()
+    val heat = listOf(0f, 0.5f, 0.5f, 1f, 0f, 0.5f, 0.5f, 0f, 0f, 0f, 0.5f, 0f, 0.5f, 0f)
     AppTheme(isDarkMode = true) {
         Box(Modifier.background(BenchTokens.Surface).height(320.dp)) {
-            SourcePane(LaneUi(0, "Suspect", LaneRole.SUSPECT, sealed = false, lines = lines), highlightLine = 5)
+            SourcePane(
+                LaneUi(0, "Suspect", LaneRole.SUSPECT, sealed = false, lines = lines, lineHeat = heat),
+                highlightLine = null,
+                playheadLine = 6,
+                lineCounts = mapOf(2 to 1, 3 to 1, 4 to 2, 6 to 1, 7 to 1, 11 to 1, 13 to 1),
+                sliceLines = setOf(2, 3, 4, 6),
+                hoveredVar = "run",
+            )
         }
     }
 }

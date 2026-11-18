@@ -1,0 +1,60 @@
+package dev.counterproof.app.presentation.components.replay
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.counterproof.app.presentation.components.bench.ExecutionLanes
+
+/**
+ * The Trace inspector shared by the Bench and the Replay screen: [ExecutionLanes], optionally the [TraceTimeline]
+ * ([showTimeline] is false where the timeline docks elsewhere), the [SliceOverlay] and the [WatchPane]. [visibleLanes]
+ * (null = all) hides lanes the Bench has toggled off; the fork's track always shows.
+ */
+@Composable
+fun TraceInspector(
+    trace: TraceUi,
+    onAction: (TraceAction) -> Unit,
+    modifier: Modifier = Modifier,
+    visibleLanes: Set<Int>? = null,
+    showTimeline: Boolean = true,
+) {
+    // Same list instance across playhead moves, so ExecutionLanes skips recomposition and keeps its decimation cache.
+    val tracks = remember(trace.lanes, trace.fork, visibleLanes) {
+        if (visibleLanes == null) trace.tracks else trace.tracks.filter { it.isFork || it.index in visibleLanes }
+    }
+    val playhead = rememberPlayhead(trace.playhead)
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ExecutionLanes(
+            lanes = tracks,
+            playhead = playhead,
+            maxSteps = trace.maxSteps,
+            split = trace.split,
+            slice = trace.slice,
+            onSeek = { onAction(TraceAction.Seek(it)) },
+        )
+        if (showTimeline) TraceTimelineFor(trace, onAction)
+        SliceOverlay(trace.slice, trace.scrubbable, onToggle = { onAction(TraceAction.ToggleSlice) })
+        WatchPane(trace.watch, trace.hover, trace.fork, trace.forkError, onAction, lanes = visibleLanes)
+    }
+}
+
+/** The [TraceTimeline] of [trace]: its split, Slice, hovered writes, fork step and transport. */
+@Composable
+fun TraceTimelineFor(trace: TraceUi, onAction: (TraceAction) -> Unit, modifier: Modifier = Modifier) {
+    TraceTimeline(
+        maxSteps = trace.maxSteps,
+        playhead = rememberPlayhead(trace.playhead),
+        splitStep = trace.split?.step,
+        slice = trace.slice,
+        writeSteps = trace.hover?.writeSteps ?: StepList.Empty,
+        forkStep = trace.fork?.step,
+        playing = trace.playing,
+        speed = trace.speed,
+        onAction = onAction,
+        modifier = modifier,
+    )
+}

@@ -19,14 +19,18 @@ import dev.counterproof.app.engine.proximity.GaugeReading
 import dev.counterproof.app.engine.run.BenchEngine
 import dev.counterproof.app.engine.run.RunOutcome
 import dev.counterproof.app.engine.shrink.ShrinkFrame
+import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.screens.bench.state.GhostReplayController
 import dev.counterproof.app.presentation.screens.bench.state.ProbeEditorState
 import dev.counterproof.app.presentation.screens.bench.state.RunController
+import dev.counterproof.app.presentation.screens.replay.state.TraceController
+import dev.counterproof.app.presentation.screens.replay.state.TraceLaneSpec
 import dev.counterproof.app.util.Platform
 import dev.counterproof.app.util.extensions.nowEpochMillis
 import dev.counterproof.app.util.getPlatform
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -89,7 +93,12 @@ class BenchViewModel(
         val controller: RunController,
         val editor: ProbeEditorState,
         val scope: CoroutineScope,
+        val trace: TraceController,
+        /** How each lane shows in Trace Replay (sealed lanes of an open case hide their locals). */
+        val laneSpecs: List<TraceLaneSpec>,
         var lastCommitAt: Long,
+        /** The recording in flight; a newer commit cancels it. */
+        var recordJob: Job? = null,
         var currentOrdinal: Int? = null,
         var reducibleOrdinal: Int? = null,
         /** A release arrived while a commit was running; it is committed when that run finishes. */
@@ -137,7 +146,10 @@ class BenchViewModel(
 
             is BenchUiEvent.ParamSelected -> _uiState.update { it.copy(selectedParam = event.index.coerceIn(0, max(0, it.params.size - 1))) }
 
-            is BenchUiEvent.LaneSelected -> _uiState.update { it.copy(selectedLane = event.index.coerceIn(0, max(0, it.lanes.size - 1))) }
+            is BenchUiEvent.LaneSelected -> {
+                _uiState.update { it.copy(selectedLane = event.index.coerceIn(0, max(0, it.lanes.size - 1))) }
+                withOpen { it.trace.selectLane(_uiState.value.selectedLane) }
+            }
 
             is BenchUiEvent.LaneVisibilityToggled -> _uiState.update { s ->
                 val lanes = s.lanes.map { if (it.index == event.index) it.copy(visible = !it.visible) else it }
@@ -154,7 +166,9 @@ class BenchViewModel(
 
             BenchUiEvent.Redo -> withOpen { o -> if (idle()) o.editor.redo()?.let { probeReplaced(o, it) } }
 
-            BenchUiEvent.ReducePressed -> withOpen { o -> if (idle()) o.reducibleOrdinal?.let { startReduction(o, it) } }
+            BenchUiEvent.ReducePressed -> withOpen { o ->
+                if (idle()) o.reducibleOrdinal?.let { startReduction(o, it) }
+            }
 
             BenchUiEvent.RevealGate -> onReveal()
 
@@ -167,9 +181,29 @@ class BenchViewModel(
                 }
             }
 
-            // Seams for later epics: Seal (7), Debrief (7), Replay (6), the Arbitrate fuzzer (8). The Run bar keeps
-            // their controls disabled until then.
-            BenchUiEvent.SealPressed, BenchUiEvent.OpenDebrief, BenchUiEvent.OpenReplay, BenchUiEvent.ToggleFuzz -> Unit
+            is BenchUiEvent.OpenReplay -> onOpenReplay(event.windowClass)
+
+            is BenchUiEvent.TraceSeek -> withOpen { it.trace.seek(event.step) }
+
+            is BenchUiEvent.TraceStepBy -> withOpen { it.trace.stepBy(event.delta) }
+
+            BenchUiEvent.TraceJumpToSplit -> withOpen { it.trace.jumpToSplit() }
+
+            BenchUiEvent.TraceToggleSlice -> withOpen { it.trace.toggleSlice() }
+
+            BenchUiEvent.TraceTogglePlay -> withOpen { it.trace.togglePlay() }
+
+            BenchUiEvent.TraceCycleSpeed -> withOpen { it.trace.cycleSpeed() }
+
+            is BenchUiEvent.TraceHoverVar -> withOpen { it.trace.hover(event.name) }
+
+            is BenchUiEvent.TraceFork -> withOpen { it.trace.fork(event.lane, event.slot, event.name, event.newValue) }
+
+            BenchUiEvent.TraceClearFork -> withOpen { it.trace.clearFork() }
+
+            // Seams for later epics: Seal (7), Debrief (7), the Arbitrate fuzzer (8). The Run bar keeps their
+            // controls disabled until then.
+            BenchUiEvent.SealPressed, BenchUiEvent.OpenDebrief, BenchUiEvent.ToggleFuzz -> Unit
         }
     }
 
@@ -210,13 +244,18 @@ class BenchViewModel(
             onHaptic = ::haptic,
         )
         val editor = ProbeEditorState(controller.initialProbe())
-        val o = OpenCase(controller, editor, this, lastCommitAt = clock())
+        val closed = summary?.isClosed == true
+        val laneSpecs = compiled.lanes.map { lane ->
+            TraceLaneSpec(lane.index, lane.label, sealed = lane.sealed && !closed, struck = laneInfos.firstOrNull { it.ordinal == lane.index }?.isStruck == true)
+        }
+        val trace = TraceController(engine, engineDispatcher, this)
+        val o = OpenCase(controller, editor, this, trace, laneSpecs, lastCommitAt = clock())
         open = o
         _uiState.update {
             it.copy(
                 loading = false,
                 case = header(compiled, summary),
-                lanes = lanes(compiled, spec, laneInfos, closed = summary?.isClosed == true),
+                lanes = lanes(compiled, spec, laneInfos, closed = closed),
                 params = compiled.schema.params.mapIndexed { i, p ->
                     ParamUi(p.name, p.type, editor.probe.value.values[i], p.builderMax, controller.brushes(i).map { b -> BrushUi(b.id, b.label) })
                 },
@@ -224,6 +263,7 @@ class BenchViewModel(
         }
         launch { controller.readings(editor.probe).collect { r -> _uiState.update { it.withReading(r) } } }
         launch { controller.coarse.collect { c -> _uiState.update { it.copy(gauge = it.gauge.copy(coarse = c)) } } }
+        launch { trace.trace.collect { t -> _uiState.update { it.copy(trace = t) } } }
         awaitCancellation()
     }
 
@@ -302,16 +342,58 @@ class BenchViewModel(
             val pending = o.pendingCommit
             o.pendingCommit = false
             when {
-                // The reduced witness replaces the builder's probe, so a release made during the run is dropped.
-                split && autoReduce -> startReduction(o, ordinal)
+                // The reduced witness replaces the builder's probe, so a release made during the run is dropped. The
+                // trace is recorded on the minimal witness once the reduction ends.
+                split && autoReduce && startReduction(o, ordinal) -> Unit
 
                 pending && o.editor.commit() -> runCommit(o, viaBrush = null)
+
+                else -> recordTrace(o, probe)
             }
         }
     }
 
-    private fun startReduction(o: OpenCase, ordinal: Int) {
-        val frames = o.controller.reduce(ordinal) ?: return
+    /**
+     * Records [probe] forensically on the engine dispatcher and shows it in Trace Replay, with the lanes' line heat and
+     * the split's divergence step. A newer recording cancels this one, and a result is dropped unless [probe] is still
+     * the builder's committed probe of the same open case (the commit-reading guard).
+     */
+    private fun recordTrace(o: OpenCase, probe: Probe) {
+        o.recordJob?.cancel()
+        o.recordJob = o.scope.launch {
+            val run = withContext(engineDispatcher) { engine.record(o.controller.case, probe) }
+            if (open !== o || o.editor.committed != probe) return@launch
+            val model = o.trace.load(run, o.laneSpecs, selectedLane = _uiState.value.selectedLane)
+            if (open !== o || o.editor.committed != probe) return@launch
+            val hidden = o.laneSpecs.filter { it.sealed }.mapTo(HashSet()) { it.index }
+            _uiState.update { s ->
+                s.copy(
+                    lanes = s.lanes.map { lane ->
+                        val heat = if (lane.index in hidden) emptyList() else run.lane(lane.index)?.lineHeat.orEmpty()
+                        lane.copy(lineHeat = heat)
+                    },
+                    split = s.split?.let { split ->
+                        val d = model?.split
+                        split.copy(step = d?.step, line = d?.line, laneA = d?.laneA, laneB = d?.laneB)
+                    },
+                )
+            }
+        }
+    }
+
+    private fun onOpenReplay(windowClass: AppWindowClass) {
+        val state = _uiState.value
+        val witness = state.witness
+        when {
+            windowClass == AppWindowClass.Expanded -> _uiState.update { it.copy(inspector = InspectorTab.Trace) }
+            witness != null -> _effects.trySend(BenchEffect.OpenReplay(witness.id))
+            else -> _uiState.update { it.copy(panel = BenchPanel.Trace) }
+        }
+    }
+
+    /** Starts reducing committed witness [ordinal]; false when it has nothing to reduce. */
+    private fun startReduction(o: OpenCase, ordinal: Int): Boolean {
+        val frames = o.controller.reduce(ordinal) ?: return false
         val attempt = o.controller.attempts[ordinal - 1]
         o.reducibleOrdinal = null
         _uiState.update {
@@ -364,7 +446,9 @@ class BenchViewModel(
                     ),
                 )
             }
+            recordTrace(o, witness.minimalProbe)
         }
+        return true
     }
 
     // ── Helpers ─────────────────────────────────────────────────────────────────

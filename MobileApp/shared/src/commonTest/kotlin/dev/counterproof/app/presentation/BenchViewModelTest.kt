@@ -13,14 +13,17 @@ import dev.counterproof.app.engine.probe.ProbeJson
 import dev.counterproof.app.engine.probe.ProbeValue
 import dev.counterproof.app.engine.proximity.TargetKind
 import dev.counterproof.app.engine.run.BenchEngine
+import dev.counterproof.app.engine.slice.InputRef
 import dev.counterproof.app.fixtures.CaseFixtures
 import dev.counterproof.app.fixtures.FakeBenchDatabase
+import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.screens.bench.BenchBusy
 import dev.counterproof.app.presentation.screens.bench.BenchEffect
 import dev.counterproof.app.presentation.screens.bench.BenchPanel
 import dev.counterproof.app.presentation.screens.bench.BenchUiEvent
 import dev.counterproof.app.presentation.screens.bench.BenchViewModel
 import dev.counterproof.app.presentation.screens.bench.HapticKind
+import dev.counterproof.app.presentation.screens.bench.InspectorTab
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -336,6 +339,91 @@ class BenchViewModelTest {
         assertEquals("ABANDONED", e.db.sessions.value.getValue("s1").outcome)
         assertNull(e.holder.openCaseId.value)
         assertTrue(e.vm.uiState.value.isEmpty)
+    }
+
+    @Test
+    fun `committing a probe records its trace and fills the visible lanes' line heat`() = runTest {
+        val e = opened()
+        assertNull(e.vm.uiState.value.trace, "nothing is recorded before a commit")
+
+        e.send(BenchUiEvent.ProbeChanged(0, ints(1, 2)), BenchUiEvent.ProbeCommitted)
+        advanceUntilIdle()
+
+        val s = e.vm.uiState.value
+        val trace = assertNotNull(s.trace)
+        assertEquals(listOf("Suspect", "Reference"), trace.lanes.map { it.label })
+        assertTrue(trace.scrubbable)
+        assertNull(trace.split, "[1, 2] does not diverge")
+        assertEquals(trace.maxSteps, trace.playhead, "without a divergence the playhead starts at the end")
+        assertTrue(s.lanes[0].lineHeat.isNotEmpty() && s.lanes[0].lineHeat.max() == 1f)
+        assertTrue(s.lanes[1].lineHeat.isEmpty(), "a sealed lane gets no line heat")
+        assertEquals("2", trace.lanes[0].output)
+        assertNotNull(trace.watch?.lane(0))
+    }
+
+    @Test
+    fun `a split records the minimal witness, and the slice outlines its inputs in the builder`() = runTest {
+        val e = opened()
+        e.send(BenchUiEvent.ProbeChanged(0, ints(7, 3, 3, 9, 4, 4, 8, 1, 6)), BenchUiEvent.ProbeCommitted)
+        advanceUntilIdle()
+
+        val s = e.vm.uiState.value
+        val trace = assertNotNull(s.trace)
+        assertEquals(ints(0, 0), s.params.single().value)
+        assertEquals(4L, trace.split?.step, "the minimal witness diverges at step 4")
+        assertEquals(4L, trace.playhead)
+        assertEquals(4L, s.split?.step, "the Bench split gains the divergence step")
+        assertEquals(6, s.split?.line)
+        assertTrue(s.builderHighlight.isEmpty(), "the Slice starts off")
+
+        e.send(BenchUiEvent.TraceToggleSlice)
+        advanceUntilIdle()
+        val highlight = e.vm.uiState.value.builderHighlight
+        assertTrue(InputRef(0, 0) in highlight && InputRef(0, 1) in highlight, "the builder outlines a[0] and a[1]: $highlight")
+        assertTrue(6 in e.vm.uiState.value.trace?.slice?.lines.orEmpty(), "the source pane keeps the diverging line lit")
+
+        e.send(BenchUiEvent.TraceSeek(1))
+        advanceUntilIdle()
+        assertEquals(1L, e.vm.uiState.value.trace?.playhead)
+        assertEquals(2, e.vm.uiState.value.trace?.watch?.lane(0)?.line)
+
+        e.send(BenchUiEvent.TraceStepBy(1))
+        advanceUntilIdle()
+        assertEquals(2L, e.vm.uiState.value.trace?.playhead)
+
+        e.send(BenchUiEvent.TraceJumpToSplit)
+        advanceUntilIdle()
+        assertEquals(4L, e.vm.uiState.value.trace?.playhead)
+    }
+
+    @Test
+    fun `open replay pushes the route for a stored witness, or opens the inspector tab on expanded`() = runTest {
+        val e = opened()
+        e.send(BenchUiEvent.OpenReplay(AppWindowClass.Compact))
+        advanceUntilIdle()
+        assertEquals(BenchPanel.Trace, e.vm.uiState.value.panel, "without a witness the trace panel opens")
+
+        e.send(BenchUiEvent.ProbeChanged(0, ints(7, 3, 3, 9, 4, 4, 8, 1, 6)), BenchUiEvent.ProbeCommitted)
+        advanceUntilIdle()
+        val witness = assertNotNull(e.vm.uiState.value.witness)
+
+        e.send(BenchUiEvent.OpenReplay(AppWindowClass.Compact))
+        e.send(BenchUiEvent.InspectorSelected(InspectorTab.Debrief), BenchUiEvent.OpenReplay(AppWindowClass.Expanded))
+        advanceUntilIdle()
+
+        assertTrue(BenchEffect.OpenReplay(witness.id) in e.effects)
+        assertEquals(InspectorTab.Trace, e.vm.uiState.value.inspector)
+    }
+
+    @Test
+    fun `a stale recording never replaces the trace of a newer probe`() = runTest {
+        val e = opened()
+        e.send(BenchUiEvent.ProbeChanged(0, ints(1, 2)), BenchUiEvent.ProbeCommitted)
+        e.send(BenchUiEvent.ProbeChanged(0, ints(5, 2)), BenchUiEvent.ProbeCommitted) // released while the first runs
+        advanceUntilIdle()
+
+        val trace = assertNotNull(e.vm.uiState.value.trace)
+        assertEquals("1", trace.lanes[0].output, "[5, 2] has no increasing run longer than 1")
     }
 
     @Test

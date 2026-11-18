@@ -17,6 +17,7 @@ import dev.counterproof.app.presentation.screens.bench.BenchViewModel
 import dev.counterproof.app.presentation.screens.docket.DocketViewModel
 import dev.counterproof.app.presentation.screens.lab.LabViewModel
 import dev.counterproof.app.presentation.screens.ledger.LedgerViewModel
+import dev.counterproof.app.presentation.screens.replay.ReplayViewModel
 import dev.counterproof.app.util.ApplicationScope
 import dev.counterproof.app.util.defaultAsyncDispatcher
 import dev.counterproof.app.util.logging.Logger
@@ -101,6 +102,15 @@ private val presentationModule = module {
     viewModelOf(::DocketViewModel)
     viewModelOf(::LedgerViewModel)
     viewModelOf(::LabViewModel)
+    viewModel { (witnessId: String) ->
+        ReplayViewModel(
+            witnessId = witnessId,
+            witnesses = get(),
+            cases = get(),
+            engine = get(),
+            engineDispatcher = Dispatchers.Default,
+        )
+    }
 
     // Add new view models below — generate_screen.sh inserts here.
 }
