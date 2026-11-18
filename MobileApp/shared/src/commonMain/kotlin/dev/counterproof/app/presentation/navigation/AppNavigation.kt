@@ -3,18 +3,21 @@ package dev.counterproof.app.presentation.navigation
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import dev.counterproof.app.presentation.screens.bench.BenchScreen
 import dev.counterproof.app.presentation.screens.bench.BenchViewModel
+import dev.counterproof.app.presentation.screens.docket.DocketScreen
+import dev.counterproof.app.presentation.screens.docket.DocketViewModel
+import dev.counterproof.app.presentation.screens.lab.LabScreen
+import dev.counterproof.app.presentation.screens.lab.LabViewModel
+import dev.counterproof.app.presentation.screens.ledger.LedgerScreen
+import dev.counterproof.app.presentation.screens.ledger.LedgerViewModel
 import org.koin.compose.viewmodel.koinViewModel
 
 /** Access the [Navigator] from any screen without threading it through every composable. */
@@ -27,16 +30,15 @@ private val noAnimationMetadata =
         NavDisplay.popTransitionSpec { noAnimationTransition } +
         NavDisplay.predictivePopTransitionSpec { noAnimationTransition }
 
-// Top-level destinations, in display order. Epic 5 adds the remaining three and the adaptive
-// nav chrome (bottom bar on Compact, rail on Medium/Expanded).
-private val TOP_LEVEL_ROUTES: Set<TopLevelScreenRoute> = linkedSetOf(BenchScreenRoute)
+// Top-level destinations, in nav-chrome order.
+private val TOP_LEVEL_ROUTES: Set<TopLevelScreenRoute> = TopLevelNavItems.mapTo(linkedSetOf()) { it.route }
 
 /**
- * The single nav host: owns the [Navigator] and renders the current back stack via [NavDisplay].
- * Starts on the Bench.
+ * The single nav host: owns the [Navigator], renders the current back stack via [NavDisplay], and frames it in the
+ * [AdaptiveNavChrome] for [windowClass]. Starts on the Bench; there is no onboarding route.
  */
 @Composable
-fun AppNavigation() {
+fun AppNavigation(windowClass: AppWindowClass) {
     val navigationState = rememberNavigationState(
         startRoute = BenchScreenRoute,
         topLevelRoutes = TOP_LEVEL_ROUTES,
@@ -47,7 +49,14 @@ fun AppNavigation() {
     val entryProvider = remember(navigator) { entryProvider { screens(navigator) } }
 
     CompositionLocalProvider(LocalNavigator provides navigator) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        AdaptiveNavChrome(
+            windowClass = windowClass,
+            items = TopLevelNavItems,
+            selectedIndex = TopLevelNavItems.indexOfFirst { it.route == navigationState.topLevelRoute },
+            onSelect = { index -> navigator.switchToTab(TopLevelNavItems[index].route) },
+            // Pushed full-screen routes hide the Compact bottom bar; the rail stays.
+            showBar = navigationState.currentBackstack.lastOrNull() is TopLevelScreenRoute,
+        ) {
             NavDisplay(
                 entries = navigationState.toDecoratedEntries(entryProvider),
                 onBack = { navigator.goBack() },
@@ -63,8 +72,19 @@ private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
     // ── Top-level (no animation when switching) ─────────────────────────────────
 
     entry<BenchScreenRoute>(metadata = noAnimationMetadata) {
-        val viewModel = koinViewModel<BenchViewModel>()
-        BenchScreen(viewModel = viewModel)
+        BenchScreen(viewModel = koinViewModel<BenchViewModel>())
+    }
+
+    entry<DocketScreenRoute>(metadata = noAnimationMetadata) {
+        DocketScreen(viewModel = koinViewModel<DocketViewModel>())
+    }
+
+    entry<LedgerScreenRoute>(metadata = noAnimationMetadata) {
+        LedgerScreen(viewModel = koinViewModel<LedgerViewModel>())
+    }
+
+    entry<LabScreenRoute>(metadata = noAnimationMetadata) {
+        LabScreen(viewModel = koinViewModel<LabViewModel>())
     }
 
     // ── Pushed destinations ─────────────────────────────────────────────────────

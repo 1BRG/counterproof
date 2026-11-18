@@ -17,8 +17,24 @@ sealed interface ScreenRoute : NavKey
 @Serializable
 sealed interface TopLevelScreenRoute : ScreenRoute
 
+// ── Top-level places, in nav-chrome order ──────────────────────────────────────
+
 @Serializable
 @SerialName("Bench")
 data object BenchScreenRoute : TopLevelScreenRoute
+
+@Serializable
+@SerialName("Docket")
+data object DocketScreenRoute : TopLevelScreenRoute
+
+@Serializable
+@SerialName("Ledger")
+data object LedgerScreenRoute : TopLevelScreenRoute
+
+@Serializable
+@SerialName("Lab")
+data object LabScreenRoute : TopLevelScreenRoute
+
+// ── Pushed routes ──────────────────────────────────────────────────────────────
 
 // Add new routes below — generate_screen.sh inserts here.

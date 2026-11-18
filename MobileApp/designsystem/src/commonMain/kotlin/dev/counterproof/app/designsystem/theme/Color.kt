@@ -192,18 +192,23 @@ val darkModeAppColors =
         onPrimary = Color.White,
         alternative = Color(0xFF4B36A6), // muted/dark alternative
         onAlternative = Color(0xFFF2E9FF),
-        background = Color(0xFF12101A),
-        surfaceContainer = Color(0xFF1D1A28),
-        text = AppColors.Text.DefaultDark,
+        // Counterproof is dark-only: these values match the app's BenchTokens (Surface, SurfaceRaised,
+        // Grid, TextPrimary, TextMuted) so Material components and the Bench canvas share one palette.
+        background = Color(0xFF0F1216),
+        surfaceContainer = Color(0xFF171B21),
+        text = AppColors.Text(primary = Color(0xFFE8ECF1), secondary = Color(0xFF8A94A3)),
         textInput =
         AppColors.TextInput.DefaultDark.copy(
-            background = Color(0xFF1A1725),
-            readOnlyBackground = Color(0xFF23203B),
-            disabledBackground = Color(0xFF2B2846),
+            textIcon = Color(0xFFE8ECF1),
+            background = Color(0xFF171B21),
+            readOnlyBackground = Color(0xFF1C2128),
+            disabledBackground = Color(0xFF262C35),
         ),
         bottomNav =
         AppColors.BottomNav.DefaultDark.copy(
-            background = Color(0xFF12101A),
+            background = Color(0xFF171B21),
+            selectedTextIcon = Color(0xFFE8ECF1),
+            unselectedTextIcon = Color(0xFF8A94A3),
         ),
-        outline = Color(0xFF3A3650),
+        outline = Color(0xFF262C35),
     )

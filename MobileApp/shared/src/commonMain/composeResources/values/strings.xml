@@ -1,8 +1,32 @@
 <resources>
-    <!-- Bench (Epic 0 placeholder) -->
+    <!-- Top-level navigation -->
+    <string name="nav_bench">Bench</string>
+    <string name="nav_docket">Docket</string>
+    <string name="nav_ledger">Ledger</string>
+    <string name="nav_lab">Lab</string>
+
+    <!-- Bench (placeholder until the full Bench lands) -->
     <string name="title_screen_bench">Bench</string>
     <string name="bench_empty_title">No case open</string>
     <string name="bench_empty_description">Pick a case from the Docket to start probing.</string>
     <string name="bench_open_case">Case %1$s</string>
     <string name="bench_btn_close_case">Close case</string>
+
+    <!-- Docket -->
+    <string name="title_screen_docket">Docket</string>
+    <string name="docket_placeholder_title">Every case, in one list</string>
+    <string name="docket_placeholder_description">Browse the corpus by claim and fault family, and pick today's Daily Case.</string>
+    <string name="docket_case_count">%1$d cases installed</string>
+
+    <!-- Ledger -->
+    <string name="title_screen_ledger">Ledger</string>
+    <string name="ledger_placeholder_title">Your record</string>
+    <string name="ledger_placeholder_description">Your Rigor over time, results by fault family, sealed capsules and distilled suites.</string>
+    <string name="ledger_rigor">Rigor %1$d</string>
+
+    <!-- Lab -->
+    <string name="title_screen_lab">Lab</string>
+    <string name="lab_placeholder_title">Agents and tools</string>
+    <string name="lab_placeholder_description">Replay bundled agent runs, configure an AI provider, and manage your telemetry.</string>
+    <string name="lab_provider">AI provider: %1$s</string>
 </resources>

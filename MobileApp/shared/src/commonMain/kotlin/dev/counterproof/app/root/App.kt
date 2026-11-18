@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.presentation.navigation.AdaptiveRoot
 import dev.counterproof.app.presentation.navigation.AppNavigation
 import dev.counterproof.app.util.UiMessage
 import dev.counterproof.app.util.extensions.ObserveFlowAsEvent
@@ -18,10 +19,10 @@ import dev.counterproof.app.util.logging.logAppOpened
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 
-/** Root composable — the single entry point both platforms (Android and Desktop) render. */
+/** Root composable — the single entry point both platforms (Android and Desktop) render. The app is dark-only. */
 @Composable
 fun App() {
-    AppTheme {
+    AppTheme(isDarkMode = true) {
         AppScaffold()
     }
 }
@@ -43,7 +44,9 @@ private fun AppScaffold() {
         }
     }
     Scaffold(snackbarHost = { SnackbarHost(hostState = snackbarHostState) }) {
-        AppNavigation()
+        AdaptiveRoot { windowClass ->
+            AppNavigation(windowClass = windowClass)
+        }
     }
 }
 

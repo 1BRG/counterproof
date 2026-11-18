@@ -15,6 +15,17 @@ val databaseModule = module {
             .setQueryCoroutineContext(defaultAsyncDispatcher)
             .build()
     }
-    single { get<AppDatabase>().exampleDao() }
+    single { get<AppDatabase>().caseDao() }
+    single { get<AppDatabase>().laneDao() }
+    single { get<AppDatabase>().sessionDao() }
+    single { get<AppDatabase>().probeAttemptDao() }
+    single { get<AppDatabase>().witnessDao() }
+    single { get<AppDatabase>().rulingDao() }
+    single { get<AppDatabase>().ratingHistoryDao() }
+    single { get<AppDatabase>().distilledSuiteDao() }
+    single { get<AppDatabase>().tunnelRunDao() }
+    single { get<AppDatabase>().capsuleDao() }
+    single { get<AppDatabase>().agentRunDao() }
+    single { get<AppDatabase>().telemetryEventDao() }
     // Add new DAO accessors above — make_local.sh inserts here.
 }
