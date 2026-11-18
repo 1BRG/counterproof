@@ -165,8 +165,8 @@ private val presentationModule = module {
             engineDispatcher = Dispatchers.Default, // decoding a token and re-running its lanes is CPU-bound
         )
     }
-    viewModelOf(::DocketViewModel)
-    viewModelOf(::LedgerViewModel)
+    viewModel { DocketViewModel(cases = get(), settings = get(), benchSession = get()) }
+    viewModel { LedgerViewModel(ratings = get(), sessions = get(), capsules = get(), suites = get(), cases = get()) }
     viewModelOf(::LabViewModel)
     viewModel { (witnessId: String) ->
         ReplayViewModel(

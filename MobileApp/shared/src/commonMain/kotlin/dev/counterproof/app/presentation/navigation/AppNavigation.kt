@@ -110,11 +110,19 @@ private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
     }
 
     entry<DocketScreenRoute>(metadata = noAnimationMetadata) {
-        DocketScreen(viewModel = koinViewModel<DocketViewModel>())
+        val router = rememberInspectorRouter()
+        DocketScreen(viewModel = koinViewModel<DocketViewModel>(), onShowBench = { router.showBench() })
     }
 
     entry<LedgerScreenRoute>(metadata = noAnimationMetadata) {
-        LedgerScreen(viewModel = koinViewModel<LedgerViewModel>())
+        // Debrief and Capsule land in the Bench Inspector on Expanded and are pushed otherwise; Import is always pushed.
+        val router = rememberInspectorRouter()
+        LedgerScreen(
+            viewModel = koinViewModel<LedgerViewModel>(),
+            onOpenDebrief = { router.open(DebriefScreenRoute(it)) },
+            onOpenCapsule = { router.open(CapsuleScreenRoute(it)) },
+            onImportCapsule = { navigator.navigate(CapsuleScreenRoute("")) },
+        )
     }
 
     entry<LabScreenRoute>(metadata = noAnimationMetadata) {

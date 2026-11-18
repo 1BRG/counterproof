@@ -27,6 +27,7 @@ import dev.counterproof.app.data.source.local.entity.SessionEntity
 import dev.counterproof.app.data.source.local.entity.WitnessEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlin.coroutines.CoroutineContext
@@ -105,7 +106,25 @@ class FakeBenchDatabase {
         }
         override fun observeRecent(limit: Int): Flow<List<SessionEntity>> = sessions.map { m -> m.values.sortedWith(compareByDescending<SessionEntity> { it.startedAt }.thenBy { it.id }).take(limit) }
         override fun observeByCase(caseId: String): Flow<List<SessionEntity>> = sessions.map { m -> m.values.filter { it.caseId == caseId }.sortedByDescending { it.startedAt } }
-        override fun observeFamilyStats(actorId: String): Flow<List<FamilyStatRow>> = sessions.map { emptyList() }
+
+        // Mirrors the SQL: finished sessions of the actor joined to their case, grouped by family; AVG skips nulls.
+        override fun observeFamilyStats(actorId: String): Flow<List<FamilyStatRow>> = combine(sessions, cases) { s, c ->
+            s.values
+                .filter { it.actorId == actorId && it.endedAt != null }
+                .mapNotNull { session -> c[session.caseId]?.let { it.family to session } }
+                .groupBy({ it.first }, { it.second })
+                .entries
+                .sortedBy { it.key }
+                .map { (family, rows) ->
+                    val efficiencies = rows.mapNotNull { it.efficiency }
+                    FamilyStatRow(
+                        family = family,
+                        played = rows.size,
+                        won = rows.count { it.outcome == "WITNESS" },
+                        meanEfficiency = if (efficiencies.isEmpty()) null else efficiencies.average(),
+                    )
+                }
+        }
     }
 
     val probeAttemptDao: ProbeAttemptDao = object : ProbeAttemptDao {

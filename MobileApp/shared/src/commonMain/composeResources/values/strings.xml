@@ -95,15 +95,56 @@
 
     <!-- Docket -->
     <string name="title_screen_docket">Docket</string>
-    <string name="docket_placeholder_title">Every case, in one list</string>
-    <string name="docket_placeholder_description">Browse the corpus by claim and fault family, and pick today's Daily Case.</string>
-    <string name="docket_case_count">%1$d cases installed</string>
+    <string name="docket_loading">Loading cases…</string>
+    <string name="docket_installing">The corpus is still installing. Cases appear here as they land.</string>
+    <string name="docket_counts">%1$d of %2$d solved · %3$d shown</string>
+    <string name="docket_daily_case">Daily Case</string>
+    <string name="docket_daily_badge">Daily</string>
+    <string name="docket_filter_all_claims">All claims</string>
+    <string name="docket_filter_all_families">All families</string>
+    <string name="docket_filter_all_states">Any state</string>
+    <string name="docket_filter_open">Open</string>
+    <string name="docket_filter_solved">Solved</string>
+    <string name="docket_sort_corpus">Sort: corpus</string>
+    <string name="docket_sort_resilience_asc">Sort: Resilience ↑</string>
+    <string name="docket_sort_resilience_desc">Sort: Resilience ↓</string>
+    <string name="docket_clear_filters">Clear filters</string>
+    <string name="docket_resilience">Resilience %1$d · %2$s</string>
+    <string name="docket_status_open">Unsolved</string>
+    <string name="docket_status_solved">Solved</string>
+    <string name="docket_status_solved_best">Solved · best Efficiency %1$d</string>
+    <string name="docket_empty">No case matches these filters.</string>
+    <string name="docket_preview_none">Select a case to preview it.</string>
+    <string name="docket_preview_loading">Reading the case…</string>
+    <string name="docket_preview_lanes">Lanes</string>
+    <string name="docket_lane_sealed">sealed</string>
+    <string name="docket_lane_struck">struck</string>
+    <string name="docket_par">Par %1$d probes</string>
+    <string name="docket_open_on_bench">Open on Bench</string>
 
     <!-- Ledger -->
     <string name="title_screen_ledger">Ledger</string>
-    <string name="ledger_placeholder_title">Your record</string>
-    <string name="ledger_placeholder_description">Your Rigor over time, results by fault family, sealed capsules and distilled suites.</string>
-    <string name="ledger_rigor">Rigor %1$d</string>
+    <string name="ledger_rigor_label">Rigor</string>
+    <string name="ledger_rigor_detail">RD %1$d · %2$s</string>
+    <string name="ledger_provisional">Provisional until RD is 110 or less</string>
+    <string name="ledger_solved">%1$d of %2$d cases solved</string>
+    <string name="ledger_chart_empty">Complete a case to plot Rigor history</string>
+    <string name="ledger_families">Fault families</string>
+    <string name="ledger_recent">Recent sessions</string>
+    <string name="ledger_recent_empty">Finished sessions appear here.</string>
+    <string name="ledger_outcome_witness">Witness</string>
+    <string name="ledger_outcome_abandoned">Abandoned</string>
+    <string name="ledger_outcome_budget">Over budget</string>
+    <string name="ledger_efficiency">Efficiency %1$d</string>
+    <string name="ledger_capsules">Capsules</string>
+    <string name="ledger_capsules_empty">Seal a witness from the Debrief, or import a capsule someone shared.</string>
+    <string name="ledger_import_capsule">Import capsule</string>
+    <string name="ledger_capsule_verified">Verified here</string>
+    <string name="ledger_capsule_mismatch">Mismatch</string>
+    <string name="ledger_capsule_unverified">Not verified here</string>
+    <string name="ledger_suites">Distilled suites</string>
+    <string name="ledger_suites_empty">Distill a case's witnesses into a test suite and it lands here.</string>
+    <string name="ledger_suite_detail">%1$d obligations · %2$d candidates</string>
 
     <!-- Lab -->
     <string name="title_screen_lab">Lab</string>
