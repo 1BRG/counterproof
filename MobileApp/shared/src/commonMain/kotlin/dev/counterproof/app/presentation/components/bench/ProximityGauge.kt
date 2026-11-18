@@ -56,6 +56,7 @@ import dev.counterproof.app.generated.resources.gauge_split
 import dev.counterproof.app.presentation.components.common.MonoText
 import dev.counterproof.app.presentation.theme.BenchTokens
 import dev.counterproof.app.presentation.theme.MonoType
+import kotlinx.coroutines.flow.collectLatest
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
@@ -90,7 +91,9 @@ fun ProximityGauge(
     val currentProximity by rememberUpdatedState(proximity)
     val motion by rememberUpdatedState(reduceMotion)
     LaunchedEffect(Unit) {
-        snapshotFlow { currentProximity().coerceIn(0f, 1f) }.collect { value ->
+        // collectLatest: a new reading retargets the running spring (keeping its velocity) instead of queueing behind it,
+        // so the fill tracks a drag rather than replaying settled animations one after another.
+        snapshotFlow { currentProximity().coerceIn(0f, 1f) }.collectLatest { value ->
             target = value
             if (motion) {
                 shown.snapTo(value)

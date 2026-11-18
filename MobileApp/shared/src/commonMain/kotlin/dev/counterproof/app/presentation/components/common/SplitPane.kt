@@ -21,6 +21,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.counterproof.app.presentation.theme.BenchTokens
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * How far a divider between panes of shares [a] and [b] moves for a drag of [delta] (a share of the width): neither
+ * pane may end below [minShare]. A pane already below it (the window shrank after a drag) can grow but not shrink, so
+ * the allowed range is never empty (`coerceIn` with an empty range throws).
+ */
+internal fun dividerMove(a: Float, b: Float, delta: Float, minShare: Float): Float = delta.coerceIn(min(minShare - a, 0f), max(b - minShare, 0f))
 
 /**
  * Two or three side-by-side panes separated by [handleWidth] drag handles (blueprint Section 7.2). [weights] are the
@@ -51,12 +60,9 @@ fun SplitPane(
                 Box(Modifier.width(available * shares[i]).fillMaxHeight()) { pane() }
                 if (i < panes.lastIndex) {
                     val state = rememberDraggableState { deltaPx ->
-                        val delta = deltaPx / availablePx
-                        val a = shares[i]
-                        val b = shares[i + 1]
-                        val moved = delta.coerceIn(minShare - a, b - minShare)
-                        shares[i] = a + moved
-                        shares[i + 1] = b - moved
+                        val moved = dividerMove(shares[i], shares[i + 1], deltaPx / availablePx, minShare)
+                        shares[i] += moved
+                        shares[i + 1] -= moved
                     }
                     Box(
                         Modifier

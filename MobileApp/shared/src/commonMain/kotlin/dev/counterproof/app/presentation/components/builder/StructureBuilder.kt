@@ -14,6 +14,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -81,13 +82,17 @@ fun StructureBuilder(
             ReductionTheatre(reduction, param, index, reduceMotion = reduceMotion)
             return@Column
         }
-        ParamEditor(
-            param = param,
-            readOnly = !enabled,
-            highlight = highlight.filter { it.param == index }.mapTo(HashSet()) { it.index },
-            onChange = { onChange(index, it) },
-            onCommit = onCommit,
-        )
+        // One editor instance per parameter: two parameters of one type share a call site, and an editor's gesture
+        // handlers, open keypad and drag state must not carry over (with the old bounds) to the next tab.
+        key(index) {
+            ParamEditor(
+                param = param,
+                readOnly = !enabled,
+                highlight = highlight.filter { it.param == index }.mapTo(HashSet()) { it.index },
+                onChange = { onChange(index, it) },
+                onCommit = onCommit,
+            )
+        }
         BrushStrip(param.brushes, onBrush = { onBrush(index, it) }, enabled = enabled)
     }
 }

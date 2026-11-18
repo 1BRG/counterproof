@@ -206,7 +206,11 @@ private fun RepeatButton(
     onChange: (Long) -> Unit,
     onDone: () -> Unit,
 ) {
+    // The gesture below is installed once; read the latest callbacks (and the bounds they close over) through state.
     val isEnabled by rememberUpdatedState(enabled)
+    val step by rememberUpdatedState(onStep)
+    val change by rememberUpdatedState(onChange)
+    val done by rememberUpdatedState(onDone)
     Box(
         Modifier
             .size(BenchTokens.MinTouch)
@@ -229,20 +233,20 @@ private fun RepeatButton(
                         if (!isEnabled) return@awaitEachGesture
                         var local = current()
                         val repeat = launch {
-                            local = onStep(local)
-                            onChange(local)
+                            local = step(local)
+                            change(local)
                             delay(400)
                             var period = 120L
                             while (isActive) {
-                                local = onStep(local)
-                                onChange(local)
+                                local = step(local)
+                                change(local)
                                 delay(period)
                                 period = max(16L, period * 85 / 100)
                             }
                         }
                         waitForUpOrCancellation()
                         repeat.cancel()
-                        onDone()
+                        done()
                     }
                 }
             },

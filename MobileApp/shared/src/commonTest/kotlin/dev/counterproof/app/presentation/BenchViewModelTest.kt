@@ -165,6 +165,35 @@ class BenchViewModelTest {
     }
 
     @Test
+    fun `a release while a commit is running is recorded once that run finishes`() = runTest {
+        val e = opened()
+
+        e.send(BenchUiEvent.ProbeChanged(0, ints(1, 2)), BenchUiEvent.ProbeCommitted)
+        assertEquals(BenchBusy.Running, e.vm.uiState.value.busy)
+        e.send(BenchUiEvent.ProbeChanged(0, ints(4, 2)), BenchUiEvent.ProbeCommitted) // dragged and released mid-run
+        advanceUntilIdle()
+
+        val stored = e.db.attempts.value.values.sortedBy { it.ordinal }.map { ProbeJson.decode(it.probeJson) }
+        assertEquals(listOf(Probe(ints(1, 2)), Probe(ints(4, 2))), stored)
+        assertEquals(listOf(false, true), e.vm.uiState.value.history.map { it.isCurrent })
+        assertEquals(BenchBusy.Idle, e.vm.uiState.value.busy)
+    }
+
+    @Test
+    fun `a finished commit does not overwrite the gauge of the probe being dragged`() = runTest {
+        val e = opened()
+
+        e.send(BenchUiEvent.ProbeChanged(0, ints(1, 2)), BenchUiEvent.ProbeCommitted)
+        e.send(BenchUiEvent.ProbeChanged(0, ints(3, 9, 4))) // a new drag starts while the commit runs
+        advanceUntilIdle()
+
+        val s = e.vm.uiState.value
+        assertEquals(1, s.history.size)
+        assertEquals(ints(3, 9, 4), s.params.single().value)
+        assertEquals(0.88f, s.gauge.proximity, 0.01f, "the gauge reads the probe on the builder, not the committed one")
+    }
+
+    @Test
     fun `a split is reduced to the minimal witness and stored`() = runTest {
         val e = opened()
 

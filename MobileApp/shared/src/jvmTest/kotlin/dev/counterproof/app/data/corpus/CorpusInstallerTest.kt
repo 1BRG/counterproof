@@ -182,6 +182,45 @@ class CorpusInstallerTest {
     }
 
     @Test
+    fun `on an upgrade the last case opens only once its new version is written`() = runTest {
+        val settings = backgroundScope.settings()
+        val version = CaseFixtures.corpusVersion()
+        installer(settings).install()
+        // The device holds coins-greedy from an older corpus; the bundled one is newer.
+        cases.install(CaseFixtures.loadSpec("coins-greedy"), CaseSource.BUNDLED, corpusVersion = version - 1, sortOrder = 0, createdAt = 0).getOrThrow()
+        settings.update { it.copy(corpusVersion = version - 1, lastCaseId = "coins-greedy") }
+        val holder = BenchSessionHolder()
+        val openWhileReading = mutableListOf<String?>()
+        val spying: suspend (String) -> ByteArray = { path ->
+            if (path == "files/corpus/coins-greedy/case.json") openWhileReading += holder.openCaseId.value
+            readBundledBytes(path)
+        }
+
+        InstallCorpusUseCase(installer(settings, spying), cases, settings, holder)().getOrThrow()
+
+        assertEquals(listOf<String?>(null), openWhileReading, "the stale coins-greedy must not be on the Bench while it is being replaced")
+        assertEquals("coins-greedy", holder.openCaseId.value, "the upgrade reopens the last case, not longest-run")
+        assertEquals(version, cases.getCase("coins-greedy").getOrThrow()?.corpusVersion)
+    }
+
+    @Test
+    fun `a last case already at the bundled version opens before the install`() = runTest {
+        val settings = backgroundScope.settings()
+        installer(settings).install()
+        settings.update { it.copy(corpusVersion = 0, lastCaseId = "coins-greedy") } // forces a same-version reinstall
+        val holder = BenchSessionHolder()
+        val openAtFirstRead = mutableListOf<String?>()
+        val spying: suspend (String) -> ByteArray = { path ->
+            if (path == "files/corpus/longest-run/case.json") openAtFirstRead += holder.openCaseId.value
+            readBundledBytes(path)
+        }
+
+        InstallCorpusUseCase(installer(settings, spying), cases, settings, holder)().getOrThrow()
+
+        assertEquals(listOf<String?>("coins-greedy"), openAtFirstRead)
+    }
+
+    @Test
     fun `an unreadable index fails the use case without throwing`() = runTest {
         val settings = backgroundScope.settings()
         val missing: suspend (String) -> ByteArray = { error("no such file: $it") }

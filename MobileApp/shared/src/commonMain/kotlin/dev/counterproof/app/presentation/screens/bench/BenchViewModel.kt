@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.concurrent.Volatile
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -76,6 +77,9 @@ class BenchViewModel(
     val effects: Flow<BenchEffect> = _effects.receiveAsFlow()
 
     private val ghost = GhostReplayController()
+
+    // Written on the main thread, read by haptic() on the gauge dispatcher.
+    @Volatile
     private var hapticsEnabled = true
 
     /** The open case's state holders; main thread only. */
@@ -88,6 +92,8 @@ class BenchViewModel(
         var lastCommitAt: Long,
         var currentOrdinal: Int? = null,
         var reducibleOrdinal: Int? = null,
+        /** A release arrived while a commit was running; it is committed when that run finishes. */
+        var pendingCommit: Boolean = false,
     )
 
     init {
@@ -113,7 +119,12 @@ class BenchViewModel(
         when (event) {
             is BenchUiEvent.ProbeChanged -> onProbeChanged(event.param, event.value)
 
-            BenchUiEvent.ProbeCommitted -> withOpen { if (it.editor.commit()) runCommit(it, viaBrush = null) }
+            BenchUiEvent.ProbeCommitted -> withOpen { o ->
+                when {
+                    idle() -> if (o.editor.commit()) runCommit(o, viaBrush = null)
+                    o.editor.isDirty -> o.pendingCommit = true // committing now would skip the run and lose the release
+                }
+            }
 
             BenchUiEvent.RunPressed -> withOpen {
                 if (_uiState.value.busy == BenchBusy.Idle) {
@@ -257,8 +268,9 @@ class BenchViewModel(
         _uiState.update { it.copy(revealsLeft = it.revealsLeft - 1) }
         o.scope.launch {
             o.controller.reveal(lane)
-            val reading = o.controller.gauge(o.editor.probe.value)
-            _uiState.update { it.withReading(reading) }
+            val probe = o.editor.probe.value
+            val reading = o.controller.gauge(probe)
+            if (o.editor.probe.value == probe) _uiState.update { it.withReading(reading) }
         }
     }
 
@@ -277,15 +289,24 @@ class BenchViewModel(
             o.currentOrdinal = ordinal
             val split = commit.outcome.split != null
             if (split) o.reducibleOrdinal = ordinal
+            // A drag that started during the run already has its own reading; the committed one would be stale.
+            val onBuilder = o.editor.probe.value == probe
             _uiState.update {
-                it.withReading(commit.outcome.reading).copy(
+                (if (onBuilder) it.withReading(commit.outcome.reading) else it).copy(
                     busy = BenchBusy.Idle,
                     history = history(o),
                     split = splitUi(o.controller, commit.outcome),
                     canReduce = o.reducibleOrdinal != null,
                 )
             }
-            if (split && autoReduce) startReduction(o, ordinal)
+            val pending = o.pendingCommit
+            o.pendingCommit = false
+            when {
+                // The reduced witness replaces the builder's probe, so a release made during the run is dropped.
+                split && autoReduce -> startReduction(o, ordinal)
+
+                pending && o.editor.commit() -> runCommit(o, viaBrush = null)
+            }
         }
     }
 

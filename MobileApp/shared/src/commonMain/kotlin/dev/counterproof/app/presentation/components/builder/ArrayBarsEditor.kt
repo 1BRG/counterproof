@@ -78,20 +78,33 @@ import kotlin.math.sign
  * 2,000,000,000 are both reachable by touch.
  */
 class BarScale(val lo: Long, val hi: Long) {
-    val linear: Boolean = hi.toDouble() - lo.toDouble() <= LINEAR_SPAN
+    /**
+     * Linear mode works on exact offsets from [lo] (the span is at most [LINEAR_SPAN], so `hi - lo` cannot overflow):
+     * converting the values themselves to `Double` would collapse a narrow range near `Long.MIN_VALUE` to one point.
+     */
+    val linear: Boolean = hi >= lo && hi.toDouble() - lo.toDouble() <= LINEAR_SPAN
+    private val linearSpan = if (linear) (hi - lo).coerceAtLeast(1L).toDouble() else 1.0
     private val logMax = ln(1.0 + max(abs(lo.toDouble()), abs(hi.toDouble())).coerceAtLeast(1.0))
-    private val tLo = t(lo.toDouble())
-    private val span = (t(hi.toDouble()) - tLo).coerceAtLeast(1e-9)
+    private val tLo = if (linear) 0.0 else t(lo.toDouble())
+    private val span = if (linear) 1.0 else (t(hi.toDouble()) - tLo).coerceAtLeast(1e-9)
 
-    private fun t(v: Double): Double = if (linear) v else sign(v) * ln(1.0 + abs(v)) / logMax
+    private fun t(v: Double): Double = sign(v) * ln(1.0 + abs(v)) / logMax
 
     /** 0 at [lo], 1 at [hi]. */
-    fun fraction(v: Long): Float = ((t(v.toDouble()) - tLo) / span).toFloat().coerceIn(0f, 1f)
+    fun fraction(v: Long): Float {
+        if (linear) return ((v.coerceIn(lo, hi) - lo) / linearSpan).toFloat().coerceIn(0f, 1f)
+        return ((t(v.toDouble()) - tLo) / span).toFloat().coerceIn(0f, 1f)
+    }
 
     /** The value at [fraction], rounded and clamped to `lo..hi`. */
     fun valueAt(fraction: Float): Long {
-        val tv = tLo + fraction.coerceIn(0f, 1f) * span
-        val v = if (linear) tv else sign(tv) * (exp(abs(tv) * logMax) - 1.0)
+        val f = fraction.coerceIn(0f, 1f)
+        // The ends are exact: exp(ln(...)) round-off would leave a full 64-bit bar thousands short of its bounds.
+        if (f == 0f) return lo
+        if (f == 1f) return hi
+        if (linear) return (lo + (f * linearSpan).roundToLong()).coerceIn(lo, hi)
+        val tv = tLo + f * span
+        val v = sign(tv) * (exp(abs(tv) * logMax) - 1.0)
         return when {
             v <= lo.toDouble() -> lo
             v >= hi.toDouble() -> hi
@@ -185,7 +198,8 @@ fun ArrayBarsEditor(
                         Modifier
                     } else {
                         Modifier
-                            .pointerInput(Unit) {
+                            // Keyed on what the handler closes over (the scale, and append's maxLength).
+                            .pointerInput(scale, maxLength) {
                                 val snapPx = 6.dp.toPx()
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -202,45 +216,51 @@ fun ArrayBarsEditor(
                                     }
                                     val outcome = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { awaitDragOrRelease(down.id, down.position.y) }
                                     when (outcome) {
+                                        // A long press.
                                         null -> menuFor = index
 
-                                        // long press
+                                        // A tap.
                                         false -> Unit
 
-                                        // a tap
+                                        // A vertical drag.
                                         true -> {
                                             dragging = index
-                                            var snapped: Long? = null
-                                            while (true) {
-                                                val event = awaitPointerEvent()
-                                                val c = event.changes.firstOrNull { it.id == down.id } ?: break
-                                                if (!c.pressed) break
-                                                c.consume()
-                                                val vs = currentValues
-                                                if (index >= vs.size) break
-                                                var v = scale.valueAt(geo.fractionAt(c.position.y))
-                                                val y = c.position.y
-                                                var snapTo: Long? = null
-                                                for (candidate in snapCandidates(vs, index, scale)) {
-                                                    if (abs(geo.yOf(scale.fraction(candidate)) - y) <= snapPx) {
-                                                        snapTo = candidate
-                                                        break
+                                            try {
+                                                var snapped: Long? = null
+                                                while (true) {
+                                                    val event = awaitPointerEvent()
+                                                    val c = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                    if (!c.pressed) break
+                                                    c.consume()
+                                                    val vs = currentValues
+                                                    if (index >= vs.size) break
+                                                    var v = scale.valueAt(geo.fractionAt(c.position.y))
+                                                    val y = c.position.y
+                                                    var snapTo: Long? = null
+                                                    for (candidate in snapCandidates(vs, index, scale)) {
+                                                        if (abs(geo.yOf(scale.fraction(candidate)) - y) <= snapPx) {
+                                                            snapTo = candidate
+                                                            break
+                                                        }
                                                     }
+                                                    if (snapTo != null) {
+                                                        v = snapTo
+                                                        if (snapped != snapTo) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                                                    }
+                                                    snapped = snapTo
+                                                    if (vs[index] != v) change(vs.toMutableList().also { it[index] = v })
                                                 }
-                                                if (snapTo != null) {
-                                                    v = snapTo
-                                                    if (snapped != snapTo) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
-                                                }
-                                                snapped = snapTo
-                                                if (vs[index] != v) change(vs.toMutableList().also { it[index] = v })
+                                            } finally {
+                                                // Also when the gesture is cancelled (the editor turns read-only), so no
+                                                // bar stays highlighted; an uncommitted edit stays dirty for the next commit.
+                                                dragging = -1
                                             }
-                                            dragging = -1
                                             commit()
                                         }
                                     }
                                 }
                             }
-                            .pointerInput(Unit) {
+                            .pointerInput(lo, hi) {
                                 awaitPointerEventScope {
                                     while (true) {
                                         val event = awaitPointerEvent()
@@ -268,6 +288,7 @@ fun ArrayBarsEditor(
                     val geo = BarGeometry(size.width, size.height, values.size, canAppend, this)
                     val n = values.size
                     val tops = FloatArray(n)
+                    val marked = BooleanArray(n) { it in highlight } // `in` on a Set<Int> boxes; keep it out of the draw
                     val valueLayouts = arrayOfNulls<TextLayoutResult>(n)
                     val indexLayouts = arrayOfNulls<TextLayoutResult>(n)
                     val showLabels = geo.slot >= 18.dp.toPx()
@@ -293,7 +314,7 @@ fun ArrayBarsEditor(
                             val h = abs(tops[i] - base).coerceAtLeast(1.5f)
                             val color = if (i == dragging) BenchTokens.TextPrimary else BenchTokens.GaugeFill.copy(alpha = 0.78f)
                             drawRoundRect(color, Offset(left, top), Size(geo.barWidth, h), radius)
-                            if (i in highlight) drawRoundRect(BenchTokens.Signal, Offset(left, top), Size(geo.barWidth, h), radius, style = outline)
+                            if (marked[i]) drawRoundRect(BenchTokens.Signal, Offset(left, top), Size(geo.barWidth, h), radius, style = outline)
                             valueLayouts[i]?.let { t ->
                                 val above = tops[i] <= base
                                 val y = if (above) top - t.size.height - 2f else top + h + 2f

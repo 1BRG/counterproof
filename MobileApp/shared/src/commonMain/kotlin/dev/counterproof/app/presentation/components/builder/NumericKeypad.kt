@@ -1,6 +1,7 @@
 package dev.counterproof.app.presentation.components.builder
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,12 +16,20 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -57,7 +66,28 @@ internal fun keypadInput(text: String, key: Char): String = when (key) {
 /** The typed value when it parses and lies in `lo..hi`; null otherwise. */
 internal fun keypadValue(text: String, lo: Long, hi: Long): Long? = text.toLongOrNull()?.takeIf { it in lo..hi }
 
-/** A numeric keypad for an exact value in `lo..hi`. Done is enabled only for a value in range. */
+/** The [keypadInput] key a hardware key types: digits (row or numpad), minus toggles the sign, Backspace deletes. */
+internal fun keypadKeyOf(key: Key): Char? = when (key) {
+    Key.Zero, Key.NumPad0 -> '0'
+    Key.One, Key.NumPad1 -> '1'
+    Key.Two, Key.NumPad2 -> '2'
+    Key.Three, Key.NumPad3 -> '3'
+    Key.Four, Key.NumPad4 -> '4'
+    Key.Five, Key.NumPad5 -> '5'
+    Key.Six, Key.NumPad6 -> '6'
+    Key.Seven, Key.NumPad7 -> '7'
+    Key.Eight, Key.NumPad8 -> '8'
+    Key.Nine, Key.NumPad9 -> '9'
+    Key.Minus, Key.NumPadSubtract -> '-'
+    Key.Backspace -> '<'
+    else -> null
+}
+
+/**
+ * A numeric keypad for an exact value in `lo..hi`. Done is enabled only for a value in range. It takes focus when it
+ * opens, so a hardware keyboard types into it (digits, minus, Backspace, Enter for Done) and those keys never reach the
+ * Bench keyboard map underneath; Escape dismisses the dialog.
+ */
 @Composable
 fun NumericKeypad(
     title: String,
@@ -82,9 +112,30 @@ fun NumericKeypadContent(
 ) {
     var text by remember { mutableStateOf(initial.toString()) }
     val value = keypadValue(text, lo, hi)
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     run {
         Column(
             Modifier
+                .focusRequester(focus)
+                .focusable()
+                .onKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                    val typed = keypadKeyOf(event.key)
+                    when {
+                        typed != null -> {
+                            text = keypadInput(text, typed)
+                            true
+                        }
+
+                        event.key == Key.Enter || event.key == Key.NumPadEnter -> {
+                            keypadValue(text, lo, hi)?.let(onDone)
+                            true
+                        }
+
+                        else -> false
+                    }
+                }
                 .width(300.dp)
                 .background(BenchTokens.SurfaceRaised, RoundedCornerShape(16.dp))
                 .padding(16.dp),
