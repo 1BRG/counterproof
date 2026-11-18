@@ -12,6 +12,7 @@ import dev.counterproof.app.engine.kite.sema.GateAnalyzer
 import dev.counterproof.app.engine.kite.sema.Purity
 import dev.counterproof.app.engine.kite.sema.Resolver
 import dev.counterproof.app.engine.kite.sema.TypeChecker
+import dev.counterproof.app.engine.proximity.ChainTable
 
 /**
  * The output of the Kite front end, ready for the Epic 2 bytecode compiler.
@@ -20,6 +21,7 @@ import dev.counterproof.app.engine.kite.sema.TypeChecker
  * - [atoms] / [nodeAtoms]: the numbered atomic conditions and the node ids that evaluate them.
  * - [bindings]: node id of every variable reference to its declaration id ([dev.counterproof.app.engine.kite.ast.Param],
  *   `Stmt.VarDecl` or `Stmt.For`), and of every user-function call to that function's id.
+ * - [chains]: the compile-time gate chains (blueprint Section 4.1), keyed by AST node ids.
  */
 data class CheckedProgram(
     val program: Program,
@@ -27,6 +29,7 @@ data class CheckedProgram(
     val atoms: List<AtomInfo>,
     val nodeAtoms: Map<Int, List<Int>>,
     val bindings: Map<Int, Int> = emptyMap(),
+    val chains: ChainTable = ChainTable.Empty,
 )
 
 sealed interface CheckResult {
@@ -59,9 +62,9 @@ object Kite {
         if (typed.diagnostics.isNotEmpty()) return CheckResult.Failure(typed.diagnostics)
         val purity = Purity(program, resolved.resolution).check()
         if (purity.isNotEmpty()) return CheckResult.Failure(purity)
-        val gates = GateAnalyzer.analyze(program, typed.exprTypes)
+        val gates = GateAnalyzer.analyze(program, typed.exprTypes, resolved.resolution.bindings)
         return CheckResult.Success(
-            CheckedProgram(program, typed.exprTypes, gates.atoms, gates.nodeAtoms, resolved.resolution.bindings),
+            CheckedProgram(program, typed.exprTypes, gates.atoms, gates.nodeAtoms, resolved.resolution.bindings, gates.chains),
         )
     }
 

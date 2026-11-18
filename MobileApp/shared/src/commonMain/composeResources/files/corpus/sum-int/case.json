@@ -1,0 +1,18 @@
+{
+  "id": "sum-int",
+  "title": "Sum as Long",
+  "claim": "REFUTE",
+  "family": "overflow",
+  "tags": ["R06", "arrays"],
+  "statement": "Return the exact sum of the array as a Long.",
+  "schema": { "params": [ { "name": "a", "type": { "type": "ints", "minLength": 1, "maxLength": 64, "min": -2147483647, "max": 2147483647 }, "builderMax": 8 } ] },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false },
+    { "file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true }
+  ],
+  "featuredBrushes": ["extremes", "all-equal"],
+  "parProbes": 5,
+  "resilience": 1100,
+  "rawWitness": { "values": [ { "type": "ints", "values": [2147483647, 50, 10] } ] },
+  "referenceWitness": { "values": [ { "type": "ints", "values": [1, 2147483647] } ] }
+}

@@ -1,0 +1,24 @@
+{
+  "id": "coins-greedy",
+  "title": "Fewest coins",
+  "claim": "REFUTE",
+  "family": "greedy",
+  "tags": ["R14", "arrays", "dynamic-programming"],
+  "statement": "Return the fewest coins that make the amount. Coins are strictly ascending and start at 1.",
+  "schema": {
+    "params": [
+      { "name": "coins", "type": { "type": "ints", "minLength": 1, "maxLength": 12, "min": 1, "max": 100 }, "builderMax": 6 },
+      { "name": "amount", "type": { "type": "int", "min": 1, "max": 200 } }
+    ],
+    "magnitude": 200
+  },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false },
+    { "file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true }
+  ],
+  "featuredBrushes": ["sorted-up", "distinct"],
+  "parProbes": 8,
+  "resilience": 1300,
+  "rawWitness": { "values": [ { "type": "ints", "values": [1, 3, 4, 10] }, { "type": "int", "value": 6 } ] },
+  "referenceWitness": { "values": [ { "type": "ints", "values": [1, 3, 4] }, { "type": "int", "value": 6 } ] }
+}

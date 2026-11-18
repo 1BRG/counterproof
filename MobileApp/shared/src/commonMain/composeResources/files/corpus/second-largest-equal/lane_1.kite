@@ -1,0 +1,13 @@
+fun solve(a: IntArray): Int {
+    var first = -1
+    var second = -1
+    for (x in a) {
+        if (x > first) {
+            second = first
+            first = x
+        } else if (x < first && x > second) {
+            second = x
+        }
+    }
+    return second
+}

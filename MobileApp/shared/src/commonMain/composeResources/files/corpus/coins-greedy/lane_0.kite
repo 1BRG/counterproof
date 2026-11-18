@@ -1,0 +1,27 @@
+fun fewestCoins(coins: IntArray, amount: Int): Int {
+    val best = IntArray(amount + 1)
+    for (x in 1..amount) {
+        best[x] = Int.MAX_VALUE
+        for (c in coins) {
+            if (c <= x && best[x - c] != Int.MAX_VALUE && best[x - c] + 1 < best[x]) {
+                best[x] = best[x - c] + 1
+            }
+        }
+    }
+    return best[amount]
+}
+
+fun solve(coins: IntArray, amount: Int): Int {
+    var left = amount
+    var count = 0
+    var i = coins.size - 1
+    while (i >= 0) {
+        while (left >= coins[i]) {
+            left -= coins[i]
+            count++
+        }
+        i--
+    }
+    //@target fewestCoins(coins, amount) < count
+    return count
+}

@@ -1,0 +1,4 @@
+fun solve(lo: Int, hi: Int): Int {
+    //@target lo.toLong() + hi.toLong() > 2147483647L
+    return (lo + hi) / 2
+}

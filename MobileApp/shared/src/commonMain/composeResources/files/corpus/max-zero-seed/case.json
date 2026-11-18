@@ -1,0 +1,18 @@
+{
+  "id": "max-zero-seed",
+  "title": "Maximum of an array",
+  "claim": "REFUTE",
+  "family": "identity-seed",
+  "tags": ["R01", "arrays"],
+  "statement": "Return the largest value in a non-empty array.",
+  "schema": { "params": [ { "name": "a", "type": { "type": "ints", "minLength": 1, "maxLength": 64, "min": -1000, "max": 1000 }, "builderMax": 12 } ], "magnitude": 2000 },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false },
+    { "file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true }
+  ],
+  "featuredBrushes": ["all-equal", "sorted-down"],
+  "parProbes": 4,
+  "resilience": 900,
+  "rawWitness": { "values": [ { "type": "ints", "values": [-8, -3, -12, -5] } ] },
+  "referenceWitness": { "values": [ { "type": "ints", "values": [-1] } ] }
+}

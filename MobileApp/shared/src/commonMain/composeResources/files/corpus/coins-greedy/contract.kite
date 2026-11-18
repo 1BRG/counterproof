@@ -1,0 +1,7 @@
+fun contract(coins: IntArray, amount: Int) {
+    require(coins.size in 1..12) { "between 1 and 12 coins" }
+    require(coins[0] == 1) { "the smallest coin must be 1" }
+    for (i in 1 until coins.size) require(coins[i] > coins[i - 1]) { "coins must be strictly ascending" }
+    for (c in coins) require(c in 1..100) { "coins must be within 1..100" }
+    require(amount in 1..200) { "amount must be within 1..200" }
+}

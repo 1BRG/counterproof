@@ -1,0 +1,24 @@
+{
+  "id": "window-last",
+  "title": "Largest window sum",
+  "claim": "REFUTE",
+  "family": "off-by-one",
+  "tags": ["R04", "arrays", "windows"],
+  "statement": "Return the largest sum of k consecutive values.",
+  "schema": {
+    "params": [
+      { "name": "a", "type": { "type": "ints", "minLength": 2, "maxLength": 64, "min": 0, "max": 1000 }, "builderMax": 12 },
+      { "name": "k", "type": { "type": "int", "min": 1, "max": 64 }, "builderMax": 12 }
+    ],
+    "magnitude": 64000
+  },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false },
+    { "file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true }
+  ],
+  "featuredBrushes": ["sorted-up", "single"],
+  "parProbes": 6,
+  "resilience": 1150,
+  "rawWitness": { "values": [ { "type": "ints", "values": [2, 1, 4, 9] }, { "type": "int", "value": 2 } ] },
+  "referenceWitness": { "values": [ { "type": "ints", "values": [0, 1] }, { "type": "int", "value": 1 } ] }
+}

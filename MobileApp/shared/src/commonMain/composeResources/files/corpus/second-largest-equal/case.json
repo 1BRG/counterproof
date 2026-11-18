@@ -1,0 +1,18 @@
+{
+  "id": "second-largest-equal",
+  "title": "Second-largest distinct value",
+  "claim": "REFUTE",
+  "family": "duplicates",
+  "tags": ["R03", "arrays"],
+  "statement": "Return the second-largest distinct value, or -1 when every value is the same.",
+  "schema": { "params": [ { "name": "a", "type": { "type": "ints", "minLength": 2, "maxLength": 64, "min": 0, "max": 1000 }, "builderMax": 12 } ], "magnitude": 1000 },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false },
+    { "file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true }
+  ],
+  "featuredBrushes": ["all-equal", "dup-pairs"],
+  "parProbes": 5,
+  "resilience": 1000,
+  "rawWitness": { "values": [ { "type": "ints", "values": [5, 2, 5, 1] } ] },
+  "referenceWitness": { "values": [ { "type": "ints", "values": [0, 0] } ] }
+}

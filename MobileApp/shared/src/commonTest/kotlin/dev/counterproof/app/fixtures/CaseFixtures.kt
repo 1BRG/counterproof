@@ -1,0 +1,122 @@
+package dev.counterproof.app.fixtures
+
+import dev.counterproof.app.engine.casefile.CaseJson
+import dev.counterproof.app.engine.casefile.CaseManifest
+import dev.counterproof.app.engine.casefile.CaseSpec
+import dev.counterproof.app.engine.casefile.ClaimKind
+import dev.counterproof.app.engine.casefile.CompileOutcome
+import dev.counterproof.app.engine.casefile.CompiledCase
+import dev.counterproof.app.engine.casefile.LaneManifest
+import dev.counterproof.app.engine.casefile.LaneRole
+import dev.counterproof.app.engine.probe.InputSchema
+import dev.counterproof.app.engine.probe.ParamSpec
+import dev.counterproof.app.engine.probe.ParamType
+import dev.counterproof.app.engine.run.BenchEngine
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlin.test.fail
+
+/** Bundled-corpus loading and small inline cases for engine tests. */
+object CaseFixtures {
+    const val CORPUS_DIR = "files/corpus"
+
+    val engine = BenchEngine()
+
+    /** The case ids of `files/corpus/index.json`, in display order. */
+    suspend fun corpusIds(): List<String> {
+        val index = Json.parseToJsonElement(readBundledBytes("$CORPUS_DIR/index.json").decodeToString()).jsonObject
+        return index.getValue("cases").jsonArray.map { it.jsonPrimitive.content }
+    }
+
+    suspend fun corpusVersion(): Int {
+        val index = Json.parseToJsonElement(readBundledBytes("$CORPUS_DIR/index.json").decodeToString()).jsonObject
+        return index.getValue("corpusVersion").jsonPrimitive.content.toInt()
+    }
+
+    suspend fun loadSpec(id: String): CaseSpec {
+        val dir = "$CORPUS_DIR/$id"
+        val caseJson = readBundledBytes("$dir/case.json").decodeToString()
+        val manifest = CaseJson.decodeManifest(caseJson)
+        val contract = readBundledBytes("$dir/${CaseSpec.CONTRACT_FILE}").decodeToString()
+        val lanes = manifest.lanes.map { readBundledBytes("$dir/${it.file}").decodeToString() }
+        return CaseSpec(manifest, contract, lanes)
+    }
+
+    suspend fun loadCorpus(): List<CaseSpec> = corpusIds().map { loadSpec(it) }
+
+    fun compile(spec: CaseSpec): CompiledCase = when (val r = engine.compile(spec)) {
+        is CompileOutcome.Success -> r.case
+        is CompileOutcome.Failure -> fail("Case ${spec.id} does not compile:\n${r.diagnostics.joinToString("\n")}")
+    }
+
+    /** An inline two-lane Refute case over one `a: IntArray` parameter. */
+    fun refute(
+        id: String,
+        suspect: String,
+        reference: String,
+        contract: String = INT_ARRAY_CONTRACT,
+        schema: InputSchema = intArraySchema(),
+    ): CaseSpec = CaseSpec(
+        CaseManifest(
+            id = id,
+            title = id,
+            claim = ClaimKind.REFUTE,
+            family = "test",
+            statement = "test case",
+            schema = schema,
+            lanes = listOf(
+                LaneManifest("lane_0.kite", "Suspect", LaneRole.SUSPECT),
+                LaneManifest("lane_1.kite", "Reference", LaneRole.REFERENCE, sealed = true),
+            ),
+        ),
+        contract.trimIndent(),
+        listOf(suspect.trimIndent(), reference.trimIndent()),
+    )
+
+    fun intArraySchema(minLength: Int = 1, maxLength: Int = 64, min: Int = -1000, max: Int = 1000, magnitude: Long = 2000): InputSchema = InputSchema(listOf(ParamSpec("a", ParamType.IntArrP(minLength, maxLength, min, max))), magnitude)
+
+    val INT_ARRAY_CONTRACT = """
+        fun contract(a: IntArray) {
+            require(a.size in 1..64) { "length must be 1 to 64" }
+            for (x in a) require(x in -1000..1000) { "values must be within -1000..1000" }
+        }
+    """
+
+    /** The blueprint's `longest-run` Suspect with its authored target (Sections 3.1 and 4.1). */
+    val LONGEST_RUN_SUSPECT = """
+        fun solve(a: IntArray): Int {
+            var best = 1
+            var run = 1
+            for (i in 1 until a.size) {
+                //@target a[i] == a[i - 1]
+                if (a[i] >= a[i - 1]) {
+                    run++
+                } else {
+                    run = 1
+                }
+                best = maxOf(best, run)
+            }
+            return best
+        }
+    """
+
+    val LONGEST_RUN_REFERENCE = """
+        fun solve(a: IntArray): Int {
+            var best = 1
+            var run = 1
+            for (i in 1 until a.size) {
+                if (a[i] > a[i - 1]) {
+                    run++
+                } else {
+                    run = 1
+                }
+                best = maxOf(best, run)
+            }
+            return best
+        }
+    """
+
+    fun longestRun(): CompiledCase = compile(refute("longest-run", LONGEST_RUN_SUSPECT, LONGEST_RUN_REFERENCE))
+}

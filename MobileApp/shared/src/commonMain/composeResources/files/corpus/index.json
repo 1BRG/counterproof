@@ -1,0 +1,13 @@
+{
+  "corpusVersion": 1,
+  "cases": [
+    "max-zero-seed",
+    "mean-empty",
+    "second-largest-equal",
+    "window-last",
+    "midpoint-overflow",
+    "sum-int",
+    "longest-run",
+    "coins-greedy"
+  ]
+}

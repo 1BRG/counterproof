@@ -1,0 +1,8 @@
+fun solve(a: IntArray): Int {
+    var sum = 0
+    for (x in a) {
+        sum += x
+    }
+    //@target a.size == 0
+    return sum / a.size
+}

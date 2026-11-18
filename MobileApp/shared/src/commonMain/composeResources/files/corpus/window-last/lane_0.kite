@@ -1,0 +1,16 @@
+fun windowSum(a: IntArray, start: Int, k: Int): Int {
+    var sum = 0
+    for (j in start until start + k) {
+        sum += a[j]
+    }
+    return sum
+}
+
+fun solve(a: IntArray, k: Int): Int {
+    var best = 0
+    for (i in 0 until a.size - k) {
+        best = maxOf(best, windowSum(a, i, k))
+    }
+    //@target windowSum(a, a.size - k, k) > best
+    return best
+}

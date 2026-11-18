@@ -1,0 +1,182 @@
+package dev.counterproof.app.engine.run
+
+import dev.counterproof.app.engine.casefile.CaseCompiler
+import dev.counterproof.app.engine.casefile.CaseSpec
+import dev.counterproof.app.engine.casefile.CompileOutcome
+import dev.counterproof.app.engine.casefile.CompiledCase
+import dev.counterproof.app.engine.casefile.Guard
+import dev.counterproof.app.engine.fuzz.guards.GuardCheck
+import dev.counterproof.app.engine.fuzz.guards.GuardViolation
+import dev.counterproof.app.engine.probe.ContractResult
+import dev.counterproof.app.engine.probe.InputSchema
+import dev.counterproof.app.engine.probe.ParamType
+import dev.counterproof.app.engine.probe.Probe
+import dev.counterproof.app.engine.probe.ProbeSize
+import dev.counterproof.app.engine.probe.ProbeValue
+import dev.counterproof.app.engine.probe.SchemaValidator
+import dev.counterproof.app.engine.probe.ValidationResult
+import dev.counterproof.app.engine.proximity.AtomStats
+import dev.counterproof.app.engine.proximity.GaugeReading
+import dev.counterproof.app.engine.proximity.GaugeSession
+import dev.counterproof.app.engine.proximity.ProximityEngine
+import dev.counterproof.app.engine.shrink.FailurePredicate
+import dev.counterproof.app.engine.shrink.FailureSignature
+import dev.counterproof.app.engine.shrink.ShrinkBudget
+import dev.counterproof.app.engine.shrink.ShrinkFrame
+import dev.counterproof.app.engine.shrink.ShrinkPasses
+import dev.counterproof.app.engine.shrink.Shrinker
+import dev.counterproof.app.engine.vm.RunConfig
+import dev.counterproof.app.engine.vm.TrapKind
+import dev.counterproof.app.engine.vm.VmState
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+
+/**
+ * The only door into the engine (blueprint Section 4.3): ViewModels, probers and agent tools call these functions and
+ * nothing below them.
+ *
+ * - [compile]: a [CaseSpec] into a [CompiledCase], or every diagnostic.
+ * - [gauge]: the drag-time reading; reuses the session's VM states and atom stats, runs the lanes with
+ *   [RunConfig.Gauge], never consults guards and never changes the session.
+ * - [run]: a committed probe with full results; with a session, its outcomes join the coverage frontier.
+ * - [reduce]: a cold flow of [ShrinkFrame]s shrinking a witness under a [FailureSignature].
+ *
+ * The remaining facade functions arrive with the engines they front, with these signatures:
+ * `record(case, probe, lanes): RecordedRun` (Epic 6), `fuzz(case, config: FuzzConfig): Flow<FuzzEvent>` (Epic 8),
+ * `sweep(case, lane, family, sizes, seed): Flow<SweepPoint>` (Epic 9), `seal(case, probe, origin): ProofCapsule` and
+ * `verify(capsule): VerifyOutcome` (Epic 7).
+ *
+ * [parallelism] is the worker count of the parallel engines (the fuzzer); [guardCheck] decides per-probe guards.
+ */
+class BenchEngine(val parallelism: Int = 1, private val guardCheck: GuardCheck = GuardCheck.None) {
+    init {
+        require(parallelism >= 1) { "parallelism must be at least 1" }
+    }
+
+    fun compile(spec: CaseSpec): CompileOutcome = CaseCompiler.compile(spec)
+
+    companion object {
+        /** The pass name of the single frame [reduce] emits for a probe that does not fail. */
+        const val NOT_FAILING = "not-failing"
+    }
+
+    /** A fresh session for [case]: preallocated VM state for the Gauge and an empty coverage frontier. */
+    fun session(case: CompiledCase): GaugeSession = GaugeSession(case)
+
+    /**
+     * The Gauge reading for [probe]: schema and contract (100,000 fuel, see [admit]), then every lane with [RunConfig.Gauge],
+     * all on the session's reusable state. Read-only with respect to the session.
+     */
+    fun gauge(case: CompiledCase, probe: Probe, session: GaugeSession): GaugeReading {
+        require(session.case === case) { "The session belongs to case ${session.case.id}, not ${case.id}" }
+        val contract = admit(case, probe, session.contractState, session.contractStats)
+        if (contract is ContractResult.Violation) return ProximityEngine.invalid(case, contract)
+        val runs = ArrayList<LaneRun>(case.lanes.size)
+        for (lane in case.lanes) {
+            val r = lane.vm.run(probe, RunConfig.Gauge, state = session.laneStates[lane.index], atoms = session.laneStats[lane.index])
+            runs += LaneRun.of(lane.index, r, keepAtoms = false)
+        }
+        val partition = Partition.of(runs)
+        val split = SplitDetector.detect(case.claim, probe, runs, session.splitContext)
+        return ProximityEngine.valid(case, probe, runs, session.laneStats.toList(), partition, split, session.frontier, session::isRevealed)
+    }
+
+    /**
+     * Runs a committed probe: schema, contract, every lane with [config], the enabled per-probe guards, the partition,
+     * the split and the reading. With a [session], the split context (active lanes, Lineage pair) comes from it and the
+     * lanes' atom outcomes are added to its frontier after the reading is taken.
+     */
+    fun run(case: CompiledCase, probe: Probe, config: RunConfig = RunConfig.Standard, session: GaugeSession? = null): RunOutcome {
+        val contract = admit(case, probe, VmState(), null)
+        if (contract is ContractResult.Violation) {
+            return RunOutcome(probe, contract, emptyList(), Partition.Empty, null, BehaviourSignature.pathSignature(emptyList()), ProximityEngine.invalid(case, contract))
+        }
+        val stats = ArrayList<AtomStats?>(case.lanes.size)
+        val runs = case.lanes.map { lane ->
+            val r = lane.vm.run(probe, config)
+            stats += r.atomStats
+            LaneRun.of(lane.index, r)
+        }
+        val partition = Partition.of(runs)
+        val base = session?.splitContext ?: SplitContext.Default
+        val context = base.copy(guardViolations = guardViolations(case, probe, base.activeLanes))
+        val split = SplitDetector.detect(case.claim, probe, runs, context)
+        val reading = ProximityEngine.valid(case, probe, runs, stats, partition, split, session?.frontier) { session?.isRevealed(it) ?: !case.lanes[it].sealed }
+        val outcome = RunOutcome(probe, contract, runs, partition, split, BehaviourSignature.pathSignature(runs), reading)
+        session?.commit(outcome)
+        return outcome
+    }
+
+    /**
+     * Reduces [witness] while [keep] still holds (schema valid, contract accepted, signature true under
+     * [RunConfig.Fuzz]). Cold: each collection gets its own predicate state and runs the passes from the start.
+     *
+     * A [witness] that does not fail under [keep] is not reduced (a smaller probe that fails some other way is not a
+     * reduction of it): the flow emits one done, non-minimal frame with pass [NOT_FAILING].
+     */
+    fun reduce(case: CompiledCase, witness: Probe, keep: FailureSignature, budget: ShrinkBudget = ShrinkBudget.Default): Flow<ShrinkFrame> = flow {
+        val predicate = FailurePredicate(case, keep, guardCheck)
+        if (!predicate.holds(witness)) {
+            val size = ProbeSize.of(witness)
+            emit(ShrinkFrame(witness, NOT_FAILING, 1, size, size, done = true, minimal = false))
+            return@flow
+        }
+        emitAll(Shrinker(ShrinkPasses.default, case.schema, predicate::holds).reduce(witness, budget))
+    }
+
+    /** The per-probe guards (all but complexity) checked on every claim lane still active. */
+    private fun guardViolations(case: CompiledCase, probe: Probe, active: Set<Int>?): List<GuardViolation> {
+        if (case.guards.isEmpty()) return emptyList()
+        val out = ArrayList<GuardViolation>()
+        for (guard in case.guards) {
+            if (guard is Guard.ComplexityBounded) continue
+            for (lane in case.claim.lanes) {
+                if (active != null && lane !in active) continue
+                guardCheck.check(case, guard, lane, probe)?.let { out += it }
+            }
+        }
+        return out
+    }
+
+    /**
+     * Schema, then contract. A schema-valid probe is judged by the contract alone. A schema-invalid probe whose values
+     * still marshal into the contract's parameters (a bound or length broken, not a type) runs the contract too, so the
+     * Gauge can name the failing rule and its distance; if the contract accepts it, the schema reason is reported.
+     */
+    private fun admit(case: CompiledCase, probe: Probe, state: VmState, stats: AtomStats?): ContractResult {
+        val schema = SchemaValidator.validate(probe, case.schema)
+        if (schema is ValidationResult.Valid) return case.contractRunner.run(probe, state, stats)
+        val invalid = schema as ValidationResult.Invalid
+        if (!marshals(probe, case.schema)) return schemaViolation(invalid)
+        return case.contractRunner.run(probe, state, stats) as? ContractResult.Violation ?: schemaViolation(invalid)
+    }
+
+    private fun schemaViolation(v: ValidationResult.Invalid): ContractResult.Violation = ContractResult.Violation(
+        siteId = -1,
+        line = null,
+        message = if (v.paramName.isEmpty()) v.reason else "${v.paramName}: ${v.reason}",
+        distance = 1L,
+        fuel = 0L,
+        atomStats = null,
+        kind = TrapKind.ContractViolation,
+    )
+
+    /** Whether every value has the shape the VM marshals for its schema parameter (graph endpoints in range). */
+    private fun marshals(probe: Probe, schema: InputSchema): Boolean {
+        if (probe.values.size != schema.params.size) return false
+        return probe.values.zip(schema.params).all { (v, p) ->
+            when (p.type) {
+                is ParamType.IntP -> v is ProbeValue.IntV
+                is ParamType.LongP -> v is ProbeValue.LongV || v is ProbeValue.IntV
+                ParamType.BoolP -> v is ProbeValue.BoolV
+                is ParamType.StrP -> v is ProbeValue.StrV
+                is ParamType.IntArrP -> v is ProbeValue.IntArrV
+                is ParamType.LongArrP -> v is ProbeValue.LongArrV
+                is ParamType.IntervalsP -> v is ProbeValue.IntervalsV
+                is ParamType.TreeP -> v is ProbeValue.TreeV
+                is ParamType.GraphP -> v is ProbeValue.GraphV && v.n >= 0 && v.edges.all { it.u in 0 until v.n && it.v in 0 until v.n }
+            }
+        }
+    }
+}

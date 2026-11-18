@@ -15,22 +15,31 @@ import dev.counterproof.app.engine.vm.trace.TraceHasher
 
 /**
  * The metered Kite VM. [run] is an ordinary function bounded by fuel; callers that need cancellation check between
- * runs. Pass the same [VmState] to successive runs to avoid reallocating the stack.
+ * runs. Pass the same [VmState] (and, when atoms are tracked, the same [AtomStats]) to successive runs to avoid
+ * reallocating; both are reset at the start of every run. Supplying [atoms] changes nothing but where the atom
+ * distances are written: fuel, steps, results and trace hashes are identical.
  */
 class Vm(val chunk: Chunk) {
-    fun run(probe: Probe, config: RunConfig = RunConfig.Standard, function: String = "solve", state: VmState = VmState()): RunResult {
+    fun run(
+        probe: Probe,
+        config: RunConfig = RunConfig.Standard,
+        function: String = "solve",
+        state: VmState = VmState(),
+        atoms: AtomStats? = null,
+    ): RunResult {
         val fn = chunk.functionIndex(function)
         require(fn >= 0) { "No function '$function' in chunk" }
-        return Machine(chunk, state, config).execute(fn, probe)
+        require(atoms == null || atoms.atomCount == chunk.atoms.size) { "AtomStats sized ${atoms?.atomCount} for a chunk with ${chunk.atoms.size} atoms" }
+        return Machine(chunk, state, config, atoms).execute(fn, probe)
     }
 }
 
 /** One run's interpreter. Internal state lives in [st]; built-ins reach it through the helpers below. */
-internal class Machine(val chunk: Chunk, val st: VmState, config: RunConfig) {
+internal class Machine(val chunk: Chunk, val st: VmState, config: RunConfig, atoms: AtomStats? = null) {
     private val code = chunk.code
     private val constants = chunk.constants
     private val fuelLimit = config.fuelLimit
-    private val stats: AtomStats? = if (config.trackAtoms) AtomStats(chunk.atoms.size) else null
+    private val stats: AtomStats? = if (config.trackAtoms) atoms ?: AtomStats(chunk.atoms.size) else null
     private val hasher: TraceHasher? = if (config.hash) TraceHasher() else null
     private val log: StepLogRecorder? = if (config.record != RecordLevel.None) StepLogRecorder() else null
     private val fingerprints = LongArray(chunk.sites.size) { chunk.sites[it].fingerprint }

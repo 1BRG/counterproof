@@ -1,0 +1,4 @@
+fun contract(lo: Int, hi: Int) {
+    require(lo >= 0) { "lo must not be negative" }
+    require(hi >= lo) { "hi must be at least lo" }
+}

@@ -1,0 +1,18 @@
+{
+  "id": "longest-run",
+  "title": "Longest increasing run",
+  "claim": "REFUTE",
+  "family": "duplicates",
+  "tags": ["R10", "arrays"],
+  "statement": "Return the length of the longest strictly increasing run.",
+  "schema": { "params": [ { "name": "a", "type": { "type": "ints", "minLength": 1, "maxLength": 64, "min": -1000, "max": 1000 }, "builderMax": 12 } ], "magnitude": 2000 },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false },
+    { "file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true }
+  ],
+  "featuredBrushes": ["all-equal", "sorted-up"],
+  "parProbes": 5,
+  "resilience": 950,
+  "rawWitness": { "values": [ { "type": "ints", "values": [7, 3, 3, 9, 4, 4, 8, 1, 6] } ] },
+  "referenceWitness": { "values": [ { "type": "ints", "values": [0, 0] } ] }
+}

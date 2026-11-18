@@ -1,0 +1,10 @@
+fun solve(a: IntArray): Int {
+    var best = 0
+    for (i in a.indices) {
+        //@target a[i] < 0
+        if (a[i] > best) {
+            best = a[i]
+        }
+    }
+    return best
+}

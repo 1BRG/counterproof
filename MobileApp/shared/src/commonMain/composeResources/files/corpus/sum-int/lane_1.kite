@@ -1,0 +1,7 @@
+fun solve(a: IntArray): Long {
+    var sum = 0L
+    for (x in a) {
+        sum += x.toLong()
+    }
+    return sum
+}

@@ -1,0 +1,9 @@
+fun solve(a: IntArray): Int {
+    var best = a[0]
+    for (x in a) {
+        if (x > best) {
+            best = x
+        }
+    }
+    return best
+}

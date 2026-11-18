@@ -1,0 +1,18 @@
+{
+  "id": "mean-empty",
+  "title": "Integer mean",
+  "claim": "REFUTE",
+  "family": "empty-input",
+  "tags": ["R02", "arrays"],
+  "statement": "Return the integer mean of the array, truncated toward zero; the mean of an empty array is 0.",
+  "schema": { "params": [ { "name": "a", "type": { "type": "ints", "minLength": 0, "maxLength": 64, "min": -1000, "max": 1000 }, "builderMax": 12 } ], "magnitude": 2000 },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false },
+    { "file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true }
+  ],
+  "featuredBrushes": ["empty", "single"],
+  "parProbes": 3,
+  "resilience": 850,
+  "rawWitness": { "values": [ { "type": "ints", "values": [] } ] },
+  "referenceWitness": { "values": [ { "type": "ints", "values": [] } ] }
+}

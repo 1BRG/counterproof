@@ -1,0 +1,23 @@
+{
+  "id": "midpoint-overflow",
+  "title": "Midpoint of a range",
+  "claim": "REFUTE",
+  "family": "overflow",
+  "tags": ["R05", "scalars", "binary-search"],
+  "statement": "Return the midpoint of lo and hi, rounded down, for 0 <= lo <= hi.",
+  "schema": {
+    "params": [
+      { "name": "lo", "type": { "type": "int", "min": 0, "max": 2147483647 } },
+      { "name": "hi", "type": { "type": "int", "min": 0, "max": 2147483647 } }
+    ]
+  },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false },
+    { "file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true }
+  ],
+  "featuredBrushes": ["max", "max-minus-one"],
+  "parProbes": 5,
+  "resilience": 1350,
+  "rawWitness": { "values": [ { "type": "int", "value": 100 }, { "type": "int", "value": 2147483647 } ] },
+  "referenceWitness": { "values": [ { "type": "int", "value": 1 }, { "type": "int", "value": 2147483647 } ] }
+}
