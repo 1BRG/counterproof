@@ -15,10 +15,24 @@ import kotlinx.coroutines.yield
  * progress or the evaluation budget runs out. Every accepted candidate is strictly smaller by `ProbeSize` (see
  * [admissible]), so the loop terminates; ending within budget means the result is 1-minimal.
  *
- * The flow is cold; it checks for cancellation between evaluations.
+ * [reduce] is a cold flow that checks for cancellation between evaluations; [minimize] runs the same search to the end
+ * without suspending (the clusterer reduces inside the fuzzer's atomic epoch merge) and returns the final frame.
  */
 class Shrinker(private val passes: List<ShrinkPass>, private val schema: InputSchema, private val holds: (Probe) -> Boolean) {
     fun reduce(start: Probe, budget: ShrinkBudget = ShrinkBudget.Default): Flow<ShrinkFrame> = flow {
+        val last = search(
+            start,
+            budget,
+            tick = { evaluations -> if (evaluations % 16 == 0) yield() else currentCoroutineContext().ensureActive() },
+            accepted = { emit(it) },
+        )
+        emit(last)
+    }
+
+    /** The same search as [reduce], run to the end without suspending; returns the final (done) frame. */
+    fun minimize(start: Probe, budget: ShrinkBudget = ShrinkBudget.Default): ShrinkFrame = search(start, budget, tick = {}, accepted = {})
+
+    private inline fun search(start: Probe, budget: ShrinkBudget, tick: (Int) -> Unit, accepted: (ShrinkFrame) -> Unit): ShrinkFrame {
         var current = start
         var evaluations = 0
         var exhausted = false
@@ -35,9 +49,9 @@ class Shrinker(private val passes: List<ShrinkPass>, private val schema: InputSc
                             break
                         }
                         evaluations++
-                        if (evaluations % 16 == 0) yield() else currentCoroutineContext().ensureActive()
+                        tick(evaluations)
                         if (holds(candidate)) {
-                            emit(ShrinkFrame(candidate, pass.name, evaluations, ProbeSize.of(current), ProbeSize.of(candidate), done = false, minimal = false))
+                            accepted(ShrinkFrame(candidate, pass.name, evaluations, ProbeSize.of(current), ProbeSize.of(candidate), done = false, minimal = false))
                             current = candidate
                             improved = true
                             restart = true // regenerate candidates from the smaller probe
@@ -49,6 +63,6 @@ class Shrinker(private val passes: List<ShrinkPass>, private val schema: InputSc
             }
         }
         val size = ProbeSize.of(current)
-        emit(ShrinkFrame(current, "done", evaluations, size, size, done = true, minimal = !exhausted))
+        return ShrinkFrame(current, "done", evaluations, size, size, done = true, minimal = !exhausted)
     }
 }

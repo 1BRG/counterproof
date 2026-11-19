@@ -6,6 +6,7 @@ import dev.counterproof.app.engine.casefile.CaseSpec
 import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.engine.casefile.CompileOutcome
 import dev.counterproof.app.engine.casefile.CompiledCase
+import dev.counterproof.app.engine.casefile.Guard
 import dev.counterproof.app.engine.casefile.LaneManifest
 import dev.counterproof.app.engine.casefile.LaneRole
 import dev.counterproof.app.engine.probe.InputSchema
@@ -129,4 +130,143 @@ object CaseFixtures {
     """
 
     fun longestRun(): CompiledCase = compile(refute("longest-run", LONGEST_RUN_SUSPECT, LONGEST_RUN_REFERENCE))
+
+    /** An inline Arbitrate case: one VARIANT lane per source, over one `a: IntArray` parameter by default. */
+    fun arbitrate(
+        id: String,
+        lanes: List<String>,
+        guards: List<Guard> = emptyList(),
+        contract: String = INT_ARRAY_CONTRACT,
+        schema: InputSchema = intArraySchema(),
+        title: String = id,
+    ): CaseSpec = CaseSpec(
+        CaseManifest(
+            id = id,
+            title = title,
+            claim = ClaimKind.ARBITRATE,
+            family = "test",
+            statement = "test case",
+            schema = schema,
+            lanes = lanes.indices.map { LaneManifest("lane_$it.kite", "V$it", LaneRole.VARIANT) },
+            guards = guards,
+        ),
+        contract.trimIndent(),
+        lanes.map { it.trimIndent() },
+    )
+
+    /** Maximum of an array: two correct variants, then a zero seed (wrong when every value is negative), then one that skips the last element. */
+    val MAX_LANES = listOf(
+        """
+        fun solve(a: IntArray): Int {
+            var m = a[0]
+            for (x in a) {
+                if (x > m) {
+                    m = x
+                }
+            }
+            return m
+        }
+        """,
+        """
+        fun solve(a: IntArray): Int {
+            var m = a[0]
+            for (i in 1 until a.size) {
+                m = maxOf(m, a[i])
+            }
+            return m
+        }
+        """,
+        """
+        fun solve(a: IntArray): Int {
+            var m = 0
+            for (x in a) {
+                if (x > m) {
+                    m = x
+                }
+            }
+            return m
+        }
+        """,
+        """
+        fun solve(a: IntArray): Int {
+            var m = a[0]
+            for (i in 1 until a.size - 1) {
+                if (a[i] > m) {
+                    m = a[i]
+                }
+            }
+            return m
+        }
+        """,
+    )
+
+    fun maxCase(): CompiledCase = compile(arbitrate("array-max", MAX_LANES, title = "Array max"))
+
+    /** A correct sort (copy, then sort). */
+    val SORT_CORRECT = """
+        fun solve(a: IntArray): IntArray {
+            val b = a.copyOf()
+            b.sort()
+            return b
+        }
+    """
+
+    /** Orders only the first two elements: a permutation of the input, but unsorted from three elements on. */
+    val SORT_FIRST_TWO = """
+        fun solve(a: IntArray): IntArray {
+            val b = a.copyOf()
+            if (b.size >= 2 && b[0] > b[1]) {
+                val t = b[0]
+                b[0] = b[1]
+                b[1] = t
+            }
+            return b
+        }
+    """
+
+    /** [SORT_FIRST_TWO] written differently (same behaviour). */
+    val SORT_FIRST_TWO_ALT = """
+        fun solve(a: IntArray): IntArray {
+            val c = a.copyOf()
+            if (c.size > 1) {
+                if (c[1] < c[0]) {
+                    val tmp = c[1]
+                    c[1] = c[0]
+                    c[0] = tmp
+                }
+            }
+            return c
+        }
+    """
+
+    /** Drops the last element (shorter, not a permutation). */
+    val DROP_LAST = """
+        fun solve(a: IntArray): IntArray {
+            val b = IntArray(a.size - 1)
+            for (i in 0 until a.size - 1) {
+                b[i] = a[i]
+            }
+            return b
+        }
+    """
+
+    /** Appends a zero (longer). */
+    val APPEND_ZERO = """
+        fun solve(a: IntArray): IntArray {
+            val b = IntArray(a.size + 1)
+            for (i in 0 until a.size) {
+                b[i] = a[i]
+            }
+            return b
+        }
+    """
+
+    /** Reverses (order-sensitive and not idempotent). */
+    val REVERSE = """
+        fun solve(a: IntArray): IntArray {
+            val b = a.copyOf()
+            b.reverse()
+            return b
+        }
+    """
 }

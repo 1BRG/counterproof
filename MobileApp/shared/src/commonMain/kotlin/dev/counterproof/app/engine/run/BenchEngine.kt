@@ -14,7 +14,22 @@ import dev.counterproof.app.engine.casefile.Claim
 import dev.counterproof.app.engine.casefile.CompileOutcome
 import dev.counterproof.app.engine.casefile.CompiledCase
 import dev.counterproof.app.engine.casefile.Guard
+import dev.counterproof.app.engine.distill.DistillCandidate
+import dev.counterproof.app.engine.distill.DistillResult
+import dev.counterproof.app.engine.distill.EmittedTest
+import dev.counterproof.app.engine.distill.ExpectedOutcome
+import dev.counterproof.app.engine.distill.KillMatrix
+import dev.counterproof.app.engine.distill.KotlinTestEmitter
+import dev.counterproof.app.engine.distill.OpenClauseNote
+import dev.counterproof.app.engine.distill.SetCoverDistiller
+import dev.counterproof.app.engine.distill.TestSuiteSpec
+import dev.counterproof.app.engine.fuzz.ClassStatus
+import dev.counterproof.app.engine.fuzz.DifferentialFuzzer
+import dev.counterproof.app.engine.fuzz.EquivalenceClass
+import dev.counterproof.app.engine.fuzz.FuzzConfig
+import dev.counterproof.app.engine.fuzz.FuzzEvent
 import dev.counterproof.app.engine.fuzz.guards.GuardCheck
+import dev.counterproof.app.engine.fuzz.guards.GuardChecker
 import dev.counterproof.app.engine.fuzz.guards.GuardViolation
 import dev.counterproof.app.engine.kite.Kite
 import dev.counterproof.app.engine.probe.ContractResult
@@ -46,6 +61,7 @@ import dev.counterproof.app.engine.slice.TraceAlignment
 import dev.counterproof.app.engine.slice.WhatIfFork
 import dev.counterproof.app.engine.tunnel.ProbeRecipe
 import dev.counterproof.app.engine.tunnel.RecipeExpander
+import dev.counterproof.app.engine.vm.RecordLevel
 import dev.counterproof.app.engine.vm.RunConfig
 import dev.counterproof.app.engine.vm.TrapKind
 import dev.counterproof.app.engine.vm.VmState
@@ -66,14 +82,16 @@ import kotlinx.coroutines.flow.flow
  * - [reduce]: a cold flow of [ShrinkFrame]s shrinking a witness under a [FailureSignature].
  * - [record]: a probe recorded forensically for Trace Replay and the slicer; [fork] runs a what-if fork of it.
  * - [seal]: a splitting probe as a [ProofCapsule]; [verify] re-runs a capsule from its embedded sources.
+ * - [fuzz]: a cold, deterministic flow of [FuzzEvent]s; [fuzzer] the resumable session behind it (Arbitrate rulings).
+ * - [distill]: the kill matrix and greedy set cover over candidate probes; [testSuite] its `kotlin.test` source.
  *
- * The remaining facade functions arrive with the engines they front, with these signatures:
- * `fuzz(case, config: FuzzConfig): Flow<FuzzEvent>` (Epic 8),
+ * The remaining facade function arrives with the engine it fronts:
  * `sweep(case, lane, family, sizes, seed): Flow<SweepPoint>` (Epic 9).
  *
- * [parallelism] is the worker count of the parallel engines (the fuzzer); [guardCheck] decides per-probe guards.
+ * [parallelism] is the worker count of the parallel engines (the fuzzer); [guardCheck] decides per-probe guards
+ * ([GuardChecker] by default; its complexity seam stays empty until the Wind Tunnel, Epic 9).
  */
-class BenchEngine(val parallelism: Int = 1, private val guardCheck: GuardCheck = GuardCheck.None) {
+class BenchEngine(val parallelism: Int = 1, private val guardCheck: GuardCheck = GuardChecker()) {
     init {
         require(parallelism >= 1) { "parallelism must be at least 1" }
     }
@@ -83,6 +101,9 @@ class BenchEngine(val parallelism: Int = 1, private val guardCheck: GuardCheck =
     companion object {
         /** The pass name of the single frame [reduce] emits for a probe that does not fail. */
         const val NOT_FAILING = "not-failing"
+
+        /** Distill runs: standard fuel, nothing recorded or hashed. */
+        val DISTILL_RUN = RunConfig(RunConfig.Standard.fuelLimit, trackAtoms = false, record = RecordLevel.None, hash = false)
     }
 
     /** A fresh session for [case]: preallocated VM state for the Gauge and an empty coverage frontier. */
@@ -314,15 +335,85 @@ class BenchEngine(val parallelism: Int = 1, private val guardCheck: GuardCheck =
         return brush.applyToProbe(probe, param, case.schema, size, rng, case.manifest.hashHint)
     }
 
+    /**
+     * A cold, deterministic fuzzing flow over [case] (blueprint Section 4.3): each collection runs a fresh
+     * [DifferentialFuzzer] with this engine's [parallelism] until it finishes. The event list for a seed is the same
+     * for every worker count.
+     */
+    fun fuzz(case: CompiledCase, config: FuzzConfig): Flow<FuzzEvent> = flow { emitAll(fuzzer(case, config).events()) }
+
+    /** A resumable fuzzing session (pause by cancelling its flow, rule with `applyStrike` / `setStatus`, resume). */
+    fun fuzzer(case: CompiledCase, config: FuzzConfig): DifferentialFuzzer = DifferentialFuzzer(case, config, parallelism, guardCheck)
+
+    /**
+     * Distills [candidates] (see [SetCoverDistiller.candidates]): drops duplicates and those the schema or contract
+     * rejects, runs each survivor once on every lane of [lanes] (and [accepted]) with [DISTILL_RUN], builds the
+     * [KillMatrix] against the [accepted] behaviour with a Kill obligation per lane of [killLanes], and runs the greedy
+     * set cover.
+     */
+    fun distill(
+        case: CompiledCase,
+        candidates: List<DistillCandidate>,
+        accepted: Int = SetCoverDistiller.acceptedLane(case.claim),
+        killLanes: List<Int> = SetCoverDistiller.killLanes(case.claim),
+        lanes: List<Int> = case.claim.lanes,
+    ): DistillResult {
+        val contractState = VmState()
+        val laneStates = arrayOfNulls<VmState>(case.lanes.size)
+        val kept = ArrayList<DistillCandidate>()
+        val seen = HashSet<Probe>() // membership only
+        val runs = ArrayList<List<LaneRun>>()
+        val ordered = (lanes + accepted).distinct().sorted()
+        for (candidate in candidates) {
+            if (!seen.add(candidate.probe)) continue
+            if (admit(case, candidate.probe, contractState, null) !is ContractResult.Ok) continue
+            kept += candidate
+            runs += ordered.map { lane ->
+                val state = laneStates[lane] ?: VmState().also { laneStates[lane] = it }
+                LaneRun.of(lane, case.lanes[lane].vm.run(candidate.probe, DISTILL_RUN, state = state))
+            }
+        }
+        val matrix = KillMatrix.build(kept.map { it.probe }, runs, accepted, killLanes, ordered)
+        return DistillResult(kept, runs, accepted, matrix, SetCoverDistiller().distill(matrix))
+    }
+
+    /**
+     * The `kotlin.test` source of a distilled suite: one test per chosen candidate asserting the accepted lane's
+     * behaviour (named by the candidate's note), then one `OPEN CLAUSE` comment per class of [openClauses] whose status
+     * is [ClassStatus.OpenClause], showing each block's outcome on its representative.
+     */
+    fun testSuite(
+        case: CompiledCase,
+        result: DistillResult,
+        openClauses: List<EquivalenceClass> = emptyList(),
+        seed: Long? = null,
+        discriminatingProbes: Long = result.candidates.size.toLong(),
+    ): String {
+        val tests = result.set.tests.map { t ->
+            val run = checkNotNull(result.acceptedRun(t)) { "The accepted lane did not run on candidate $t" }
+            EmittedTest(result.candidates[t].note, result.candidates[t].probe, ExpectedOutcome.of(run))
+        }
+        val state = VmState()
+        val notes = openClauses.filter { it.status == ClassStatus.OpenClause }.map { cls ->
+            OpenClauseNote(
+                cls.representative,
+                cls.partition.blocks.map { block -> ExpectedOutcome.of(LaneRun.of(block[0], case.lanes[block[0]].vm.run(cls.representative, DISTILL_RUN, state = state))) },
+            )
+        }
+        val paramTypes = case.lanes[result.accepted].chunk.function(CaseCompiler.SOLVE)?.paramTypes.orEmpty()
+        return KotlinTestEmitter.emit(TestSuiteSpec(case.id, case.manifest.title, paramTypes, tests, notes, discriminatingProbes, seed))
+    }
+
     /** The per-probe guards (all but complexity) checked on every claim lane still active. */
     private fun guardViolations(case: CompiledCase, probe: Probe, active: Set<Int>?): List<GuardViolation> {
         if (case.guards.isEmpty()) return emptyList()
+        val bound = guardCheck.bind(case)
         val out = ArrayList<GuardViolation>()
         for (guard in case.guards) {
             if (guard is Guard.ComplexityBounded) continue
             for (lane in case.claim.lanes) {
                 if (active != null && lane !in active) continue
-                guardCheck.check(case, guard, lane, probe)?.let { out += it }
+                bound.check(guard, lane, probe)?.let { out += it }
             }
         }
         return out

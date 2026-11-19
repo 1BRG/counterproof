@@ -65,6 +65,7 @@ class FailurePredicate(
     private val contractStats = AtomStats(case.contract.atoms.size)
     private val laneStates = arrayOfNulls<VmState>(case.lanes.size)
     private val laneStats = arrayOfNulls<AtomStats>(case.lanes.size)
+    private val guards by lazy(LazyThreadSafetyMode.NONE) { guardCheck.bind(case) }
 
     /** Number of predicate evaluations so far. */
     var evaluations: Int = 0
@@ -89,7 +90,7 @@ class FailurePredicate(
                 SplitDetector.overBudget(run(s.lane, probe), budget)
             }
 
-            is FailureSignature.GuardStill -> guardCheck.check(case, s.guard, s.lane, probe) != null
+            is FailureSignature.GuardStill -> guards.check(s.guard, s.lane, probe) != null
 
             is FailureSignature.SameTrap -> run(s.lane, probe).trappedWith(s.kind)
         }

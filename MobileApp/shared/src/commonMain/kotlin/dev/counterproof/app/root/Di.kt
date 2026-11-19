@@ -21,6 +21,7 @@ import dev.counterproof.app.domain.usecase.VerifyCapsuleUseCase
 import dev.counterproof.app.engine.capsule.CapsuleCodec
 import dev.counterproof.app.engine.capsule.CapsuleVerifier
 import dev.counterproof.app.engine.debrief.AttemptClassifier
+import dev.counterproof.app.engine.distill.SetCoverDistiller
 import dev.counterproof.app.engine.rating.Glicko2
 import dev.counterproof.app.engine.run.BenchEngine
 import dev.counterproof.app.presentation.screens.bench.BenchViewModel
@@ -67,6 +68,7 @@ private val engineModule = module {
     single { AttemptClassifier }
     single { CapsuleCodec }
     single { CapsuleVerifier(get()) }
+    factory { SetCoverDistiller() }
 }
 
 // Infrastructure + repositories: scopes/dispatchers, preferences, network and loggers.
