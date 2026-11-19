@@ -98,7 +98,7 @@ private val dataModule = module {
     singleOf(::SuiteRepository)
 
     // Bundled corpus
-    single { CorpusInstaller(get(), get(), get()) }
+    single { CorpusInstaller(engine = get(), cases = get(), settings = get(), capsules = get()) }
 }
 
 // Use cases that coordinate two or more repositories with the engine. No pass-through use cases.

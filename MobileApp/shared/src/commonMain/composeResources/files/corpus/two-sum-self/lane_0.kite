@@ -1,0 +1,11 @@
+fun solve(a: IntArray, t: Int): Boolean {
+    for (i in a.indices) {
+        for (j in i until a.size) {
+            if (a[i] + a[j] == t) {
+                //@target i == j
+                return true
+            }
+        }
+    }
+    return false
+}

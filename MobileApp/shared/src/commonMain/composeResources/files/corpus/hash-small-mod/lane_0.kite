@@ -1,0 +1,12 @@
+fun hashMod(s: String): Long {
+    var h = 0L
+    for (c in s) {
+        h = (h * 131L + c.code.toLong()) % 1000000007L
+    }
+    return h
+}
+
+fun solve(s: String, t: String): Boolean {
+    //@target s != t && hashMod(s) == hashMod(t)
+    return hashMod(s) == hashMod(t)
+}

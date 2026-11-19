@@ -1,0 +1,31 @@
+{
+  "id": "fraction-compare",
+  "title": "Compare two fractions",
+  "claim": "REFUTE",
+  "family": "overflow",
+  "tags": ["R07", "scalars"],
+  "statement": "Return whether a/b is less than c/d, for values from 1 to 100,000.",
+  "schema": {
+    "params": [
+      { "name": "a", "type": { "type": "int", "min": 1, "max": 100000 } },
+      { "name": "b", "type": { "type": "int", "min": 1, "max": 100000 } },
+      { "name": "c", "type": { "type": "int", "min": 1, "max": 100000 } },
+      { "name": "d", "type": { "type": "int", "min": 1, "max": 100000 } }
+    ]
+  },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false },
+    { "file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true }
+  ],
+  "featuredBrushes": ["max", "one"],
+  "parProbes": 6,
+  "resilience": 1500,
+  "rawWitness": { "values": [ { "type": "int", "value": 50000 }, { "type": "int", "value": 2 }, { "type": "int", "value": 3 }, { "type": "int", "value": 50000 } ] },
+  "referenceWitness": { "values": [ { "type": "int", "value": 47680 }, { "type": "int", "value": 1 }, { "type": "int", "value": 1 }, { "type": "int", "value": 47680 } ] },
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"0301","steps":1,"fuel":8,"hashHi":5815949629165502963,"hashLo":-1173716926755664220},
+      {"lane":1,"resultHex":"0300","steps":1,"fuel":16,"hashHi":-1060679889622664774,"hashLo":-7275548929563916851}
+    ]
+  }
+}

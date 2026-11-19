@@ -42,6 +42,14 @@ class ProbeEditorState(initial: Probe, private val capacity: Int = DEFAULT_CAPAC
         _probe.value = probe
     }
 
+    /** Starts over on [probe]: it becomes both the in-progress and the committed probe, and the undo history is cleared. */
+    fun reset(probe: Probe) {
+        undoStack.clear()
+        redoStack.clear()
+        committed = probe
+        _probe.value = probe
+    }
+
     /** Makes the in-progress probe the committed one. False (and no history entry) when nothing changed. */
     fun commit(): Boolean {
         val current = _probe.value

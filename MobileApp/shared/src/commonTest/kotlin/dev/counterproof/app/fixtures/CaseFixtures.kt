@@ -22,6 +22,16 @@ import kotlin.test.fail
 object CaseFixtures {
     const val CORPUS_DIR = "files/corpus"
 
+    /** R21: its witnesses are 1024- and 2048-character Thue-Morse pairs (see [BUDGET_CAPPED]). */
+    const val HASH_OVERFLOW_ID = "hash-overflow-64"
+
+    /**
+     * Cases whose raw witness cannot be certified 1-minimal within `ShrinkBudget.Default`: no smaller probe fails, but
+     * `drop-chunks` alone has 4,095 candidates per 2,048-character string, so the default 2,000 evaluations run out
+     * first and the reduction honestly reports `minimal = false`. They get dedicated tests instead of the generic loops.
+     */
+    val BUDGET_CAPPED: Set<String> = setOf(HASH_OVERFLOW_ID)
+
     val engine = BenchEngine()
 
     /** The case ids of `files/corpus/index.json`, in display order. */

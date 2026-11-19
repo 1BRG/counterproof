@@ -1,0 +1,30 @@
+{
+  "id": "two-sum-self",
+  "title": "Two different positions sum to t",
+  "claim": "REFUTE",
+  "family": "empty-input",
+  "tags": ["R13", "arrays"],
+  "statement": "Return whether two different positions of the array hold values that sum to t.",
+  "schema": {
+    "params": [
+      { "name": "a", "type": { "type": "ints", "minLength": 1, "maxLength": 64, "min": 1, "max": 1000 }, "builderMax": 12 },
+      { "name": "t", "type": { "type": "int", "min": 1, "max": 2000 } }
+    ],
+    "magnitude": 2000
+  },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false },
+    { "file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true }
+  ],
+  "featuredBrushes": ["single", "all-equal", "one"],
+  "parProbes": 4,
+  "resilience": 950,
+  "rawWitness": { "values": [ { "type": "ints", "values": [3, 8, 5, 1] }, { "type": "int", "value": 2 } ] },
+  "referenceWitness": { "values": [ { "type": "ints", "values": [1] }, { "type": "int", "value": 2 } ] },
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"0301","steps":4,"fuel":45,"hashHi":7981383810684293270,"hashLo":-6574679712220364271},
+      {"lane":1,"resultHex":"0300","steps":3,"fuel":43,"hashHi":7941768270847092329,"hashLo":-3394939541415556771}
+    ]
+  }
+}

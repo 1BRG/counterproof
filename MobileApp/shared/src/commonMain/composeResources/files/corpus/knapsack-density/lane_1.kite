@@ -1,0 +1,13 @@
+fun solve(weights: IntArray, values: IntArray, capacity: Int): Int {
+    val best = IntArray(capacity + 1)
+    for (i in weights.indices) {
+        var c = capacity
+        while (c >= weights[i]) {
+            if (best[c - weights[i]] + values[i] > best[c]) {
+                best[c] = best[c - weights[i]] + values[i]
+            }
+            c--
+        }
+    }
+    return best[capacity]
+}

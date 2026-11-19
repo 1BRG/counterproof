@@ -1,0 +1,9 @@
+fun solve(a: IntArray): Int {
+    var count = 1
+    for (i in 1 until a.size) {
+        if (a[i] != a[i - 1]) {
+            count++
+        }
+    }
+    return count
+}

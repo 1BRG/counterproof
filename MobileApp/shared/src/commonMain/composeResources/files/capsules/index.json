@@ -1,0 +1,6 @@
+{
+    "capsules": [
+        "longest-run.cproof",
+        "midpoint-overflow.cproof"
+    ]
+}

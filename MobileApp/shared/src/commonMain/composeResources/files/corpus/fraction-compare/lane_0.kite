@@ -1,0 +1,4 @@
+fun solve(a: Int, b: Int, c: Int, d: Int): Boolean {
+    //@target a.toLong() * d.toLong() > 2147483647L || c.toLong() * b.toLong() > 2147483647L
+    return a * d < c * b
+}

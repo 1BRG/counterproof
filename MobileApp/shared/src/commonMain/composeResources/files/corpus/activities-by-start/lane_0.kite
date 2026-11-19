@@ -1,0 +1,26 @@
+fun optimalActivities(intervals: List<Interval>): Int {
+    val sorted = sortedByEnd(intervals)
+    var count = 0
+    var lastEnd = 0
+    for (iv in sorted) {
+        if (iv.start >= lastEnd) {
+            count++
+            lastEnd = iv.end
+        }
+    }
+    return count
+}
+
+fun solve(intervals: List<Interval>): Int {
+    val sorted = sortedByStart(intervals)
+    var count = 0
+    var lastEnd = 0
+    for (iv in sorted) {
+        if (iv.start >= lastEnd) {
+            count++
+            lastEnd = iv.end
+        }
+    }
+    //@target optimalActivities(intervals) > count
+    return count
+}

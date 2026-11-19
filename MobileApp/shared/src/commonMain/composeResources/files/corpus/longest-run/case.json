@@ -14,5 +14,11 @@
   "parProbes": 5,
   "resilience": 950,
   "rawWitness": { "values": [ { "type": "ints", "values": [7, 3, 3, 9, 4, 4, 8, 1, 6] } ] },
-  "referenceWitness": { "values": [ { "type": "ints", "values": [0, 0] } ] }
+  "referenceWitness": { "values": [ { "type": "ints", "values": [0, 0] } ] },
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"0104","steps":7,"fuel":49,"hashHi":4909071183938940712,"hashLo":8073248143192377549},
+      {"lane":1,"resultHex":"0102","steps":7,"fuel":46,"hashHi":510298744848208070,"hashLo":8376738403998054850}
+    ]
+  }
 }

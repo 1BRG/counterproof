@@ -120,6 +120,8 @@ class BenchViewModelTest {
             timeSource = TestTimeSource(),
             reductionFrameMillis = 0,
             autoReduce = autoReduce,
+            // The first-launch ghost has its own tests (GhostReplayTest); these drive the Bench directly.
+            readBytes = { error("no ghost in BenchViewModelTest") },
         )
         val effects = mutableListOf<BenchEffect>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.effects.toList(effects) }

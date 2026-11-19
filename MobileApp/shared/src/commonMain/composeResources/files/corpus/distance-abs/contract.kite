@@ -1,0 +1,4 @@
+fun contract(x1: Int, x2: Int) {
+    require(x1 in -2147483648..2147483647) { "x1 must be an Int" }
+    require(x2 in -2147483648..2147483647) { "x2 must be an Int" }
+}

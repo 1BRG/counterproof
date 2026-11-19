@@ -1,0 +1,31 @@
+{
+  "id": "hash-small-mod",
+  "title": "String equality by modular hash",
+  "claim": "REFUTE",
+  "family": "hash-collision",
+  "tags": ["R22", "strings", "hashing"],
+  "statement": "Return whether two lowercase strings are equal.",
+  "schema": {
+    "params": [
+      { "name": "s", "type": { "type": "str", "alphabet": "abcdefghijklmnopqrstuvwxyz", "minLength": 1, "maxLength": 32 }, "builderMax": 12 },
+      { "name": "t", "type": { "type": "str", "alphabet": "abcdefghijklmnopqrstuvwxyz", "minLength": 1, "maxLength": 32 }, "builderMax": 12 }
+    ],
+    "magnitude": 1000000007
+  },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false },
+    { "file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true }
+  ],
+  "featuredBrushes": ["collision-pair", "random"],
+  "hashHint": { "base": 131, "modulus": 1000000007 },
+  "parProbes": 6,
+  "resilience": 1750,
+  "rawWitness": { "values": [ { "type": "str", "value": "sdlnxmvo" }, { "type": "str", "value": "wceiljao" } ] },
+  "referenceWitness": { "values": [ { "type": "str", "value": "sdlnxmvo" }, { "type": "str", "value": "wceiljao" } ] },
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"0301","steps":37,"fuel":452,"hashHi":8937892320315890679,"hashLo":3927546596376870169},
+      {"lane":1,"resultHex":"0300","steps":1,"fuel":5,"hashHi":4380270825523678339,"hashLo":-1558216651975080556}
+    ]
+  }
+}

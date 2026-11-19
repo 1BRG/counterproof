@@ -28,6 +28,7 @@ class ShrinkerMinimalityTest {
     @Test
     fun corpusWitnessesReduceToTheStoredMinimalWitnessAndAreOneMinimal() = runTest {
         for (spec in CaseFixtures.loadCorpus()) {
+            if (spec.id in CaseFixtures.BUDGET_CAPPED) continue // hashOverflowPairIsOneMinimalButNotWithinTheDefaultBudget
             val case = CaseFixtures.compile(spec)
             val keep = FailureSignature.of(case, engine.run(case, spec.manifest.rawWitness!!))!!
             val last = engine.reduce(case, spec.manifest.rawWitness!!, keep).toList().last()
@@ -41,6 +42,32 @@ class ShrinkerMinimalityTest {
                 }
             }
         }
+    }
+
+    /**
+     * R21 (blueprint Section 5.3 asks for the `thue-morse` brush pair of 2,048 characters). Under the default budget the
+     * reduction of the 1,024-character reference pair stops after 2,000 evaluations without finding anything smaller and
+     * says so (`minimal = false`); `drop-chunks` alone has 2,047 candidates per string. With 8,000 evaluations every
+     * candidate of every pass is tried and fails, so the pair is certified 1-minimal. The 2,048-character raw pair is
+     * not re-reduced here (it is twice as long and equally budget-capped).
+     */
+    @Test
+    fun hashOverflowPairIsOneMinimalButNotWithinTheDefaultBudget() = runTest {
+        val spec = CaseFixtures.loadSpec(CaseFixtures.HASH_OVERFLOW_ID)
+        val case = CaseFixtures.compile(spec)
+        val reference = spec.manifest.referenceWitness!!
+        val keep = FailureSignature.of(case, engine.run(case, reference))!!
+
+        val capped = engine.reduce(case, reference, keep).toList()
+        assertEquals(1, capped.size, "nothing smaller fails")
+        assertFalse(capped.last().minimal, "the default budget cannot certify it")
+        assertEquals(ShrinkBudget.Default.maxEvaluations, capped.last().evaluations)
+        assertEquals(reference, capped.last().probe)
+
+        val certified = engine.reduce(case, reference, keep, ShrinkBudget(8_000)).toList().last()
+        assertTrue(certified.minimal, "every candidate tried within 8,000 evaluations")
+        assertTrue(certified.evaluations > ShrinkBudget.Default.maxEvaluations)
+        assertEquals(reference, certified.probe)
     }
 
     @Test

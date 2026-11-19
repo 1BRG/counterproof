@@ -1,5 +1,5 @@
 {
-  "corpusVersion": 1,
+  "corpusVersion": 2,
   "cases": [
     "max-zero-seed",
     "mean-empty",
@@ -7,7 +7,17 @@
     "window-last",
     "midpoint-overflow",
     "sum-int",
+    "fraction-compare",
+    "distance-abs",
+    "floor-midpoint",
     "longest-run",
-    "coins-greedy"
+    "distinct-sorted",
+    "first-occurrence",
+    "two-sum-self",
+    "coins-greedy",
+    "activities-by-start",
+    "knapsack-density",
+    "hash-overflow-64",
+    "hash-small-mod"
   ]
 }

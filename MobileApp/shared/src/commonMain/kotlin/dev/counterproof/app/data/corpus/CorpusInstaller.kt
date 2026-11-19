@@ -1,8 +1,14 @@
 package dev.counterproof.app.data.corpus
 
+import dev.counterproof.app.data.repository.CapsuleRepository
 import dev.counterproof.app.data.repository.CaseRepository
 import dev.counterproof.app.data.repository.SettingsRepository
+import dev.counterproof.app.domain.model.Capsule
+import dev.counterproof.app.domain.model.CapsuleOriginKind
 import dev.counterproof.app.domain.model.CaseSource
+import dev.counterproof.app.engine.capsule.CapsuleCodec
+import dev.counterproof.app.engine.capsule.CapsuleDecode
+import dev.counterproof.app.engine.capsule.CapsuleVerifier
 import dev.counterproof.app.engine.casefile.CaseJson
 import dev.counterproof.app.engine.casefile.CaseSpec
 import dev.counterproof.app.engine.casefile.CompileOutcome
@@ -25,6 +31,10 @@ data class CorpusInstallReport(
     val skipped: Map<String, String> = emptyMap(),
     /** Bundled cases of older corpus versions that were removed. */
     val removed: Int = 0,
+    /** Bundled capsule files stored as new Ledger rows, in index order. */
+    val capsulesInstalled: List<String> = emptyList(),
+    /** Bundled capsule files not stored, with the reason (already present, unreadable, not a capsule). */
+    val capsulesSkipped: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -33,6 +43,10 @@ data class CorpusInstallReport(
  *
  * [readBytes] loads a file by its path under `composeResources/`; it defaults to `Res.readBytes` and is injectable so
  * tests on every target can feed the same files.
+ *
+ * With [capsules], an install also stores the bundled proof capsules of `files/capsules/index.json` (Section 5.3 step
+ * 5): each `.cproof` file is decoded with [CapsuleCodec] and re-run with [CapsuleVerifier] on this device, and stored as
+ * [CapsuleOriginKind.BUNDLED] unless its token is already in the Ledger. A missing capsule index means none are bundled.
  */
 class CorpusInstaller(
     private val engine: BenchEngine,
@@ -40,8 +54,10 @@ class CorpusInstaller(
     private val settings: SettingsRepository,
     private val readBytes: suspend (String) -> ByteArray = { Res.readBytes(it) },
     private val clock: () -> Long = ::nowEpochMillis,
+    private val capsules: CapsuleRepository? = null,
 ) {
     private val mutex = Mutex()
+    private val verifier by lazy { CapsuleVerifier(engine) }
 
     suspend fun readIndex(): CorpusIndex = json.decodeFromString(CorpusIndex.serializer(), readText(INDEX_FILE))
 
@@ -86,8 +102,76 @@ class CorpusInstaller(
             }
         }
         val removed = cases.deleteOldBundled(version).getOrThrow()
+        val capsuleReport = capsules?.let { installCapsules(it, now) }
         settings.update { it.copy(corpusVersion = version) }
-        CorpusInstallReport(version, upToDate = false, installed = installed, skipped = skipped, removed = removed)
+        CorpusInstallReport(
+            corpusVersion = version,
+            upToDate = false,
+            installed = installed,
+            skipped = skipped,
+            removed = removed,
+            capsulesInstalled = capsuleReport?.first.orEmpty(),
+            capsulesSkipped = capsuleReport?.second.orEmpty(),
+        )
+    }
+
+    /** The bundled capsule index; null when none is bundled (or it cannot be read). */
+    suspend fun readCapsuleIndex(): CapsuleIndex? = try {
+        json.decodeFromString(CapsuleIndex.serializer(), readText(CAPSULE_INDEX_FILE))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
+    /** Stores each bundled capsule not yet in the Ledger. Returns (installed, skipped with reasons). Database failures propagate. */
+    private suspend fun installCapsules(repository: CapsuleRepository, now: Long): Pair<List<String>, Map<String, String>> {
+        val index = readCapsuleIndex() ?: return emptyList<String>() to emptyMap()
+        val installed = mutableListOf<String>()
+        val skipped = linkedMapOf<String, String>()
+        for (file in index.capsules.distinct()) {
+            val text = try {
+                readText("$CAPSULE_DIR/$file")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                skipped[file] = "unreadable: ${e.message}"
+                continue
+            }
+            val decoded = when (val d = CapsuleCodec.decode(text)) {
+                is CapsuleDecode.Failed -> {
+                    skipped[file] = CapsuleCodec.describe(d.error)
+                    continue
+                }
+
+                is CapsuleDecode.Decoded -> d
+            }
+            if (repository.findByToken(decoded.token).getOrThrow() != null) {
+                skipped[file] = "already installed"
+                continue
+            }
+            val proof = decoded.capsule
+            val outcome = verifier.verify(proof)
+            val seal = proof.primarySeal
+            repository.save(
+                Capsule(
+                    id = bundledCapsuleId(file),
+                    caseId = proof.caseId,
+                    witnessId = null,
+                    title = proof.title,
+                    token = decoded.token,
+                    origin = CapsuleOriginKind.BUNDLED,
+                    originPlatform = proof.origin.platform,
+                    hashHi = seal?.hashHi ?: 0L,
+                    hashLo = seal?.hashLo ?: 0L,
+                    verifiedHere = outcome.isVerified,
+                    verifyDetail = CapsuleVerifier.describe(outcome),
+                    createdAt = now,
+                ),
+            ).getOrThrow()
+            installed += file
+        }
+        return installed to skipped
     }
 
     /** Null on success, else why the case was skipped. Database failures propagate. */
@@ -116,6 +200,11 @@ class CorpusInstaller(
         const val CORPUS_DIR = "files/corpus"
         const val INDEX_FILE = "$CORPUS_DIR/index.json"
         const val MANIFEST_FILE = "case.json"
+        const val CAPSULE_DIR = "files/capsules"
+        const val CAPSULE_INDEX_FILE = "$CAPSULE_DIR/index.json"
+
+        /** The Ledger row id of bundled capsule [file]: `bundled:<name without extension>`. */
+        fun bundledCapsuleId(file: String): String = "bundled:" + file.substringBeforeLast('.')
 
         /** Installed first: the case the very first launch opens, because it has the ghost replay. */
         const val FIRST_CASE_ID = "longest-run"

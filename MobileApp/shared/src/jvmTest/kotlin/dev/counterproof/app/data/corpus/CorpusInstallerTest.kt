@@ -2,11 +2,13 @@ package dev.counterproof.app.data.corpus
 
 import dev.counterproof.app.data.BackgroundExecutor
 import dev.counterproof.app.data.repository.BenchSessionHolder
+import dev.counterproof.app.data.repository.CapsuleRepository
 import dev.counterproof.app.data.repository.CaseRepository
 import dev.counterproof.app.data.repository.SettingsRepository
 import dev.counterproof.app.data.source.local.AppDatabase
 import dev.counterproof.app.data.source.local.inMemoryDatabase
 import dev.counterproof.app.data.source.preferences.FakeUserPreferences
+import dev.counterproof.app.domain.model.CapsuleOriginKind
 import dev.counterproof.app.domain.model.CaseSource
 import dev.counterproof.app.domain.model.RatingSnapshot
 import dev.counterproof.app.domain.usecase.InstallCorpusUseCase
@@ -18,6 +20,7 @@ import dev.counterproof.app.fixtures.CaseFixtures
 import dev.counterproof.app.fixtures.readBundledBytes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -32,6 +35,7 @@ import kotlin.test.assertTrue
 class CorpusInstallerTest {
     private lateinit var database: AppDatabase
     private lateinit var cases: CaseRepository
+    private lateinit var capsules: CapsuleRepository
     private val prefs = FakeUserPreferences()
     private val engine = BenchEngine()
 
@@ -39,6 +43,7 @@ class CorpusInstallerTest {
     fun setUp() {
         database = inMemoryDatabase()
         cases = CaseRepository(database.caseDao(), database.laneDao(), BackgroundExecutor(Dispatchers.Default))
+        capsules = CapsuleRepository(database.capsuleDao(), BackgroundExecutor(Dispatchers.Default))
     }
 
     @AfterTest
@@ -48,7 +53,11 @@ class CorpusInstallerTest {
 
     private fun CoroutineScope.settings() = SettingsRepository(prefs, this)
 
-    private fun installer(settings: SettingsRepository, readBytes: suspend (String) -> ByteArray = ::readBundledBytes) = CorpusInstaller(engine, cases, settings, readBytes, clock = { 1_000L })
+    private fun installer(
+        settings: SettingsRepository,
+        readBytes: suspend (String) -> ByteArray = ::readBundledBytes,
+        withCapsules: Boolean = false,
+    ) = CorpusInstaller(engine, cases, settings, readBytes, clock = { 1_000L }, capsules = if (withCapsules) capsules else null)
 
     @Test
     fun `fresh install writes every bundled case, longest-run first, and records the version`() = runTest {
@@ -59,7 +68,8 @@ class CorpusInstallerTest {
 
         val report = installer(settings).install { installedOrder += it }
 
-        assertEquals(8, ids.size)
+        assertEquals(18, ids.size)
+        assertEquals(2, version)
         assertEquals(false, report.upToDate)
         assertTrue(report.skipped.isEmpty(), "skipped: ${report.skipped}")
         assertEquals(CorpusInstaller.FIRST_CASE_ID, report.installed.first())
@@ -151,7 +161,7 @@ class CorpusInstallerTest {
 
         assertEquals(setOf("sum-int"), report.skipped.keys)
         assertTrue(report.skipped.getValue("sum-int").startsWith("does not compile"))
-        assertEquals(7, report.installed.size)
+        assertEquals(17, report.installed.size)
         assertNull(cases.getCase("sum-int").getOrThrow())
     }
 
@@ -162,7 +172,7 @@ class CorpusInstallerTest {
 
         val report = InstallCorpusUseCase(installer(settings), cases, settings, holder)().getOrThrow()
 
-        assertEquals(8, report.installed.size)
+        assertEquals(18, report.installed.size)
         assertEquals("longest-run", holder.openCaseId.value)
     }
 
@@ -218,6 +228,47 @@ class CorpusInstallerTest {
         InstallCorpusUseCase(installer(settings, spying), cases, settings, holder)().getOrThrow()
 
         assertEquals(listOf<String?>("coins-greedy"), openAtFirstRead)
+    }
+
+    @Test
+    fun `bundled capsules install once as verified BUNDLED rows`() = runTest {
+        val settings = backgroundScope.settings()
+
+        val report = installer(settings, withCapsules = true).install()
+
+        assertEquals(listOf("longest-run.cproof", "midpoint-overflow.cproof"), report.capsulesInstalled)
+        assertTrue(report.capsulesSkipped.isEmpty(), "skipped: ${report.capsulesSkipped}")
+        val rows = capsules.observeAll().first().sortedBy { it.id }
+        assertEquals(listOf("bundled:longest-run", "bundled:midpoint-overflow"), rows.map { it.id })
+        for (row in rows) {
+            assertEquals(CapsuleOriginKind.BUNDLED, row.origin, row.id)
+            assertEquals("desktop-jvm", row.originPlatform)
+            assertTrue(row.verifiedHere, "${row.id}: ${row.verifyDetail}")
+            assertNull(row.witnessId)
+            assertEquals(1_000L, row.createdAt)
+        }
+        assertEquals(listOf("longest-run", "midpoint-overflow"), rows.map { it.caseId })
+
+        settings.update { it.copy(corpusVersion = 0) } // force a reinstall: the tokens are already stored
+        val again = installer(settings, withCapsules = true).install()
+
+        assertTrue(again.capsulesInstalled.isEmpty())
+        assertEquals(setOf("longest-run.cproof", "midpoint-overflow.cproof"), again.capsulesSkipped.keys)
+        assertEquals(2, capsules.observeAll().first().size)
+    }
+
+    @Test
+    fun `an installer without a capsule repository or capsule index installs no capsules`() = runTest {
+        val settings = backgroundScope.settings()
+        assertTrue(installer(settings).install().capsulesInstalled.isEmpty())
+
+        settings.update { it.copy(corpusVersion = 0) }
+        val noIndex: suspend (String) -> ByteArray = { path -> if (path.startsWith(CorpusInstaller.CAPSULE_DIR)) error("missing $path") else readBundledBytes(path) }
+        val report = installer(settings, noIndex, withCapsules = true).install()
+
+        assertTrue(report.capsulesInstalled.isEmpty())
+        assertTrue(report.capsulesSkipped.isEmpty())
+        assertTrue(capsules.observeAll().first().isEmpty())
     }
 
     @Test

@@ -1,0 +1,7 @@
+fun contract(weights: IntArray, values: IntArray, capacity: Int) {
+    require(weights.size in 1..16) { "between 1 and 16 items" }
+    require(weights.size == values.size) { "weights and values must have the same length" }
+    for (w in weights) require(w in 1..50) { "weights must be within 1..50" }
+    for (v in values) require(v in 1..100) { "values must be within 1..100" }
+    require(capacity in 0..100) { "capacity must be within 0..100" }
+}

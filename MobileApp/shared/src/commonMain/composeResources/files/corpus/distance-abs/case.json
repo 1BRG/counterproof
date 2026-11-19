@@ -1,0 +1,29 @@
+{
+  "id": "distance-abs",
+  "title": "Distance between coordinates",
+  "claim": "REFUTE",
+  "family": "overflow",
+  "tags": ["R08", "scalars"],
+  "statement": "Return the distance between two Int coordinates as a Long.",
+  "schema": {
+    "params": [
+      { "name": "x1", "type": { "type": "int", "min": -2147483648, "max": 2147483647 } },
+      { "name": "x2", "type": { "type": "int", "min": -2147483648, "max": 2147483647 } }
+    ]
+  },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false },
+    { "file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true }
+  ],
+  "featuredBrushes": ["min", "max", "zero"],
+  "parProbes": 5,
+  "resilience": 1400,
+  "rawWitness": { "values": [ { "type": "int", "value": -2147483648 }, { "type": "int", "value": 1000 } ] },
+  "referenceWitness": { "values": [ { "type": "int", "value": -2147483648 }, { "type": "int", "value": 0 } ] },
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"02ffffffff0f","steps":1,"fuel":8,"hashHi":-4293850782000972848,"hashLo":-3509871152479527993},
+      {"lane":1,"resultHex":"028080808010","steps":1,"fuel":10,"hashHi":-465490384808460661,"hashLo":8047975997539877147}
+    ]
+  }
+}

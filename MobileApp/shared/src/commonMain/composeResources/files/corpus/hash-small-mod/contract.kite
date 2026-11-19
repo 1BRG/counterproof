@@ -1,0 +1,4 @@
+fun contract(s: String, t: String) {
+    require(s.length in 1..32) { "s must have 1 to 32 characters" }
+    require(t.length in 1..32) { "t must have 1 to 32 characters" }
+}

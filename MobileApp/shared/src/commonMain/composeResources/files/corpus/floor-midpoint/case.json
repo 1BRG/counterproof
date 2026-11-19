@@ -1,0 +1,29 @@
+{
+  "id": "floor-midpoint",
+  "title": "Floor of a midpoint",
+  "claim": "REFUTE",
+  "family": "rounding",
+  "tags": ["R09", "scalars"],
+  "statement": "Return the floor of (a + b) / 2, rounding toward negative infinity.",
+  "schema": {
+    "params": [
+      { "name": "a", "type": { "type": "int", "min": -1000000, "max": 1000000 } },
+      { "name": "b", "type": { "type": "int", "min": -1000000, "max": 1000000 } }
+    ]
+  },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false },
+    { "file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true }
+  ],
+  "featuredBrushes": ["minus-one", "zero", "min"],
+  "parProbes": 4,
+  "resilience": 1250,
+  "rawWitness": { "values": [ { "type": "int", "value": -1 }, { "type": "int", "value": -6 } ] },
+  "referenceWitness": { "values": [ { "type": "int", "value": -1 }, { "type": "int", "value": 0 } ] },
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"0100","steps":1,"fuel":6,"hashHi":3491132612167187560,"hashLo":1231305616048465663},
+      {"lane":1,"resultHex":"0101","steps":3,"fuel":22,"hashHi":5693278705637654971,"hashLo":-7419033586326664111}
+    ]
+  }
+}

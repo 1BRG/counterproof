@@ -1,0 +1,31 @@
+{
+  "id": "knapsack-density",
+  "title": "0/1 knapsack",
+  "claim": "REFUTE",
+  "family": "greedy",
+  "tags": ["R16", "arrays", "dynamic-programming", "greedy"],
+  "statement": "Return the largest total value of items whose weights fit in the capacity, each item used at most once.",
+  "schema": {
+    "params": [
+      { "name": "weights", "type": { "type": "ints", "minLength": 1, "maxLength": 16, "min": 1, "max": 50 }, "builderMax": 8 },
+      { "name": "values", "type": { "type": "ints", "minLength": 1, "maxLength": 16, "min": 1, "max": 100 }, "builderMax": 8 },
+      { "name": "capacity", "type": { "type": "int", "min": 0, "max": 100 } }
+    ],
+    "magnitude": 1600
+  },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false },
+    { "file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true }
+  ],
+  "featuredBrushes": ["distinct", "sorted-up", "two-values"],
+  "parProbes": 8,
+  "resilience": 1350,
+  "rawWitness": { "values": [ { "type": "ints", "values": [1, 2] }, { "type": "ints", "values": [2, 3] }, { "type": "int", "value": 2 } ] },
+  "referenceWitness": { "values": [ { "type": "ints", "values": [1, 2] }, { "type": "ints", "values": [1, 2] }, { "type": "int", "value": 2 } ] },
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"0102","steps":20,"fuel":190,"hashHi":820065050249505699,"hashLo":7580160370918530763},
+      {"lane":1,"resultHex":"0104","steps":20,"fuel":214,"hashHi":-4111503073708481052,"hashLo":1932282332626319861}
+    ]
+  }
+}

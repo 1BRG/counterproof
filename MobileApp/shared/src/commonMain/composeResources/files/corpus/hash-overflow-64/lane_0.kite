@@ -1,0 +1,15 @@
+fun hash64(s: String): Long {
+    var h = 0L
+    for (c in s) {
+        h = h * 131L + c.code.toLong()
+    }
+    return h
+}
+
+fun solve(s: String, t: String): Boolean {
+    //@target s != t && hash64(s) == hash64(t)
+    if (s.length != t.length) {
+        return false
+    }
+    return hash64(s) == hash64(t)
+}

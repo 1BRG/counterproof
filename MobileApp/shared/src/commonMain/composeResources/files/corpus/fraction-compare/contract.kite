@@ -1,0 +1,6 @@
+fun contract(a: Int, b: Int, c: Int, d: Int) {
+    require(a in 1..100000) { "a must be within 1..100000" }
+    require(b in 1..100000) { "b must be within 1..100000" }
+    require(c in 1..100000) { "c must be within 1..100000" }
+    require(d in 1..100000) { "d must be within 1..100000" }
+}

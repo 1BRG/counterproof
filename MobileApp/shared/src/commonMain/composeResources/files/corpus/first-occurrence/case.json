@@ -1,0 +1,30 @@
+{
+  "id": "first-occurrence",
+  "title": "First occurrence in a sorted array",
+  "claim": "REFUTE",
+  "family": "duplicates",
+  "tags": ["R12", "arrays", "binary-search"],
+  "statement": "Return the index of the first occurrence of target in a sorted array, or -1 when it is absent.",
+  "schema": {
+    "params": [
+      { "name": "a", "type": { "type": "ints", "minLength": 1, "maxLength": 64, "min": -1000, "max": 1000 }, "builderMax": 12 },
+      { "name": "target", "type": { "type": "int", "min": -1000, "max": 1000 } }
+    ],
+    "magnitude": 2000
+  },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false },
+    { "file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true }
+  ],
+  "featuredBrushes": ["all-equal", "sorted-up", "dup-pairs"],
+  "parProbes": 5,
+  "resilience": 1200,
+  "rawWitness": { "values": [ { "type": "ints", "values": [-4, 0, 0, 0, 0, 2, 5] }, { "type": "int", "value": 0 } ] },
+  "referenceWitness": { "values": [ { "type": "ints", "values": [0, 0, 0] }, { "type": "int", "value": 0 } ] },
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"0102","steps":6,"fuel":29,"hashHi":-2640797004475193337,"hashLo":3700242507112839033},
+      {"lane":1,"resultHex":"0100","steps":15,"fuel":70,"hashHi":-3587556377926606618,"hashLo":2779724829094828046}
+    ]
+  }
+}

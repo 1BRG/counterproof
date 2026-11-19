@@ -21,6 +21,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -171,6 +177,7 @@ fun BenchScreen(
         modifier = modifier
             .focusRequester(focus)
             .focusable()
+            .ghostTakeOver(active = uiState.ghost != null) { onUiEvent(BenchUiEvent.GhostSkipped) }
             .benchKeyMap { action -> handleKey(action, state, windowClass, onUiEvent) },
         title = case.title,
         includeBottomInsets = true,
@@ -183,6 +190,29 @@ fun BenchScreen(
             }
         }
     }
+}
+
+/**
+ * While a ghost replay is on the Bench, any press (touch, mouse button, pen) or key takes over: [onTakeOver] runs first,
+ * in the Initial pass and without consuming anything, so the same gesture or key still reaches the builder and the key
+ * map and starts the user's own edit.
+ */
+private fun Modifier.ghostTakeOver(active: Boolean, onTakeOver: () -> Unit): Modifier = if (!active) {
+    this
+} else {
+    this
+        .pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (event.type == PointerEventType.Press) onTakeOver()
+                }
+            }
+        }
+        .onPreviewKeyEvent {
+            if (it.type == KeyEventType.KeyDown) onTakeOver()
+            false
+        }
 }
 
 /** Maps a keyboard action to a Bench event; trace keys act on the recorded trace when there is one. */

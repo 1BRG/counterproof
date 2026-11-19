@@ -1,0 +1,24 @@
+{
+  "id": "distinct-sorted",
+  "title": "Distinct values in a sorted array",
+  "claim": "REFUTE",
+  "family": "off-by-one",
+  "tags": ["R11", "arrays"],
+  "statement": "Return how many distinct values a non-empty array sorted in non-decreasing order holds.",
+  "schema": { "params": [ { "name": "a", "type": { "type": "ints", "minLength": 1, "maxLength": 64, "min": -1000, "max": 1000 }, "builderMax": 12 } ], "magnitude": 2000 },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false },
+    { "file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true }
+  ],
+  "featuredBrushes": ["sorted-up", "single", "all-equal"],
+  "parProbes": 3,
+  "resilience": 900,
+  "rawWitness": { "values": [ { "type": "ints", "values": [1, 2, 2, 5, 5, 9] } ] },
+  "referenceWitness": { "values": [ { "type": "ints", "values": [0] } ] },
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"0100","steps":3,"fuel":21,"hashHi":2124956518448517677,"hashLo":4217341510178061658},
+      {"lane":1,"resultHex":"0102","steps":3,"fuel":21,"hashHi":4615972788582038923,"hashLo":1264733029714855358}
+    ]
+  }
+}

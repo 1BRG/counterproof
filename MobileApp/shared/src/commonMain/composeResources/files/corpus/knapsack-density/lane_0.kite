@@ -1,0 +1,39 @@
+fun optimalKnapsack(weights: IntArray, values: IntArray, capacity: Int): Int {
+    val best = IntArray(capacity + 1)
+    for (i in weights.indices) {
+        var c = capacity
+        while (c >= weights[i]) {
+            if (best[c - weights[i]] + values[i] > best[c]) {
+                best[c] = best[c - weights[i]] + values[i]
+            }
+            c--
+        }
+    }
+    return best[capacity]
+}
+
+fun solve(weights: IntArray, values: IntArray, capacity: Int): Int {
+    val n = weights.size
+    val order = IntArray(n)
+    for (i in 0 until n) {
+        order[i] = i
+    }
+    for (i in 1 until n) {
+        var j = i
+        while (j > 0 && values[order[j]].toLong() * weights[order[j - 1]].toLong() > values[order[j - 1]].toLong() * weights[order[j]].toLong()) {
+            swap(order, j, j - 1)
+            j--
+        }
+    }
+    var left = capacity
+    var total = 0
+    for (k in 0 until n) {
+        val i = order[k]
+        if (weights[i] <= left) {
+            left -= weights[i]
+            total += values[i]
+        }
+    }
+    //@target optimalKnapsack(weights, values, capacity) > total
+    return total
+}

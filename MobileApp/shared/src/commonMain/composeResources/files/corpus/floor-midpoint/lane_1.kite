@@ -1,0 +1,7 @@
+fun solve(a: Int, b: Int): Int {
+    val sum = a + b
+    if (sum < 0 && sum % 2 != 0) {
+        return sum / 2 - 1
+    }
+    return sum / 2
+}

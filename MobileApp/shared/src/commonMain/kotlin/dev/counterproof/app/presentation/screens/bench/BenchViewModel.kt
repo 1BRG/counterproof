@@ -2,12 +2,15 @@ package dev.counterproof.app.presentation.screens.bench
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.counterproof.app.data.corpus.GhostJson
+import dev.counterproof.app.data.corpus.GhostScript
 import dev.counterproof.app.data.repository.BenchSessionHolder
 import dev.counterproof.app.data.repository.CaseRepository
 import dev.counterproof.app.data.repository.InspectorRequest
 import dev.counterproof.app.data.repository.SessionRepository
 import dev.counterproof.app.data.repository.SettingsRepository
 import dev.counterproof.app.data.repository.WitnessRepository
+import dev.counterproof.app.domain.model.AppSettings
 import dev.counterproof.app.domain.model.CaseSummary
 import dev.counterproof.app.domain.model.LaneInfo
 import dev.counterproof.app.domain.model.SessionOutcome
@@ -23,6 +26,7 @@ import dev.counterproof.app.engine.proximity.GaugeReading
 import dev.counterproof.app.engine.run.BenchEngine
 import dev.counterproof.app.engine.run.RunOutcome
 import dev.counterproof.app.engine.shrink.ShrinkFrame
+import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.screens.bench.state.GhostReplayController
 import dev.counterproof.app.presentation.screens.bench.state.ProbeEditorState
@@ -50,6 +54,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.Volatile
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -63,6 +68,12 @@ import kotlin.time.TimeSource
  *
  * A committed split is reduced at once ([autoReduce]); frames are paced by [reductionFrameMillis] so the Reduction
  * theatre can play them (no pacing with reduced motion).
+ *
+ * **Ghost replay.** When [introGhostCaseId] opens and the intro has not been seen (and motion is not reduced), its
+ * bundled [GhostScript] (read with [readBytes]) plays through [GhostReplayController] on the real engine without storing
+ * anything. Any input but a hover takes over: the ghost stops, its split and reduction leave the screen, the builder
+ * starts clean on the script's opening probe, and the input then applies as usual. Skipping or finishing marks
+ * `introSeen`, so the ghost never plays again.
  */
 class BenchViewModel(
     private val sessionHolder: BenchSessionHolder,
@@ -79,6 +90,8 @@ class BenchViewModel(
     private val platform: String = platformName(),
     private val reductionFrameMillis: Long = REDUCTION_FRAME_MS,
     private val autoReduce: Boolean = true,
+    private val readBytes: suspend (String) -> ByteArray = { Res.readBytes(it) },
+    private val introGhostCaseId: String = GhostScript.INTRO_CASE_ID,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(BenchUiState())
     val uiState: StateFlow<BenchUiState> = _uiState.asStateFlow()
@@ -86,7 +99,7 @@ class BenchViewModel(
     private val _effects = Channel<BenchEffect>(Channel.BUFFERED)
     val effects: Flow<BenchEffect> = _effects.receiveAsFlow()
 
-    private val ghost = GhostReplayController()
+    private val ghost = GhostReplayController(engine, engineDispatcher, reductionFrameMillis)
 
     // Written on the main thread, read by haptic() on the gauge dispatcher.
     @Volatile
@@ -113,6 +126,10 @@ class BenchViewModel(
         var concluded: Boolean = false,
         /** Sealed lanes' source, revealed in the Lanes pane once the case closes. */
         val sealedLines: Map<Int, List<String>> = emptyMap(),
+        /** Where the builder restarts when the user takes over from a ghost (the script's opening probe). */
+        var ghostReset: Probe? = null,
+        /** The user has acted on this case: a ghost that is still loading must not start. */
+        var touched: Boolean = false,
     )
 
     init {
@@ -128,6 +145,7 @@ class BenchViewModel(
         viewModelScope.launch {
             sessionHolder.openCaseId.collectLatest { id ->
                 // collectLatest has already cancelled the previous case's scope; its session is concluded here.
+                if (ghost.skip()) markIntroSeen()
                 open?.let(::concludeLeft)
                 open = null
                 if (id == null) _uiState.update { fresh(it, loading = false) } else openCase(id)
@@ -142,7 +160,11 @@ class BenchViewModel(
     }
 
     fun onUiEvent(event: BenchUiEvent) {
-        if (event !is BenchUiEvent.GhostSkipped) ghost.skip()
+        // Hovering is not an input; anything else takes over from a ghost before it applies.
+        if (event !is BenchUiEvent.TraceHoverVar) {
+            open?.touched = true
+            takeOverFromGhost()
+        }
         when (event) {
             is BenchUiEvent.ProbeChanged -> onProbeChanged(event.param, event.value)
 
@@ -190,7 +212,8 @@ class BenchViewModel(
 
             BenchUiEvent.RevealGate -> onReveal()
 
-            BenchUiEvent.GhostSkipped -> ghost.skip()
+            // Handled above: the ghost has already stopped.
+            BenchUiEvent.GhostSkipped -> Unit
 
             BenchUiEvent.AbandonCase -> withOpen { o ->
                 o.concluded = true
@@ -299,7 +322,60 @@ class BenchViewModel(
         launch { controller.readings(editor.probe).collect { r -> _uiState.update { it.withReading(r) } } }
         launch { controller.coarse.collect { c -> _uiState.update { it.copy(gauge = it.gauge.copy(coarse = c)) } } }
         launch { trace.trace.collect { t -> _uiState.update { it.copy(trace = t) } } }
+        launch { playIntroGhost(o, appSettings) }
         awaitCancellation()
+    }
+
+    // ── Ghost replay ────────────────────────────────────────────────────────────
+
+    /** Plays the intro ghost on [o] once: only for [introGhostCaseId], before the intro was seen, with motion allowed. */
+    private suspend fun playIntroGhost(o: OpenCase, s: AppSettings) {
+        val case = o.controller.case
+        if (case.id != introGhostCaseId || s.introSeen || s.reduceMotion) return
+        val script = try {
+            GhostJson.decode(readBytes(GhostScript.pathFor(case.id)).decodeToString())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return // no bundled ghost: the Bench simply opens
+        }
+        if (script.caseId != case.id || open !== o || o.touched) return
+        o.ghostReset = script.openingProbe
+        ghost.start(o.scope, script, case, o.editor, ghostSink(o), onFinished = ::markIntroSeen)
+    }
+
+    /** Ghost results become Bench state only while their case is still open. */
+    private fun ghostSink(o: OpenCase) = object : GhostReplayController.Sink {
+        override fun onProbe(probe: Probe) {
+            if (open === o) _uiState.update { it.copy(params = it.params.withProbe(probe)) }
+        }
+
+        override fun onRun(outcome: RunOutcome) {
+            if (open === o) _uiState.update { it.withReading(outcome.reading).copy(split = splitUi(o.controller.case, outcome)) }
+        }
+
+        override fun onReduction(reduction: ReductionUi) {
+            if (open === o) _uiState.update { it.copy(reduction = reduction) }
+        }
+    }
+
+    /**
+     * Stops a playing (or just finished) ghost and gives the Bench back clean: the ghost's split and reduction go, and
+     * the builder restarts on the script's opening probe with no undo history. Marks the intro as seen.
+     */
+    private fun takeOverFromGhost() {
+        if (!ghost.skip()) return
+        markIntroSeen()
+        val o = open ?: return
+        val reset = o.ghostReset ?: o.controller.initialProbe()
+        o.editor.reset(reset)
+        _uiState.update {
+            it.copy(ghost = null, params = it.params.withProbe(reset), split = null, reduction = null, canUndo = false, canRedo = false)
+        }
+    }
+
+    private fun markIntroSeen() {
+        viewModelScope.launch { settings.update { it.copy(introSeen = true) } }
     }
 
     // ── Probe editing ───────────────────────────────────────────────────────────
@@ -372,7 +448,7 @@ class BenchViewModel(
                 (if (onBuilder) it.withReading(commit.outcome.reading) else it).copy(
                     busy = BenchBusy.Idle,
                     history = history(o),
-                    split = splitUi(o.controller, commit.outcome),
+                    split = splitUi(o.controller.case, commit.outcome),
                     canReduce = o.reducibleOrdinal != null,
                 )
             }
@@ -582,7 +658,8 @@ class BenchViewModel(
     private fun idle(): Boolean = _uiState.value.busy == BenchBusy.Idle
 
     private fun haptic(kind: HapticKind) {
-        if (hapticsEnabled) _effects.trySend(BenchEffect.Haptic(kind))
+        // The ghost's drags read the real Gauge, but only the user's own gestures tick.
+        if (hapticsEnabled && !ghost.isActive) _effects.trySend(BenchEffect.Haptic(kind))
     }
 
     private fun history(o: OpenCase): List<AttemptChipUi> = o.controller.attempts.map { a ->
@@ -654,9 +731,9 @@ class BenchViewModel(
             outputs = r.outputs.map { OutputChipUi(it.lane, it.text, it.trapped, it.block) },
         )
 
-        private fun splitUi(controller: RunController, outcome: RunOutcome): SplitUi? {
+        private fun splitUi(case: CompiledCase, outcome: RunOutcome): SplitUi? {
             val split = outcome.split ?: return null
-            val text = outcome.lanes.joinToString(" · ") { "${controller.case.lanes[it.lane].label} ${it.valueText}" }
+            val text = outcome.lanes.joinToString(" · ") { "${case.lanes[it.lane].label} ${it.valueText}" }
             return SplitUi(RunController.splitKindOf(split), text)
         }
     }

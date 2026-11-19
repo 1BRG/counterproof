@@ -1,0 +1,12 @@
+{
+  "caseId": "longest-run",
+  "steps": [
+    { "type": "banner", "atMs": 0, "text": "Ghost replay · touch anywhere to take over" },
+    { "type": "set", "atMs": 0, "probe": { "values": [ { "type": "ints", "values": [7, 3, 5, 9, 4, 7, 8, 1, 6] } ] } },
+    { "type": "drag", "atMs": 700, "durationMs": 1200, "param": 0, "index": 5, "from": 7, "to": 2 },
+    { "type": "drag", "atMs": 2300, "durationMs": 900, "param": 0, "index": 2, "from": 5, "to": 3 },
+    { "type": "commit", "atMs": 3500 },
+    { "type": "reduce", "atMs": 4300 },
+    { "type": "banner", "atMs": 7500, "text": "Your turn" }
+  ]
+}
