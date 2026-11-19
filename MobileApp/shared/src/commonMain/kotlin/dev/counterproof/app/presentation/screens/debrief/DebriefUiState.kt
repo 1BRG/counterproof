@@ -15,6 +15,20 @@ data class DebriefAttemptUi(
     val reducibleBy: Float? = null,
 )
 
+/**
+ * One ruling of an Arbitrate session (blueprint Section 4.5): the class representative, the vote, the guard flags and,
+ * only for a closed case with stored truth, whether it matched ([matchedTruth] comes from `Ruling.revealedIf`).
+ */
+data class DebriefRulingUi(
+    val id: String,
+    val representative: String,
+    val partition: String,
+    val decision: String,
+    val guardTexts: List<String> = emptyList(),
+    val struckLanes: List<Int> = emptyList(),
+    val matchedTruth: Boolean? = null,
+)
+
 /** A rating as the Debrief shows it: rounded, with its deviation and band. */
 data class DebriefRatingUi(val rating: Int, val deviation: Int, val band: String) {
     /** Glicko-2 deviation above 110: shown as "1464?". */
@@ -59,7 +73,14 @@ data class DebriefUiState(
     val capsuleId: String? = null,
     /** Transient feedback (a failed seal, no next case). */
     val message: String? = null,
+    /** Arbitrate sessions: the session's rulings, oldest first (truth masked until the case is closed). */
+    val rulings: List<DebriefRulingUi> = emptyList(),
+    val caseClosed: Boolean = false,
 ) {
+    val canDistill: Boolean get() = caseId != null
+
+    val isArbitrate: Boolean get() = claim == ClaimKind.ARBITRATE
+
     /** Rigor after minus before; null when the session was not rated. */
     val rigorDelta: Int? get() = if (ratingBefore != null && ratingAfter != null) ratingAfter.rating - ratingBefore.rating else null
 
@@ -88,7 +109,7 @@ sealed interface DebriefUiEvent {
     /** Opens the next unsolved case in corpus order on the Bench. */
     data object NextCase : DebriefUiEvent
 
-    /** Epic 8 seam: Distill the case's witnesses into a test suite (disabled until then). */
+    /** Distill the case's witnesses and rulings into a `kotlin.test` suite ([DebriefEffect.OpenDistill]). */
     data object Distill : DebriefUiEvent
 
     /** Epic 10 seam: start a Bout against a prober (disabled until then). */
@@ -102,6 +123,9 @@ sealed interface DebriefUiEvent {
 sealed interface DebriefEffect {
     data class OpenReplay(val witnessId: String) : DebriefEffect
     data class OpenCapsule(val capsuleId: String) : DebriefEffect
+
+    /** Push the Distill route for [caseId]. */
+    data class OpenDistill(val caseId: String) : DebriefEffect
 
     /** The next case is open on the Bench: dismiss the Debrief and show the Bench. */
     data object ShowBench : DebriefEffect

@@ -17,6 +17,7 @@ import dev.counterproof.app.data.source.preferences.UserPreferencesImpl
 import dev.counterproof.app.data.source.remote.HttpClientFactory
 import dev.counterproof.app.domain.usecase.ArbitrateUseCase
 import dev.counterproof.app.domain.usecase.ConcludeSessionUseCase
+import dev.counterproof.app.domain.usecase.DistillResultCache
 import dev.counterproof.app.domain.usecase.DistillSuiteUseCase
 import dev.counterproof.app.domain.usecase.InstallCorpusUseCase
 import dev.counterproof.app.domain.usecase.SealWitnessUseCase
@@ -30,10 +31,12 @@ import dev.counterproof.app.engine.run.BenchEngine
 import dev.counterproof.app.presentation.screens.bench.BenchViewModel
 import dev.counterproof.app.presentation.screens.capsule.CapsuleViewModel
 import dev.counterproof.app.presentation.screens.debrief.DebriefViewModel
+import dev.counterproof.app.presentation.screens.distill.DistillViewModel
 import dev.counterproof.app.presentation.screens.docket.DocketViewModel
 import dev.counterproof.app.presentation.screens.lab.LabViewModel
 import dev.counterproof.app.presentation.screens.ledger.LedgerViewModel
 import dev.counterproof.app.presentation.screens.replay.ReplayViewModel
+import dev.counterproof.app.presentation.screens.rulings.RulingsViewModel
 import dev.counterproof.app.util.AppUtil
 import dev.counterproof.app.util.ApplicationScope
 import dev.counterproof.app.util.defaultAsyncDispatcher
@@ -134,6 +137,8 @@ private val useCaseModule = module {
             engineDispatcher = Dispatchers.Default, // CPU-bound: fuzz epochs, strikes and reductions
         )
     }
+    // Single: the newest distilled matrices, so the Ledger reopens a suite with its matrix.
+    single { DistillResultCache() }
     factory {
         DistillSuiteUseCase(
             engine = get(),
@@ -142,6 +147,7 @@ private val useCaseModule = module {
             rulings = get(),
             suites = get(),
             engineDispatcher = Dispatchers.Default, // CPU-bound: every candidate runs on every lane
+            cache = get(),
         )
     }
     factory {
@@ -179,6 +185,7 @@ private val presentationModule = module {
             ratings = get(),
             sealWitness = get(),
             benchSession = get(),
+            rulings = get(),
         )
     }
     viewModel { (capsuleId: String) ->
@@ -201,6 +208,31 @@ private val presentationModule = module {
             cases = get(),
             engine = get(),
             engineDispatcher = Dispatchers.Default,
+        )
+    }
+
+    // The single owner of a case's live arbitration (the Bench only asks it to fuzz through BenchSessionHolder).
+    viewModel { (caseId: String) ->
+        RulingsViewModel(
+            caseId = caseId,
+            arbitrate = get(),
+            rulings = get(),
+            distillSuite = get(),
+            settings = get(),
+            appUtil = get(),
+            benchSession = get(),
+        )
+    }
+    // An empty suite id distills the case now; otherwise the stored suite opens.
+    viewModel { (caseId: String, suiteId: String) ->
+        DistillViewModel(
+            caseId = caseId,
+            suiteId = suiteId.ifEmpty { null },
+            distillSuite = get(),
+            suites = get(),
+            cases = get(),
+            appUtil = get(),
+            settings = get(),
         )
     }
 

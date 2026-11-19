@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.counterproof.app.generated.resources.Res
+import dev.counterproof.app.generated.resources.bench_arbitrate_hint
 import dev.counterproof.app.generated.resources.bench_case_meta
 import dev.counterproof.app.generated.resources.bench_debrief_summary
 import dev.counterproof.app.generated.resources.bench_header_collapse
@@ -44,10 +45,12 @@ import dev.counterproof.app.generated.resources.bench_inspector_debrief
 import dev.counterproof.app.generated.resources.bench_inspector_debrief_pending
 import dev.counterproof.app.generated.resources.bench_inspector_pending
 import dev.counterproof.app.generated.resources.bench_inspector_rulings
+import dev.counterproof.app.generated.resources.bench_inspector_rulings_refute
 import dev.counterproof.app.generated.resources.bench_inspector_trace
 import dev.counterproof.app.generated.resources.bench_inspector_tunnel
 import dev.counterproof.app.generated.resources.bench_open_debrief
 import dev.counterproof.app.generated.resources.bench_open_replay
+import dev.counterproof.app.generated.resources.bench_open_rulings
 import dev.counterproof.app.generated.resources.bench_outputs
 import dev.counterproof.app.generated.resources.bench_panel_probe
 import dev.counterproof.app.generated.resources.bench_panel_source
@@ -322,6 +325,7 @@ private fun ControlDock(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, 
             reducing = state.busy == BenchBusy.Reducing,
         )
         state.debrief?.let { DebriefRow(it, onOpen = { onUiEvent(BenchUiEvent.OpenDebrief(windowClass)) }) }
+        if (state.isArbitrate) ArbitrateRow(onOpen = { onUiEvent(BenchUiEvent.OpenRulings(windowClass)) })
         ProbeHistoryStrip(state.history, onSelect = { onUiEvent(BenchUiEvent.HistorySelected(it)) })
         val gauge = state.gauge
         ProximityGauge(
@@ -375,6 +379,26 @@ private fun DebriefRow(summary: DebriefSummaryUi, onOpen: () -> Unit) {
     }
 }
 
+/** Arbitrate cases are fuzzed and ruled: "Fuzz the variants and rule on where they part (F)" with Open Rulings. */
+@Composable
+private fun ArbitrateRow(onOpen: () -> Unit) {
+    val label = stringResource(Res.string.bench_open_rulings)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(BenchTokens.SurfaceRaised)
+            .padding(horizontal = 8.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "Arbitrate" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        MonoText(stringResource(Res.string.bench_arbitrate_hint), modifier = Modifier.weight(1f), style = MonoType.caption.copy(color = BenchTokens.TextPrimary), maxLines = 2)
+        TextButton(onClick = onOpen) {
+            Text(label, style = MonoType.caption, color = BenchTokens.TextPrimary, maxLines = 1)
+        }
+    }
+}
+
 /**
  * The live panels the ViewModel overload of `BenchScreen` plugs into the Expanded Inspector's Debrief and Capsule tabs
  * (each hosts its own ViewModel). Previews and headless tests leave them null and get a summary instead.
@@ -382,6 +406,8 @@ private fun DebriefRow(summary: DebriefSummaryUi, onOpen: () -> Unit) {
 class BenchInspectorSlots(
     val debrief: (@Composable (sessionId: String) -> Unit)? = null,
     val capsule: (@Composable (capsuleId: String) -> Unit)? = null,
+    /** The live Rulings of an Arbitrate case (its ViewModel owns the fuzzer). */
+    val rulings: (@Composable (caseId: String) -> Unit)? = null,
 )
 
 /** Vertical gap between the Compact column's blocks (8 dp elsewhere). */
@@ -389,7 +415,8 @@ private val CompactGap = 4.dp
 
 /**
  * Expanded only: Trace, Debrief, Rulings, Tunnel and Capsule tabs. Debrief shows [BenchUiState.lastSessionId] and
- * Capsule [BenchUiState.lastCapsuleId] through [slots] (a summary without them); Rulings and Tunnel land in Epics 8-9.
+ * Capsule [BenchUiState.lastCapsuleId] through [slots] (a summary without them); Rulings host the open Arbitrate case's
+ * live Rulings (an Open Rulings row without the slot); Tunnel lands in Epic 9.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -439,7 +466,16 @@ private fun InspectorPane(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit
                     }
                 }
 
-                InspectorTab.Rulings, InspectorTab.Tunnel -> MonoText(stringResource(Res.string.bench_inspector_pending), style = MonoType.caption)
+                InspectorTab.Rulings -> {
+                    val case = state.case
+                    when {
+                        case == null || !state.isArbitrate -> MonoText(stringResource(Res.string.bench_inspector_rulings_refute), style = MonoType.caption)
+                        slots.rulings != null -> key(case.id) { slots.rulings.invoke(case.id) }
+                        else -> ArbitrateRow(onOpen = { onUiEvent(BenchUiEvent.OpenRulings(AppWindowClass.Expanded)) })
+                    }
+                }
+
+                InspectorTab.Tunnel -> MonoText(stringResource(Res.string.bench_inspector_pending), style = MonoType.caption)
             }
         }
     }

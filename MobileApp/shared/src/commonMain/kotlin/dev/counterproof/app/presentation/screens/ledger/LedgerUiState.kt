@@ -70,7 +70,7 @@ sealed interface LedgerUiEvent {
 
     data object ImportCapsule : LedgerUiEvent
 
-    /** A seam until Distill lands (Epic 8): shows a note. */
+    /** Opens a distilled suite in the Distill view ([LedgerEffect.OpenSuite]). */
     data class OpenSuite(val suiteId: String) : LedgerUiEvent
 
     data object MessageShown : LedgerUiEvent
@@ -83,4 +83,7 @@ sealed interface LedgerEffect {
 
     /** Open the capsule import (Capsule route with an empty id). */
     data object ImportCapsule : LedgerEffect
+
+    /** Push the Distill route on the stored suite [suiteId] of [caseId]. */
+    data class OpenSuite(val caseId: String, val suiteId: String) : LedgerEffect
 }

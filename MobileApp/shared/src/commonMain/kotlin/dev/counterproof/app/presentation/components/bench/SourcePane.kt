@@ -39,12 +39,14 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.counterproof.app.designsystem.theme.AppTheme
 import dev.counterproof.app.engine.casefile.LaneRole
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.lane_sealed
+import dev.counterproof.app.generated.resources.lane_struck_banner
 import dev.counterproof.app.presentation.components.common.MonoText
 import dev.counterproof.app.presentation.screens.bench.LaneUi
 import dev.counterproof.app.presentation.theme.BenchTokens
@@ -108,6 +110,7 @@ fun SourcePane(
             .semantics {
                 contentDescription = "${lane.label} source"
                 stateDescription = listOfNotNull(
+                    if (lane.struck) "struck" else null,
                     playheadLine?.let { "playhead line $it" },
                     highlightLine?.let { "line $it" },
                     sliceLines?.let { "Slice ${it.size} lines" },
@@ -116,6 +119,17 @@ fun SourcePane(
         state = listState,
         contentPadding = PaddingValues(vertical = 8.dp),
     ) {
+        if (lane.struck) {
+            item(key = "struck") {
+                MonoText(
+                    stringResource(Res.string.lane_struck_banner, lane.label),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    style = MonoType.caption.copy(textDecoration = TextDecoration.LineThrough),
+                    color = LaneColors.struck(lane.index),
+                    maxLines = 1,
+                )
+            }
+        }
         itemsIndexed(lane.lines) { i, line ->
             val number = i + 1
             val heat = lane.lineHeat.getOrNull(i) ?: 0f

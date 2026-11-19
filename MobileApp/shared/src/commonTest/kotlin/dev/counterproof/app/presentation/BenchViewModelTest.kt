@@ -8,6 +8,8 @@ import dev.counterproof.app.data.repository.SessionRepository
 import dev.counterproof.app.data.repository.SettingsRepository
 import dev.counterproof.app.data.source.preferences.FakeUserPreferences
 import dev.counterproof.app.domain.model.CaseSource
+import dev.counterproof.app.domain.model.LaneInfo
+import dev.counterproof.app.domain.model.LaneStatus
 import dev.counterproof.app.domain.usecase.ConcludeSessionUseCase
 import dev.counterproof.app.domain.usecase.SealWitnessUseCase
 import dev.counterproof.app.engine.debrief.AttemptGrade
@@ -730,5 +732,59 @@ class BenchViewModelTest {
         advanceUntilIdle()
         assertEquals(InspectorTab.Trace, e.vm.uiState.value.inspector)
         assertFalse(BenchEffect.OpenReplay(own) in e.effects)
+    }
+
+    @Test
+    fun `an arbitrate case opens on the rulings tab, asks its rulings to fuzz and shows lanes struck in room at once`() = runTest {
+        val e = env(extraCases = listOf("merge-intervals"))
+        e.holder.open("merge-intervals")
+        advanceUntilIdle()
+        val s = e.vm.uiState.value
+        assertTrue(s.isArbitrate)
+        assertEquals(InspectorTab.Rulings, s.inspector, "the Expanded Inspector opens on the Rulings")
+        assertTrue(s.lanes.none { it.struck })
+
+        // F off Expanded: the Rulings (the single fuzzer owner) get the request and the route is pushed.
+        e.send(BenchUiEvent.ToggleFuzz(AppWindowClass.Compact))
+        advanceUntilIdle()
+        assertEquals("merge-intervals", e.holder.fuzzToggle.value?.caseId)
+        assertEquals(listOf<BenchEffect>(BenchEffect.OpenRulings("merge-intervals")), e.effects.filterIsInstance<BenchEffect.OpenRulings>())
+
+        // F on Expanded: the Rulings tab, nothing pushed.
+        e.send(BenchUiEvent.InspectorSelected(InspectorTab.Trace), BenchUiEvent.ToggleFuzz(AppWindowClass.Expanded))
+        assertEquals(InspectorTab.Rulings, e.vm.uiState.value.inspector)
+        assertEquals(1, e.effects.filterIsInstance<BenchEffect.OpenRulings>().size)
+        e.send(BenchUiEvent.OpenRulings(AppWindowClass.Medium))
+        assertEquals(2, e.effects.filterIsInstance<BenchEffect.OpenRulings>().size)
+
+        // A ruling strikes a lane in Room: the Bench shows it struck without running a fuzzer of its own.
+        e.db.caseRepository(main).setLaneStatus(LaneInfo.idOf("merge-intervals", 2), LaneStatus.STRUCK, "r1").getOrThrow()
+        advanceUntilIdle()
+        assertEquals(listOf(2), e.vm.uiState.value.lanes.filter { it.struck }.map { it.index })
+        e.db.caseRepository(main).resetLaneStatuses("merge-intervals").getOrThrow()
+        advanceUntilIdle()
+        assertTrue(e.vm.uiState.value.lanes.none { it.struck })
+
+        // Another case's Rulings are pushed, not shown in this Bench's tab.
+        e.send(BenchUiEvent.InspectorSelected(InspectorTab.Trace))
+        e.holder.inspect(InspectorRequest.Rulings("anagrams"))
+        advanceUntilIdle()
+        assertTrue(BenchEffect.OpenRulings("anagrams") in e.effects)
+        assertEquals(InspectorTab.Trace, e.vm.uiState.value.inspector)
+        e.holder.inspect(InspectorRequest.Rulings("merge-intervals"))
+        advanceUntilIdle()
+        assertEquals(InspectorTab.Rulings, e.vm.uiState.value.inspector)
+    }
+
+    @Test
+    fun `the fuzz key and open rulings do nothing on a refute case`() = runTest {
+        val e = opened()
+        e.send(BenchUiEvent.ToggleFuzz(AppWindowClass.Expanded), BenchUiEvent.OpenRulings(AppWindowClass.Compact))
+        advanceUntilIdle()
+
+        assertFalse(e.vm.uiState.value.isArbitrate)
+        assertNull(e.holder.fuzzToggle.value)
+        assertTrue(e.effects.none { it is BenchEffect.OpenRulings })
+        assertEquals(InspectorTab.Trace, e.vm.uiState.value.inspector)
     }
 }

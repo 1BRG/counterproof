@@ -47,11 +47,14 @@ import dev.counterproof.app.presentation.navigation.CapsuleScreenRoute
 import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
 import dev.counterproof.app.presentation.navigation.LocalNavigator
 import dev.counterproof.app.presentation.navigation.ReplayScreenRoute
+import dev.counterproof.app.presentation.navigation.RulingsScreenRoute
 import dev.counterproof.app.presentation.navigation.rememberInspectorRouter
 import dev.counterproof.app.presentation.screens.capsule.CapsulePanel
 import dev.counterproof.app.presentation.screens.capsule.CapsuleViewModel
 import dev.counterproof.app.presentation.screens.debrief.DebriefPanel
 import dev.counterproof.app.presentation.screens.debrief.DebriefViewModel
+import dev.counterproof.app.presentation.screens.rulings.RulingsPanel
+import dev.counterproof.app.presentation.screens.rulings.RulingsViewModel
 import dev.counterproof.app.presentation.theme.BenchTokens
 import dev.counterproof.app.root.AppGlobalUiState
 import dev.counterproof.app.util.StoreDevice
@@ -88,6 +91,8 @@ fun BenchScreen(
 
                 is BenchEffect.OpenReplay -> navigator.navigate(ReplayScreenRoute(effect.witnessId))
 
+                is BenchEffect.OpenRulings -> navigator.navigate(RulingsScreenRoute(effect.caseId))
+
                 is BenchEffect.OpenDebrief -> if (currentWindowClass != AppWindowClass.Expanded) debriefSheet = effect.sessionId
 
                 // An empty id is Import mode, which is always pushed.
@@ -112,6 +117,10 @@ fun BenchScreen(
             capsule = { capsuleId ->
                 val capsule = koinViewModel<CapsuleViewModel>(key = "capsule:$capsuleId", parameters = { parametersOf(capsuleId) })
                 CapsulePanel(viewModel = capsule, onShowBench = {})
+            },
+            rulings = { caseId ->
+                val rulings = koinViewModel<RulingsViewModel>(key = "rulings:$caseId", parameters = { parametersOf(caseId) })
+                RulingsPanel(viewModel = rulings)
             },
         )
     }
@@ -215,8 +224,13 @@ private fun Modifier.ghostTakeOver(active: Boolean, onTakeOver: () -> Unit): Mod
         }
 }
 
-/** Maps a keyboard action to a Bench event; trace keys act on the recorded trace when there is one. */
+/**
+ * Maps a keyboard action to a Bench event; trace keys act on the recorded trace when there is one. While the Expanded
+ * Inspector shows the Rulings, S and D belong to the ruling deck (neither, right block) and pass through.
+ */
 private fun handleKey(action: BenchKeyAction, state: BenchUiState, windowClass: AppWindowClass, onUiEvent: (BenchUiEvent) -> Unit): Boolean {
+    val deckKeys = windowClass == AppWindowClass.Expanded && state.inspector == InspectorTab.Rulings && state.isArbitrate
+    if (deckKeys && (action == BenchKeyAction.Seal || action == BenchKeyAction.JumpToSplit)) return false
     val event = when (action) {
         BenchKeyAction.Run -> BenchUiEvent.RunPressed
         BenchKeyAction.Reduce -> BenchUiEvent.ReducePressed
@@ -224,7 +238,7 @@ private fun handleKey(action: BenchKeyAction, state: BenchUiState, windowClass: 
         BenchKeyAction.ImportCapsule -> BenchUiEvent.ImportCapsule
         BenchKeyAction.Undo -> BenchUiEvent.Undo
         BenchKeyAction.Redo -> BenchUiEvent.Redo
-        BenchKeyAction.Fuzz -> BenchUiEvent.ToggleFuzz
+        BenchKeyAction.Fuzz -> if (state.isArbitrate) BenchUiEvent.ToggleFuzz(windowClass) else null
         BenchKeyAction.Brushes -> BenchUiEvent.PanelSelected(BenchPanel.Probe)
         is BenchKeyAction.ToggleLane -> if (action.lane < state.lanes.size) BenchUiEvent.LaneVisibilityToggled(action.lane) else null
         else -> state.trace?.let { traceActionFor(action, it) }?.toBenchEvent()

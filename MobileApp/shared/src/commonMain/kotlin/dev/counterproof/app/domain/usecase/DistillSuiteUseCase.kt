@@ -29,6 +29,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -76,16 +77,25 @@ class DistillSuiteUseCase(
     private val engineDispatcher: CoroutineDispatcher,
     private val clock: () -> Long = ::nowEpochMillis,
     private val newId: () -> String = { Uuid.random().toString() },
+    /** Keeps the newest saved results in memory, so a suite reopened from the Ledger shows its matrix at once. */
+    private val cache: DistillResultCache? = null,
 ) {
-    suspend operator fun invoke(caseId: String, inputs: DistillInputs = DistillInputs()): Result<DistillSuiteResult> = try {
-        Result.success(distill(caseId, inputs))
+    /**
+     * Distills [caseId]. With [save] false nothing is stored (the result's suite id is fresh and unsaved): the Distill
+     * screen uses it to rebuild the matrix of a stored suite.
+     */
+    suspend operator fun invoke(caseId: String, inputs: DistillInputs = DistillInputs(), save: Boolean = true): Result<DistillSuiteResult> = try {
+        Result.success(distill(caseId, inputs, save))
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         Result.failure(e)
     }
 
-    private suspend fun distill(caseId: String, inputs: DistillInputs): DistillSuiteResult {
+    /** The cached result of the stored suite [suiteId], if this process distilled it. */
+    fun cached(suiteId: String): DistillSuiteResult? = cache?.get(suiteId)
+
+    private suspend fun distill(caseId: String, inputs: DistillInputs, save: Boolean): DistillSuiteResult {
         val spec = cases.loadSpec(caseId).getOrThrow() ?: throw NoSuchElementException("No case $caseId")
         val case = withContext(engineDispatcher) {
             when (val compiled = engine.compile(spec)) {
@@ -130,8 +140,12 @@ class DistillSuiteUseCase(
             kotlinSource = source,
             createdAt = clock(),
         )
-        suites.save(suite).getOrThrow()
-        return DistillSuiteResult(suite, result.matrix, result, source)
+        val out = DistillSuiteResult(suite, result.matrix, result, source)
+        if (save) {
+            suites.save(suite).getOrThrow()
+            cache?.put(out)
+        }
+        return out
     }
 
     companion object {
@@ -176,4 +190,18 @@ class DistillSuiteUseCase(
             }
         }.toString()
     }
+}
+
+/**
+ * The newest [capacity] saved Distill results by suite id (a Koin single). Room keeps only the suite's source and
+ * counts; the kill matrix and the greedy steps live here until the process ends.
+ */
+class DistillResultCache(private val capacity: Int = 8) {
+    @Volatile private var entries: List<DistillSuiteResult> = emptyList()
+
+    fun put(result: DistillSuiteResult) {
+        entries = (listOf(result) + entries.filter { it.suite.id != result.suite.id }).take(capacity)
+    }
+
+    fun get(suiteId: String): DistillSuiteResult? = entries.firstOrNull { it.suite.id == suiteId }
 }

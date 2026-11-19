@@ -7,7 +7,7 @@ import dev.counterproof.app.data.repository.InspectorRequest
 import org.koin.compose.koinInject
 
 /**
- * Opens Debrief, Capsule and Replay where the window class wants them (blueprint Section 7.1): on
+ * Opens Debrief, Capsule, Replay and Rulings where the window class wants them (blueprint Section 7.1): on
  * [AppWindowClass.Expanded] they are not pushed; the request goes to the Bench Inspector through
  * [BenchSessionHolder] and the Bench tab is shown with its own back stack popped to the Bench. Otherwise the route is
  * pushed with the [Navigator]. Any other route (and an empty Capsule id, which means Import) is always pushed.
@@ -40,6 +40,7 @@ class InspectorRouter(
             is DebriefScreenRoute -> InspectorRequest.Debrief(route.sessionId)
             is CapsuleScreenRoute -> route.capsuleId.takeIf { it.isNotEmpty() }?.let { InspectorRequest.Capsule(it) }
             is ReplayScreenRoute -> InspectorRequest.Replay(route.witnessId)
+            is RulingsScreenRoute -> InspectorRequest.Rulings(route.caseId)
             else -> null
         }
     }

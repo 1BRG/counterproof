@@ -255,22 +255,28 @@ class LedgerViewModelTest {
     }
 
     @Test
-    fun `events become effects for the host, and Open suite is a noted seam`() = runTest {
+    fun `events become effects for the host, and Open suite opens the Distill route on its case`() = runTest {
         val e = useCaseEnv(main)
         val vm = e.viewModel()
         val effects = effectsOf(vm)
+        e.db.suiteRepository(e.context).save(DistilledSuite("suite1", "longest-run", "[]", candidateCount = 2, obligationCount = 2, uncoverableCount = 0, kotlinSource = "", createdAt = 5)).getOrThrow()
         settle()
 
         vm.onUiEvent(LedgerUiEvent.OpenDebrief("s1"))
         vm.onUiEvent(LedgerUiEvent.OpenCapsule("cap1"))
         vm.onUiEvent(LedgerUiEvent.ImportCapsule)
-        settle()
-        assertEquals(listOf(LedgerEffect.OpenDebrief("s1"), LedgerEffect.OpenCapsule("cap1"), LedgerEffect.ImportCapsule), effects)
-
         vm.onUiEvent(LedgerUiEvent.OpenSuite("suite1"))
         settle()
-        assertEquals(LedgerViewModel.SUITE_SOON, vm.uiState.value.message)
-        assertEquals(3, effects.size, "no navigation for suites yet")
+        assertEquals(
+            listOf(LedgerEffect.OpenDebrief("s1"), LedgerEffect.OpenCapsule("cap1"), LedgerEffect.ImportCapsule, LedgerEffect.OpenSuite("longest-run", "suite1")),
+            effects,
+        )
+        assertNull(vm.uiState.value.message)
+
+        vm.onUiEvent(LedgerUiEvent.OpenSuite("gone"))
+        settle()
+        assertEquals(LedgerViewModel.SUITE_MISSING, vm.uiState.value.message)
+        assertEquals(4, effects.size, "an unknown suite does not navigate")
         vm.onUiEvent(LedgerUiEvent.MessageShown)
         assertNull(vm.uiState.value.message)
     }

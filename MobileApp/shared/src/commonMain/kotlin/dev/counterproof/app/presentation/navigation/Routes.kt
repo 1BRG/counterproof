@@ -52,4 +52,17 @@ data class DebriefScreenRoute(val sessionId: String) : ScreenRoute
 @SerialName("Capsule")
 data class CapsuleScreenRoute(val capsuleId: String = "") : ScreenRoute
 
+/** The Arbitrate ruling deck of a case (pushed on Compact and Medium; the Bench Inspector's Rulings tab on Expanded). */
+@Serializable
+@SerialName("Rulings")
+data class RulingsScreenRoute(val caseId: String) : ScreenRoute
+
+/**
+ * Distill: a fresh suite for [caseId], or the stored suite [suiteId] (from the Ledger) with a Re-distill action.
+ * Always pushed.
+ */
+@Serializable
+@SerialName("Distill")
+data class DistillScreenRoute(val caseId: String, val suiteId: String? = null) : ScreenRoute
+
 // Add new routes below — generate_screen.sh inserts here.

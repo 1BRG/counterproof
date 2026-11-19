@@ -21,6 +21,8 @@ import dev.counterproof.app.presentation.screens.capsule.CapsuleScreen
 import dev.counterproof.app.presentation.screens.capsule.CapsuleViewModel
 import dev.counterproof.app.presentation.screens.debrief.DebriefScreen
 import dev.counterproof.app.presentation.screens.debrief.DebriefViewModel
+import dev.counterproof.app.presentation.screens.distill.DistillScreen
+import dev.counterproof.app.presentation.screens.distill.DistillViewModel
 import dev.counterproof.app.presentation.screens.docket.DocketScreen
 import dev.counterproof.app.presentation.screens.docket.DocketViewModel
 import dev.counterproof.app.presentation.screens.lab.LabScreen
@@ -29,6 +31,8 @@ import dev.counterproof.app.presentation.screens.ledger.LedgerScreen
 import dev.counterproof.app.presentation.screens.ledger.LedgerViewModel
 import dev.counterproof.app.presentation.screens.replay.ReplayScreen
 import dev.counterproof.app.presentation.screens.replay.ReplayViewModel
+import dev.counterproof.app.presentation.screens.rulings.RulingsScreen
+import dev.counterproof.app.presentation.screens.rulings.RulingsViewModel
 import dev.counterproof.app.root.AppGlobalUiState
 import dev.counterproof.app.util.IncomingCapsuleBus
 import dev.counterproof.app.util.UiMessage
@@ -122,6 +126,7 @@ private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
             onOpenDebrief = { router.open(DebriefScreenRoute(it)) },
             onOpenCapsule = { router.open(CapsuleScreenRoute(it)) },
             onImportCapsule = { navigator.navigate(CapsuleScreenRoute("")) },
+            onOpenSuite = { caseId, suiteId -> navigator.navigate(DistillScreenRoute(caseId, suiteId)) },
         )
     }
 
@@ -145,6 +150,17 @@ private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
         val viewModel = koinViewModel<CapsuleViewModel>(parameters = { parametersOf(key.capsuleId) })
         val router = rememberInspectorRouter()
         CapsuleScreen(viewModel = viewModel, onBack = { navigator.goBack() }, onShowBench = { router.showBench() })
+    }
+
+    entry<RulingsScreenRoute> { key ->
+        val viewModel = koinViewModel<RulingsViewModel>(parameters = { parametersOf(key.caseId) })
+        RulingsScreen(viewModel = viewModel, onBack = { navigator.goBack() })
+    }
+
+    entry<DistillScreenRoute> { key ->
+        // Koin parameters are non-null: an empty suite id means "distill now".
+        val viewModel = koinViewModel<DistillViewModel>(parameters = { parametersOf(key.caseId, key.suiteId.orEmpty()) })
+        DistillScreen(viewModel = viewModel, onBack = { navigator.goBack() })
     }
 
     // Add new screen entries below — generate_screen.sh inserts here.

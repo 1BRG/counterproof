@@ -23,6 +23,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.screens.bench.BenchPreviewData
 import dev.counterproof.app.presentation.screens.bench.BenchScreen
@@ -31,6 +32,7 @@ import dev.counterproof.app.presentation.screens.bench.BenchUiState
 import dev.counterproof.app.presentation.screens.bench.DebriefSummaryUi
 import dev.counterproof.app.presentation.screens.bench.InspectorTab
 import dev.counterproof.app.presentation.screens.debrief.DebriefPreviewData
+import dev.counterproof.app.presentation.screens.debrief.DebriefRulingUi
 import dev.counterproof.app.presentation.screens.debrief.DebriefScreen
 import dev.counterproof.app.presentation.screens.debrief.DebriefUiEvent
 import dev.counterproof.app.presentation.screens.debrief.DebriefUiState
@@ -85,16 +87,43 @@ class DebriefScreenUiTest {
     }
 
     @Test
-    fun `seal, replay and next case emit their events, distill and bout are seams`() = runComposeUiTest {
+    fun `seal, replay, next case and distill emit their events, bout is a seam`() = runComposeUiTest {
         val events = debrief()
 
         onNodeWithText("Seal").performScrollTo().performClick()
         onNodeWithText("Open replay").performScrollTo().performClick()
         onNodeWithText("Next case").performScrollTo().performClick()
-        onNodeWithText("Distill · soon").performScrollTo().assertIsNotEnabled()
+        onNodeWithText("Distill").performScrollTo().assertIsEnabled().performClick()
         onNodeWithText("Bout · soon").performScrollTo().assertIsNotEnabled()
 
-        assertEquals(listOf(DebriefUiEvent.Seal, DebriefUiEvent.OpenReplay, DebriefUiEvent.NextCase), events)
+        assertEquals(listOf(DebriefUiEvent.Seal, DebriefUiEvent.OpenReplay, DebriefUiEvent.NextCase, DebriefUiEvent.Distill), events)
+    }
+
+    @Test
+    fun `an arbitrate debrief lists its rulings and shows matched truth only when revealed`() = runComposeUiTest {
+        val rulings = listOf(
+            DebriefRulingUi("r1", "[[0, 1], [1, 2]]", "0,1,2,4,5 | 3,6", "Kept block 1", guardTexts = listOf("Block 2 violates Idempotent"), struckLanes = listOf(3, 6)),
+            DebriefRulingUi("r2", "[[0, 0]]", "0,1 | 2", "Both acceptable"),
+        )
+        var state by mutableStateOf(DebriefPreviewData.concluded.copy(claim = ClaimKind.ARBITRATE, rulings = rulings, caseClosed = false))
+        setContent {
+            AppTheme(isDarkMode = true) {
+                DebriefScreen(uiState = state, onUiEvent = {}, windowClass = AppWindowClass.Compact)
+            }
+        }
+
+        onNodeWithText("Rulings (2)").performScrollTo().assertIsDisplayed()
+        onNodeWithContentDescription("Ruling 1").performScrollTo()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Kept block 1"))
+        onNodeWithText("⚠ Block 2 violates Idempotent", useUnmergedTree = true).assertExists()
+        onNodeWithText("Whether each ruling matched the truth shows once the case is closed.").performScrollTo().assertIsDisplayed()
+
+        state = state.copy(caseClosed = true, rulings = rulings.mapIndexed { i, r -> if (i == 0) r.copy(matchedTruth = true) else r })
+        waitForIdle()
+        onNodeWithContentDescription("Ruling 1").performScrollTo()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Kept block 1 · Matched the truth"))
+        onNodeWithContentDescription("Ruling 2")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Both acceptable"))
     }
 
     @Test

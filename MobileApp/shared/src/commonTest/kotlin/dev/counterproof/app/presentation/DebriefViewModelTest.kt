@@ -5,6 +5,9 @@ package dev.counterproof.app.presentation
 import dev.counterproof.app.data.repository.BenchSessionHolder
 import dev.counterproof.app.domain.model.CaseSource
 import dev.counterproof.app.domain.model.SessionOutcome
+import dev.counterproof.app.domain.usecase.ArbitrateDecision
+import dev.counterproof.app.domain.usecase.ArbitrateTestEnv.Companion.awaitClass
+import dev.counterproof.app.domain.usecase.ArbitrateUseCase
 import dev.counterproof.app.domain.usecase.ConcludeSessionUseCase
 import dev.counterproof.app.domain.usecase.SealWitnessUseCase
 import dev.counterproof.app.domain.usecase.UseCaseTestEnv
@@ -38,6 +41,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * The Debrief on a real concluded `longest-run` session (real engine, real repositories over in-memory DAOs): grades,
@@ -247,6 +251,48 @@ class DebriefViewModelTest {
         assertNull(s.ratingAfter)
         assertNull(s.rigorDelta)
         assertFalse(s.canSeal)
+    }
+
+    @Test
+    fun `an arbitrate session lists its rulings, hides matched truth until the case is closed and opens distill`() = runTest(timeout = 3.minutes) {
+        val e = env()
+        val merge = "merge-intervals"
+        e.use.cases.install(CaseFixtures.loadSpec(merge), CaseSource.BUNDLED, corpusVersion = 3, sortOrder = 1, createdAt = 0).getOrThrow()
+        val rulings = e.use.db.rulingRepository(main)
+        var ids = 0
+        val arbitrate = ArbitrateUseCase(e.use.engine, e.use.cases, rulings, e.use.sessions, e.use.witnesses, engineDispatcher = main, platform = "desktop-jvm", clock = { e.use.now }, newId = { "r${++ids}" })
+        val session = arbitrate.open(merge, seed = 7) { it.copy(batchSize = 64, batchesPerEpoch = 4, maxEpochs = 40) }.getOrThrow()
+        val cls = session.awaitClass { open -> open.firstOrNull { it.partition.blocks.size >= 2 } }
+        val keep = cls.partition.blockOf(0)
+        session.rule(cls.id, ArbitrateDecision.Block(keep)).getOrThrow()
+        val sid = assertNotNull(session.sessionId)
+        fun viewModel() = DebriefViewModel(sid, e.use.sessions, e.use.witnesses, e.use.cases, e.use.ratings, e.sealer, e.holder, rulings)
+
+        val open = viewModel()
+        val effects = effectsOf(open)
+        advanceUntilIdle()
+
+        var s = open.uiState.value
+        assertEquals(ClaimKind.ARBITRATE, s.claim)
+        assertTrue(s.isArbitrate)
+        assertFalse(s.caseClosed)
+        val ruling = s.rulings.single()
+        assertEquals("Kept block ${keep + 1}", ruling.decision)
+        assertEquals(cls.partition.blocks.joinToString(" | ") { it.joinToString(",") }, ruling.partition)
+        assertEquals((0..6).filter { it !in cls.partition.blocks[keep] }, ruling.struckLanes)
+        assertNull(ruling.matchedTruth, "the stored truth is hidden before the case is closed")
+        assertEquals(true, rulings.byCase(merge).getOrThrow().single().matchedTruth, "it is stored")
+
+        open.onUiEvent(DebriefUiEvent.Distill)
+        advanceUntilIdle()
+        assertEquals(listOf<DebriefEffect>(DebriefEffect.OpenDistill(merge)), effects)
+
+        e.use.cases.markClosed(merge, at = e.use.now, efficiency = null).getOrThrow()
+        val closed = viewModel()
+        advanceUntilIdle()
+        s = closed.uiState.value
+        assertTrue(s.caseClosed)
+        assertEquals(true, s.rulings.single().matchedTruth, "revealed once the case is closed")
     }
 
     @Test

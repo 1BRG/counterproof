@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dev.counterproof.app.data.repository.BenchSessionHolder
 import dev.counterproof.app.data.repository.CaseRepository
 import dev.counterproof.app.data.repository.RatingRepository
+import dev.counterproof.app.data.repository.RulingRepository
 import dev.counterproof.app.data.repository.SessionRepository
 import dev.counterproof.app.data.repository.WitnessRepository
 import dev.counterproof.app.domain.model.BenchSession
@@ -19,6 +20,7 @@ import dev.counterproof.app.engine.debrief.AttemptFacts
 import dev.counterproof.app.engine.debrief.AttemptGrade
 import dev.counterproof.app.engine.probe.ProbeSize
 import dev.counterproof.app.engine.rating.RatingBands
+import dev.counterproof.app.presentation.components.rulings.RulingText
 import dev.counterproof.app.presentation.screens.bench.state.RunController
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -43,7 +45,11 @@ import kotlin.math.roundToInt
  *
  * Events: [DebriefUiEvent.Seal] seals the session's best witness and asks the host to open the capsule;
  * [DebriefUiEvent.NextCase] opens the next unsolved case in corpus order (else the next case) through
- * [BenchSessionHolder]; [DebriefUiEvent.OpenReplay] asks the host to replay the witness. Distill and Bout are seams.
+ * [BenchSessionHolder]; [DebriefUiEvent.OpenReplay] asks the host to replay the witness; [DebriefUiEvent.Distill] asks
+ * it to open Distill for the case. Bout is a seam.
+ *
+ * Arbitrate sessions list their rulings from [rulings] (this session's, oldest first), each masked through
+ * `Ruling.revealedIf(caseClosed)` so the stored truth never shows before the case is closed.
  */
 class DebriefViewModel(
     private val sessionId: String,
@@ -53,6 +59,7 @@ class DebriefViewModel(
     private val ratings: RatingRepository,
     private val sealWitness: SealWitnessUseCase,
     private val benchSession: BenchSessionHolder,
+    private val rulings: RulingRepository? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(DebriefUiState(sessionId = sessionId))
     val uiState: StateFlow<DebriefUiState> = _uiState.asStateFlow()
@@ -72,8 +79,10 @@ class DebriefViewModel(
 
             DebriefUiEvent.NextCase -> viewModelScope.launch { openNextCase() }
 
-            // Seams: Distill lands with Epic 8, Bouts with Epic 10; Back is the host's.
-            DebriefUiEvent.Distill, DebriefUiEvent.StartBout, DebriefUiEvent.Back -> Unit
+            DebriefUiEvent.Distill -> _uiState.value.caseId?.let { _effects.trySend(DebriefEffect.OpenDistill(it)) }
+
+            // Seam: Bouts land with Epic 10; Back is the host's.
+            DebriefUiEvent.StartBout, DebriefUiEvent.Back -> Unit
         }
     }
 
@@ -95,6 +104,11 @@ class DebriefViewModel(
         val caseFirst = manifest?.resilience?.let { RatingSnapshot(it, 0.0, 0.0) }
         val (resilienceBefore, resilienceAfter) = ratingAround(RatingRepository.caseActorId(session.caseId), firstBefore = caseFirst) ?: (null to null)
         val reference = manifest?.referenceWitness
+        // Stored truth is shown only once the case is closed (blueprint Section 4.5).
+        val closed = summary?.isClosed == true
+        val ruled = rulings?.byCase(session.caseId)?.getOrNull().orEmpty()
+            .filter { it.sessionId == sessionId }
+            .map { it.revealedIf(closed) }
 
         _uiState.update {
             it.copy(
@@ -132,6 +146,18 @@ class DebriefViewModel(
                 witnessId = best?.id,
                 referenceWitness = reference?.let { r -> RunController.probeText(r) },
                 referenceElements = reference?.let { r -> ProbeSize.of(r).elements },
+                caseClosed = closed,
+                rulings = ruled.map { r ->
+                    DebriefRulingUi(
+                        id = r.id,
+                        representative = RunController.probeText(r.representative),
+                        partition = RulingText.partitionText(r.partition.blocks),
+                        decision = RulingText.decisionText(r),
+                        guardTexts = RulingText.guardTexts(r.guardFlags.map { f -> f.blockIndex to f.guard }),
+                        struckLanes = r.struckLanes,
+                        matchedTruth = r.matchedTruth,
+                    )
+                },
             )
         }
     }

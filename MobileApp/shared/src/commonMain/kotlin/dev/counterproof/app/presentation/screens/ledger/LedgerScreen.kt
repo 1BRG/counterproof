@@ -73,7 +73,8 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * The Ledger tab. Effects go to the host: [onOpenDebrief] and [onOpenCapsule] (through the Inspector router, so they
- * land in the Bench Inspector on Expanded) and [onImportCapsule]. A seam note shows as a snackbar.
+ * land in the Bench Inspector on Expanded), [onImportCapsule] and [onOpenSuite] (the Distill route). A note shows as a
+ * snackbar.
  */
 @Composable
 fun LedgerScreen(
@@ -81,18 +82,21 @@ fun LedgerScreen(
     onOpenDebrief: (sessionId: String) -> Unit,
     onOpenCapsule: (capsuleId: String) -> Unit,
     onImportCapsule: () -> Unit,
+    onOpenSuite: (caseId: String, suiteId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val openDebrief by rememberUpdatedState(onOpenDebrief)
     val openCapsule by rememberUpdatedState(onOpenCapsule)
     val importCapsule by rememberUpdatedState(onImportCapsule)
+    val openSuite by rememberUpdatedState(onOpenSuite)
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
                 is LedgerEffect.OpenDebrief -> openDebrief(effect.sessionId)
                 is LedgerEffect.OpenCapsule -> openCapsule(effect.capsuleId)
                 LedgerEffect.ImportCapsule -> importCapsule()
+                is LedgerEffect.OpenSuite -> openSuite(effect.caseId, effect.suiteId)
             }
         }
     }

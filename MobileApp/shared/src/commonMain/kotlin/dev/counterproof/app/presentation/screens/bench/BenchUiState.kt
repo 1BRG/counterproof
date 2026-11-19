@@ -13,7 +13,10 @@ import dev.counterproof.app.presentation.components.replay.TraceAction
 import dev.counterproof.app.presentation.components.replay.TraceUi
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 
-/** The Bench screen (blueprint Section 7.1). `fuzz` (Epic 8) joins when its engine lands. */
+/**
+ * The Bench screen (blueprint Section 7.1). Arbitrate cases are fuzzed and ruled in the Rulings (the Inspector's
+ * Rulings tab on Expanded, a pushed route otherwise); the Bench shows their struck lanes live from Room.
+ */
 data class BenchUiState(
     val loading: Boolean = true,
     val case: CaseHeaderUi? = null,
@@ -52,6 +55,9 @@ data class BenchUiState(
 ) {
     /** Seal needs a stored witness and an idle Bench. */
     val canSeal: Boolean get() = witness != null && busy == BenchBusy.Idle
+
+    /** The open case is fuzzed and ruled rather than probed by hand. */
+    val isArbitrate: Boolean get() = case?.claim == ClaimKind.ARBITRATE
 
     /** No case is open and nothing is loading. */
     val isEmpty: Boolean get() = !loading && case == null && error == null
@@ -214,8 +220,14 @@ sealed interface BenchUiEvent {
     /** Ctrl+O: open the Capsule screen in Import mode ([BenchEffect.OpenCapsule] with an empty id). */
     data object ImportCapsule : BenchUiEvent
 
-    /** Epic 8 (Arbitrate fuzzer). */
-    data object ToggleFuzz : BenchUiEvent
+    /**
+     * F on an Arbitrate case: asks the case's Rulings (the single owner of the live fuzzer) to start or pause, and shows
+     * them: the Inspector's Rulings tab on [AppWindowClass.Expanded], otherwise [BenchEffect.OpenRulings].
+     */
+    data class ToggleFuzz(val windowClass: AppWindowClass = AppWindowClass.Compact) : BenchUiEvent
+
+    /** The dock's "Open Rulings" on an Arbitrate case: the Rulings tab on Expanded, else [BenchEffect.OpenRulings]. */
+    data class OpenRulings(val windowClass: AppWindowClass = AppWindowClass.Compact) : BenchUiEvent
 
     /**
      * Opens Trace Replay: on [AppWindowClass.Expanded] the Inspector's Trace tab; otherwise the full Replay route of the
@@ -253,6 +265,9 @@ sealed interface BenchEffect {
     /** Push the Capsule route; an empty [capsuleId] opens it in Import mode. */
     data class OpenCapsule(val capsuleId: String) : BenchEffect
     data class OpenReplay(val witnessId: String) : BenchEffect
+
+    /** Push the Rulings route of [caseId] (Compact and Medium, or a case that is not the Bench's). */
+    data class OpenRulings(val caseId: String) : BenchEffect
     data class Message(val text: String) : BenchEffect
 }
 

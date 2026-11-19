@@ -45,7 +45,8 @@ import kotlin.math.roundToInt
  * - Stored capsules with their seal glyphs, and distilled suites.
  *
  * Events: [LedgerUiEvent.OpenDebrief], [LedgerUiEvent.OpenCapsule] and [LedgerUiEvent.ImportCapsule] become effects for
- * the host (which routes them through the Inspector router); [LedgerUiEvent.OpenSuite] is a seam until Distill.
+ * the host (which routes them through the Inspector router); [LedgerUiEvent.OpenSuite] becomes
+ * [LedgerEffect.OpenSuite] with the suite's case (the host pushes the Distill route).
  */
 class LedgerViewModel(
     private val ratings: RatingRepository,
@@ -82,8 +83,14 @@ class LedgerViewModel(
 
             LedgerUiEvent.ImportCapsule -> _effects.trySend(LedgerEffect.ImportCapsule)
 
-            // Seam: the suite viewer arrives with Distill (Epic 8).
-            is LedgerUiEvent.OpenSuite -> _uiState.update { it.copy(message = SUITE_SOON) }
+            is LedgerUiEvent.OpenSuite -> {
+                val suite = _uiState.value.suites.firstOrNull { it.id == event.suiteId }
+                if (suite != null) {
+                    _effects.trySend(LedgerEffect.OpenSuite(suite.caseId, suite.id))
+                } else {
+                    _uiState.update { it.copy(message = SUITE_MISSING) }
+                }
+            }
 
             LedgerUiEvent.MessageShown -> _uiState.update { it.copy(message = null) }
         }
@@ -133,7 +140,7 @@ class LedgerViewModel(
 
     companion object {
         const val RECENT_LIMIT = 20
-        const val SUITE_SOON = "Suites open in the Distill view, which is coming soon."
+        const val SUITE_MISSING = "That suite is no longer stored."
 
         fun rigorUi(snapshot: RatingSnapshot): RigorUi {
             val state = RatingState(snapshot.rating, snapshot.deviation, snapshot.volatility)

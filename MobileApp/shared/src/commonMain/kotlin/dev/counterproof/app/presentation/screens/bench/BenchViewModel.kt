@@ -16,6 +16,7 @@ import dev.counterproof.app.domain.model.LaneInfo
 import dev.counterproof.app.domain.model.SessionOutcome
 import dev.counterproof.app.domain.usecase.ConcludeSessionUseCase
 import dev.counterproof.app.domain.usecase.SealWitnessUseCase
+import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.engine.casefile.CompileOutcome
 import dev.counterproof.app.engine.casefile.CompiledCase
 import dev.counterproof.app.engine.debrief.AttemptGrade
@@ -262,8 +263,26 @@ class BenchViewModel(
 
             BenchUiEvent.TraceClearFork -> withOpen { it.trace.clearFork() }
 
-            // Seam: the Arbitrate fuzzer lands in Epic 8.
-            BenchUiEvent.ToggleFuzz -> Unit
+            is BenchUiEvent.ToggleFuzz -> {
+                val case = _uiState.value.case?.takeIf { _uiState.value.isArbitrate } ?: return
+                // The Rulings own the live fuzzer; the Bench only asks (a Rulings created later still picks it up).
+                sessionHolder.requestFuzzToggle(case.id)
+                showRulings(case.id, event.windowClass)
+            }
+
+            is BenchUiEvent.OpenRulings -> {
+                val case = _uiState.value.case?.takeIf { _uiState.value.isArbitrate } ?: return
+                showRulings(case.id, event.windowClass)
+            }
+        }
+    }
+
+    /** The Inspector's Rulings tab on Expanded; otherwise the pushed Rulings route. */
+    private fun showRulings(caseId: String, windowClass: AppWindowClass) {
+        if (windowClass == AppWindowClass.Expanded) {
+            _uiState.update { it.copy(inspector = InspectorTab.Rulings) }
+        } else {
+            _effects.trySend(BenchEffect.OpenRulings(caseId))
         }
     }
 
@@ -329,7 +348,16 @@ class BenchViewModel(
                 params = compiled.schema.params.mapIndexed { i, p ->
                     ParamUi(p.name, p.type, editor.probe.value.values[i], p.builderMax, controller.brushes(i).map { b -> BrushUi(b.id, b.label) })
                 },
+                // An Arbitrate case is ruled in the Rulings: the Expanded Inspector opens on them.
+                inspector = if (compiled.manifest.claim == ClaimKind.ARBITRATE) InspectorTab.Rulings else it.inspector,
             )
+        }
+        // Rulings strike lanes in Room while this case is open (the Rulings run the fuzzer): show them struck at once.
+        launch {
+            cases.observeLanes(id).collect { infos ->
+                val struck = infos.filter { it.isStruck }.mapTo(HashSet()) { it.ordinal }
+                _uiState.update { s -> s.copy(lanes = s.lanes.map { lane -> if (lane.struck == (lane.index in struck)) lane else lane.copy(struck = lane.index in struck) }) }
+            }
         }
         launch { controller.readings(editor.probe).collect { r -> _uiState.update { it.withReading(r, o::displayLine) } } }
         launch { controller.coarse.collect { c -> _uiState.update { it.copy(gauge = it.gauge.copy(coarse = c)) } } }
@@ -667,11 +695,17 @@ class BenchViewModel(
             _effects.trySend(BenchEffect.OpenReplay(request.witnessId))
             return
         }
+        // Likewise the Rulings tab holds the Bench's own Arbitrate case; another case's Rulings are pushed.
+        if (request is InspectorRequest.Rulings && !(_uiState.value.case?.id == request.caseId && _uiState.value.isArbitrate)) {
+            _effects.trySend(BenchEffect.OpenRulings(request.caseId))
+            return
+        }
         _uiState.update {
             when (request) {
                 is InspectorRequest.Debrief -> it.copy(lastSessionId = request.sessionId, inspector = InspectorTab.Debrief)
                 is InspectorRequest.Capsule -> it.copy(lastCapsuleId = request.capsuleId, inspector = InspectorTab.Capsule)
                 is InspectorRequest.Replay -> it.copy(inspector = InspectorTab.Trace)
+                is InspectorRequest.Rulings -> it.copy(inspector = InspectorTab.Rulings)
             }
         }
     }

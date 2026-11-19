@@ -63,16 +63,22 @@ import dev.counterproof.app.generated.resources.debrief_reference_witness
 import dev.counterproof.app.generated.resources.debrief_resilience_change
 import dev.counterproof.app.generated.resources.debrief_rigor_change
 import dev.counterproof.app.generated.resources.debrief_rigor_delta
+import dev.counterproof.app.generated.resources.debrief_rulings
 import dev.counterproof.app.generated.resources.debrief_seal
 import dev.counterproof.app.generated.resources.debrief_sealing
 import dev.counterproof.app.generated.resources.debrief_title
+import dev.counterproof.app.generated.resources.debrief_truth_hidden
 import dev.counterproof.app.generated.resources.debrief_unrated
 import dev.counterproof.app.generated.resources.debrief_your_witness
+import dev.counterproof.app.generated.resources.rulings_matched_truth
+import dev.counterproof.app.generated.resources.rulings_missed_truth
 import dev.counterproof.app.presentation.components.bench.GradeChip
 import dev.counterproof.app.presentation.components.common.MonoText
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.navigation.CapsuleScreenRoute
+import dev.counterproof.app.presentation.navigation.DistillScreenRoute
 import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
+import dev.counterproof.app.presentation.navigation.LocalNavigator
 import dev.counterproof.app.presentation.navigation.ReplayScreenRoute
 import dev.counterproof.app.presentation.navigation.rememberInspectorRouter
 import dev.counterproof.app.presentation.theme.BenchTokens
@@ -124,6 +130,7 @@ internal fun rememberDebriefShell(
     beforeNavigate: () -> Unit = {},
 ): (DebriefUiEvent) -> Unit {
     val router = rememberInspectorRouter()
+    val navigator = LocalNavigator.current
     val back by rememberUpdatedState(onBack)
     val showBench by rememberUpdatedState(onShowBench)
     val leave by rememberUpdatedState(beforeNavigate)
@@ -138,6 +145,12 @@ internal fun rememberDebriefShell(
                 is DebriefEffect.OpenCapsule -> {
                     leave()
                     router.open(CapsuleScreenRoute(effect.capsuleId))
+                }
+
+                // Distill is always pushed.
+                is DebriefEffect.OpenDistill -> {
+                    leave()
+                    navigator.navigate(DistillScreenRoute(effect.caseId))
                 }
 
                 DebriefEffect.ShowBench -> showBench()
@@ -187,6 +200,7 @@ fun DebriefContent(
     when (windowClass) {
         AppWindowClass.Compact -> Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Summary(uiState)
+            Rulings(uiState)
             Grades(uiState)
             Actions(uiState, onUiEvent)
         }
@@ -197,6 +211,7 @@ fun DebriefContent(
                 Actions(uiState, onUiEvent)
             }
             Column(Modifier.weight(0.55f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Rulings(uiState)
                 Grades(uiState)
             }
         }
@@ -319,6 +334,38 @@ private fun Grades(state: DebriefUiState) {
     }
 }
 
+/**
+ * Arbitrate sessions: each ruling with its representative, the vote, any guard flag and, once the case is closed and
+ * only for cases with stored truth, whether it matched.
+ */
+@Composable
+private fun Rulings(state: DebriefUiState) {
+    if (state.rulings.isEmpty()) return
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        MonoText(stringResource(Res.string.debrief_rulings, state.rulings.size), style = MonoType.caption)
+        state.rulings.forEachIndexed { i, r ->
+            val truth = r.matchedTruth?.let { stringResource(if (it) Res.string.rulings_matched_truth else Res.string.rulings_missed_truth) }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(BenchTokens.SurfaceRaised, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "Ruling ${i + 1}"
+                        stateDescription = listOfNotNull(r.decision, truth).joinToString(" · ")
+                    },
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                MonoText(r.representative, style = MonoType.value.copy(color = BenchTokens.TextPrimary), maxLines = 2)
+                MonoText(r.partition + " · " + r.decision + (if (r.struckLanes.isNotEmpty()) " · struck " + r.struckLanes.joinToString(", ") { "L$it" } else ""), style = MonoType.caption, maxLines = 2)
+                r.guardTexts.forEach { MonoText("⚠ $it", style = MonoType.caption.copy(color = BenchTokens.TextPrimary), maxLines = 1) }
+                truth?.let { MonoText(it, style = MonoType.caption.copy(color = BenchTokens.TextPrimary), maxLines = 1) }
+            }
+        }
+        if (!state.caseClosed) MonoText(stringResource(Res.string.debrief_truth_hidden), style = MonoType.caption, maxLines = 2)
+    }
+}
+
 @Composable
 private fun reducibleText(fraction: Float): String = stringResource(Res.string.debrief_reducible, "${(fraction * 100).roundToInt()}%")
 
@@ -342,10 +389,10 @@ private fun Actions(state: DebriefUiState, onUiEvent: (DebriefUiEvent) -> Unit) 
         OutlinedButton(onClick = { onUiEvent(DebriefUiEvent.NextCase) }, enabled = state.caseId != null, modifier = touch) {
             Text(stringResource(Res.string.debrief_next_case), style = MonoType.value, color = BenchTokens.TextPrimary)
         }
-        // Seams: Distill (Epic 8) and Bouts (Epic 10).
-        OutlinedButton(onClick = { onUiEvent(DebriefUiEvent.Distill) }, enabled = false, modifier = touch) {
-            Text(stringResource(Res.string.debrief_distill), style = MonoType.value)
+        OutlinedButton(onClick = { onUiEvent(DebriefUiEvent.Distill) }, enabled = state.canDistill, modifier = touch) {
+            Text(stringResource(Res.string.debrief_distill), style = MonoType.value, color = BenchTokens.TextPrimary)
         }
+        // Seam: Bouts (Epic 10).
         OutlinedButton(onClick = { onUiEvent(DebriefUiEvent.StartBout) }, enabled = false, modifier = touch) {
             Text(stringResource(Res.string.debrief_bout), style = MonoType.value)
         }
