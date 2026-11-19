@@ -15,6 +15,7 @@ import dev.counterproof.app.engine.capsule.VerifyOutcome
 import dev.counterproof.app.presentation.components.capsule.CapsuleCardUi
 import dev.counterproof.app.presentation.components.capsule.CapsuleLaneUi
 import dev.counterproof.app.presentation.components.capsule.CapsuleVerifyStatus
+import dev.counterproof.app.presentation.components.common.VisibleSource
 import dev.counterproof.app.util.AppUtil
 import dev.counterproof.app.util.Platform
 import dev.counterproof.app.util.getPlatform
@@ -130,6 +131,8 @@ class CapsuleViewModel(
     }
 
     private fun import(raw: String) {
+        // One import at a time: two concurrent imports of one token would both miss the dedupe and store it twice.
+        if (_uiState.value.importBusy) return
         val text = raw.trim()
         when {
             text.isEmpty() -> {
@@ -185,7 +188,8 @@ class CapsuleViewModel(
                                 role = lane.role,
                                 sealed = lane.sealed,
                                 expanded = i in expanded,
-                                lines = lane.source.trimEnd().lines(),
+                                // Shown without `//@target` (Section 6.2); the embedded source stays as sealed.
+                                lines = VisibleSource.linesOf(lane.source),
                                 steps = proof.expected.firstOrNull { it.lane == i }?.steps,
                             )
                         },

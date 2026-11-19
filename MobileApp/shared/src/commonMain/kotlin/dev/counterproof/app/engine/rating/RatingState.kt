@@ -12,14 +12,14 @@ data class RatingState(
     val volatility: Double = DEFAULT_VOLATILITY,
     val lastPlayedDay: Long = 0L,
 ) {
-    /** The displayed rating: `round(r)`. */
-    val displayRating: Int get() = rating.roundToLong().coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
+    /** The displayed rating: `round(r)` (0 for NaN, which `roundToLong` would throw on; the band is then Observer). */
+    val displayRating: Int get() = if (rating.isNaN()) 0 else rating.roundToLong().coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
 
-    /** The displayed deviation: `round(RD)`. */
-    val displayDeviation: Int get() = deviation.roundToLong().coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+    /** The displayed deviation: `round(RD)` (350 for NaN, like Glicko-2's clamp). */
+    val displayDeviation: Int get() = if (deviation.isNaN()) DEFAULT_DEVIATION.toInt() else deviation.roundToLong().coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
 
-    /** True while `RD > 110`: the rating is shown with a question mark. */
-    val isProvisional: Boolean get() = deviation > PROVISIONAL_DEVIATION
+    /** True while `RD > 110` (or RD is NaN): the rating is shown with a question mark. */
+    val isProvisional: Boolean get() = !(deviation <= PROVISIONAL_DEVIATION)
 
     /** `"1464"`, or `"1464?"` while provisional. */
     val displayText: String get() = if (isProvisional) "$displayRating?" else "$displayRating"

@@ -13,6 +13,7 @@ import dev.counterproof.app.engine.slice.Slice
 import dev.counterproof.app.engine.slice.WatchRef
 import dev.counterproof.app.engine.vm.trace.StepLog
 import dev.counterproof.app.engine.vm.trace.StepSnapshot
+import dev.counterproof.app.presentation.components.common.VisibleSource
 import dev.counterproof.app.presentation.components.replay.ForkUi
 import dev.counterproof.app.presentation.components.replay.ForkableType
 import dev.counterproof.app.presentation.components.replay.HoverUi
@@ -42,8 +43,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.max
 
-/** How a recorded lane is shown: its label, and whether its locals stay hidden (sealed and the case still open). */
-data class TraceLaneSpec(val index: Int, val label: String, val sealed: Boolean, val struck: Boolean = false)
+/**
+ * How a recorded lane is shown: its label, whether its locals stay hidden (sealed and the case still open), and its
+ * [source] as displayed, so every line the trace reports is numbered like the visible (directive-free) source.
+ */
+data class TraceLaneSpec(
+    val index: Int,
+    val label: String,
+    val sealed: Boolean,
+    val struck: Boolean = false,
+    val source: VisibleSource = VisibleSource.Identity,
+)
 
 /**
  * The Trace Replay state of one recorded run (blueprint Sections 4.4 and 7.2), shared by the Bench and the Replay
@@ -299,8 +309,10 @@ class TraceController(
     // ── Engine reads (engine dispatcher) ────────────────────────────────────────
 
     private fun build(run: RecordedRun, lanes: List<TraceLaneSpec>, selectedLane: Int?): TraceUi {
+        fun sourceOf(lane: Int) = lanes.firstOrNull { it.index == lane }?.source ?: VisibleSource.Identity
         val tracks = run.lanes.map { l ->
             val spec = lanes.firstOrNull { it.index == l.lane }
+            val source = sourceOf(l.lane)
             TraceLaneUi(
                 index = l.lane,
                 label = spec?.label ?: "Lane ${l.lane + 1}",
@@ -311,8 +323,8 @@ class TraceController(
                 struck = spec?.struck == true,
                 sealed = spec?.sealed == true,
                 scrubbable = l.scrubbable,
-                lineCounts = l.lineCounts,
-                lineHeat = l.lineHeat,
+                lineCounts = source.remapCounts(l.lineCounts),
+                lineHeat = source.remapHeat(l.lineHeat),
             )
         }
         val maxSteps = run.lanes.maxOf { it.steps }
@@ -320,9 +332,9 @@ class TraceController(
         val split = divergence?.let { d ->
             SplitUi(
                 kind = if (run.split is Split.State || run.split == null) SplitKind.STATE else RunController.splitKindOf(run.split),
-                text = d.what,
+                text = displayDivergenceText(d.what, d.laneA, d.laneB) { lane, line -> sourceOf(lane).displayLine(line) },
                 step = d.stepA,
-                line = d.line,
+                line = sourceOf(d.laneA).displayLine(d.line),
                 laneA = d.laneA,
                 laneB = d.laneB,
             )
@@ -339,11 +351,17 @@ class TraceController(
             scrubbable = run.lanes.all { it.scrubbable },
             selectedLane = selected,
             split = split,
-            slice = sliceOf(run, selected, enabled = false, masks = masks),
+            slice = sliceOf(run, selected, enabled = false, masks = masks, source = sourceOf(selected)),
         )
     }
 
-    private fun sliceOf(run: RecordedRun, lane: Int, enabled: Boolean, masks: Map<Int, Slice>): SliceUi? {
+    private fun sliceOf(
+        run: RecordedRun,
+        lane: Int,
+        enabled: Boolean,
+        masks: Map<Int, Slice>,
+        source: VisibleSource = specOf(lane)?.source ?: VisibleSource.Identity,
+    ): SliceUi? {
         val l = run.lane(lane) ?: return null
         val s = l.defaultSlice ?: return null
         val params = run.case.schema.params
@@ -353,8 +371,8 @@ class TraceController(
             lane = lane,
             stepCount = s.stepCount,
             totalSteps = l.steps,
-            lines = s.lines,
-            totalLines = l.lineCounts.count { it.value > 0 },
+            lines = source.remapLines(s.lines),
+            totalLines = source.remapCounts(l.lineCounts).count { it.value > 0 },
             inputs = inputs,
             inputLabels = inputs.map { inputLabel(it, params.getOrNull(it.param)?.name ?: "p${it.param}", params.getOrNull(it.param)?.type) },
             criterion = s.criterion,
@@ -392,7 +410,7 @@ class TraceController(
             label = label,
             step = snap.step,
             functionName = snap.functionName,
-            line = snap.line,
+            line = (spec?.source ?: VisibleSource.Identity).displayLine(snap.line) ?: 0,
             callStack = snap.callStack,
             returnValue = if (sealed) null else snap.returnValue,
             trap = trap,
@@ -431,6 +449,34 @@ class TraceController(
             type is ParamType.IntP || type is ParamType.LongP || type is ParamType.BoolP || type == null -> name
             type is ParamType.StrP -> "$name.length"
             else -> "$name.size"
+        }
+
+        private val DIVERGENCE_LINE = Regex("""lane (\d+) continued at line (\d+)|\(line (\d+)\)|line (\d+)""")
+
+        /**
+         * A first-divergence sentence ([dev.counterproof.app.engine.slice.FirstDivergence]) with every source line
+         * renumbered through [displayLine]: `(line N)` names lane [laneA] then [laneB], `lane X continued at line N`
+         * lane X, and any other `line N` lane [laneA]. A line with no display number keeps its original one.
+         */
+        fun displayDivergenceText(text: String, laneA: Int, laneB: Int, displayLine: (lane: Int, line: Int) -> Int?): String {
+            var parenthesised = 0
+            fun map(lane: Int, digits: String): String {
+                val line = digits.toIntOrNull() ?: return digits
+                return (displayLine(lane, line) ?: line).toString()
+            }
+            return DIVERGENCE_LINE.replace(text) { m ->
+                val g = m.groupValues
+                when {
+                    g[1].isNotEmpty() -> {
+                        val lane = g[1].toIntOrNull()
+                        "lane ${g[1]} continued at line ${if (lane == null) g[2] else map(lane, g[2])}"
+                    }
+
+                    g[3].isNotEmpty() -> "(line ${map(if (parenthesised++ == 0) laneA else laneB, g[3])})"
+
+                    else -> "line ${map(laneA, g[4])}"
+                }
+            }
         }
 
         /** The source line of every step of [log], read through [lane]'s chunk. */

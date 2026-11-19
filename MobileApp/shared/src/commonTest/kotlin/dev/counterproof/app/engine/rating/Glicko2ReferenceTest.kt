@@ -132,4 +132,79 @@ class Glicko2ReferenceTest {
         assertEquals("Red-Teamer", RatingBand.RedTeamer.label)
         assertEquals(RatingBand.Observer, RatingBands.of(Double.NaN))
     }
+
+    // ── Audit of Epic 7 ─────────────────────────────────────────────────────────
+
+    private fun assertSane(state: RatingState, what: String) {
+        assertTrue(state.rating.isFinite(), "$what: rating ${state.rating}")
+        assertTrue(state.deviation.isFinite() && state.deviation in Glicko2.MIN_DEVIATION..Glicko2.MAX_DEVIATION, "$what: RD ${state.deviation}")
+        assertTrue(state.volatility.isFinite() && state.volatility > 0.0, "$what: volatility ${state.volatility}")
+    }
+
+    @Test
+    fun `extreme but valid inputs stay finite and inside the deviation clamp`() {
+        val extremes = listOf(0.0, 3500.0, -5000.0, 1e6)
+        val deviations = listOf(30.0, 350.0)
+        for (r in extremes) {
+            for (rd in deviations) {
+                for (or in extremes) {
+                    for (ord in deviations) {
+                        for (s in listOf(0.0, 0.5, 1.0)) {
+                            val player = RatingState(r, rd, 0.06, lastPlayedDay = 20_000)
+                            for (today in listOf(19_000L, 20_000L, 20_400L)) {
+                                val after = glicko.update(player, RatingState(or, ord), s, today)
+                                assertSane(after, "r=$r rd=$rd vs $or/$ord s=$s day=$today")
+                                assertTrue(after.lastPlayedDay >= player.lastPlayedDay, "a clock going back never rewinds lastPlayedDay")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a damaged triple or result never turns a rating into NaN`() {
+        val opponent = RatingState(1500.0, 80.0)
+        for (bad in listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY)) {
+            assertSane(glicko.update(RatingState(bad, 200.0), opponent, 1.0, today = 10), "rating $bad")
+            assertSane(glicko.update(RatingState(1500.0, bad), opponent, 1.0, today = 10), "deviation $bad")
+            assertSane(glicko.update(RatingState(1500.0, 200.0, bad), opponent, 1.0, today = 10), "volatility $bad")
+            val ignored = glicko.update(RatingState(1500.0, 200.0, lastPlayedDay = 10), RatingState(bad, 80.0), 1.0, today = 10)
+            assertEquals(1500.0, ignored.rating, "an opponent that cannot be scored is not a game")
+            assertSane(ignored, "opponent $bad")
+        }
+        assertSane(glicko.update(RatingState(1500.0, 200.0, 0.0), opponent, 1.0, today = 10), "volatility 0")
+        val nanScore = glicko.update(RatingState(1500.0, 200.0, lastPlayedDay = 10), opponent, Double.NaN, today = 10)
+        assertEquals(1500.0, nanScore.rating, "a NaN score is not a game")
+        assertSane(nanScore, "NaN score")
+    }
+
+    @Test
+    fun `display values of a damaged state never throw`() {
+        val nan = RatingState(Double.NaN, Double.NaN)
+        assertEquals(0, nan.displayRating)
+        assertEquals(350, nan.displayDeviation)
+        assertTrue(nan.isProvisional)
+        assertEquals("0?", nan.displayText)
+        assertEquals(RatingBand.Observer, nan.band)
+    }
+
+    @Test
+    fun `a bundled case floor of 60 holds through hundreds of games`() {
+        var case = RatingState(1500.0, 80.0, lastPlayedDay = 1)
+        var lowest = Double.MAX_VALUE
+        repeat(300) { k ->
+            // Evenly matched draws (no surprise, so volatility stays low and RD keeps shrinking) and runs of losses.
+            val score = if (k < 200) 0.5 else 0.0
+            case = glicko.update(case, RatingState(case.rating, 30.0, lastPlayedDay = 1), score, today = 1, minDeviation = Glicko2.BUNDLED_CASE_MIN_DEVIATION)
+            lowest = minOf(lowest, case.deviation)
+            assertSane(case, "game $k")
+        }
+        assertTrue(lowest >= Glicko2.BUNDLED_CASE_MIN_DEVIATION, "the floor is never crossed: $lowest")
+        // At the floor, a game that would shrink RD further leaves it exactly at 60 (unclamped it would be ~59.9).
+        val atFloor = glicko.update(RatingState(1500.0, 60.0, lastPlayedDay = 1), RatingState(1500.0, 30.0), 0.5, today = 1, minDeviation = Glicko2.BUNDLED_CASE_MIN_DEVIATION)
+        assertEquals(Glicko2.BUNDLED_CASE_MIN_DEVIATION, atFloor.deviation, 1e-9)
+        assertTrue(glicko.update(RatingState(1500.0, 60.0, lastPlayedDay = 1), RatingState(1500.0, 30.0), 0.5, today = 1).deviation < 60.0)
+    }
 }

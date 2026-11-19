@@ -165,6 +165,23 @@ class CapsuleUseCaseTest {
     }
 
     @Test
+    fun `a capsule that does not verify here never matches the other platform, even with copied seals`() = runTest {
+        val e = env()
+        e.witness("s0", RAW, MINIMAL, isMinimal = true, id = "w")
+        val genuine = sealer(e, platform = desktop)("w").getOrThrow().proof
+        // The case's public reference seals for Android equal the genuine capsule's.
+        e.install(e.spec.copy(manifest = e.spec.manifest.copy(referenceSeals = mapOf(android to genuine.expected))))
+
+        // A forgery copies those seals onto lanes that do something else.
+        val forged = genuine.copy(lanes = genuine.lanes.map { it.copy(source = genuine.lanes[1].source) }, note = "forged")
+        val check = assertIs<CapsuleCheck.Checked>(verifier(e).importAndVerify(CapsuleCodec.encode(forged), desktop).getOrThrow())
+
+        assertFalse(check.outcome.isVerified, "the forged lanes do not reproduce the seals: ${check.outcome}")
+        assertFalse(check.matchesOtherPlatform, "unverified seals are only claims")
+        assertFalse(assertIs<CapsuleCheck.Checked>(verifier(e).verifyStored(check.capsule.id, desktop).getOrThrow()).matchesOtherPlatform)
+    }
+
+    @Test
     fun `verifying a stored capsule records the verdict, and a capsule from another VM is rejected`() = runTest {
         val e = env()
         e.witness("s0", RAW, MINIMAL, isMinimal = true, id = "w")

@@ -10,6 +10,7 @@ import dev.counterproof.app.domain.usecase.UseCaseTestEnv.Companion.ints
 import dev.counterproof.app.domain.usecase.UseCaseTestEnv.Companion.useCaseEnv
 import dev.counterproof.app.engine.debrief.AttemptGrade
 import dev.counterproof.app.engine.rating.RatingBands
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -71,6 +72,39 @@ class ConcludeSessionUseCaseTest {
         assertEquals(65, session.efficiency)
         assertEquals(1500.0, session.ratingBefore)
         assertEquals(after.rating, session.ratingAfter)
+    }
+
+    @Test
+    fun `a clock that went back never rewinds the rigor's last played day`() = runTest {
+        val e = env()
+        e.settings.update { it.copy(rigor = RatingSnapshot(1600.0, 120.0, 0.06), rigorLastDay = 150) }
+        val sid = e.start()
+        e.attempt(sid, 1, RAW)
+
+        // Day 100 is before the stored day 150 (the device clock was set back).
+        val c = e.useCase()(sid, SessionOutcome.WITNESS, e.now).getOrThrow()
+
+        assertTrue(c.rated)
+        assertEquals(150L, e.settings.current().rigorLastDay, "the next session must not see 50 phantom days of inactivity")
+        assertEquals(120.0, c.ratingBefore?.deviation)
+        assertTrue(c.ratingAfter!!.deviation < 120.0, "no inactivity growth was applied")
+    }
+
+    @Test
+    fun `concurrent conclusions of one session rate it once`() = runTest {
+        val e = env()
+        val sid = e.start()
+        e.attempt(sid, 1, RAW)
+        val useCase = e.useCase()
+
+        val first = async { useCase(sid, SessionOutcome.WITNESS, e.now).getOrThrow() }
+        val second = async { useCase(sid, SessionOutcome.ABANDONED, e.now).getOrThrow() }
+        val results = listOf(first.await(), second.await())
+
+        assertEquals(1, results.count { it.rated }, "the mutex lets one call rate; the other summarises")
+        assertEquals(1, results.count { it.alreadyConcluded })
+        assertEquals(2, e.db.ratingRows.value.size, "one Rigor row and one Resilience row")
+        assertTrue(results.all { it.outcome == SessionOutcome.WITNESS })
     }
 
     @Test

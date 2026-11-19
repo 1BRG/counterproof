@@ -35,6 +35,9 @@ class Glicko2(private val tau: Double = DEFAULT_TAU, private val epsilon: Double
      */
     fun update(player: RatingState, results: List<Pair<RatingState, Double>>, today: Long, minDeviation: Double = MIN_DEVIATION): RatingState {
         require(minDeviation in 0.0..MAX_DEVIATION) { "minDeviation must be in 0..$MAX_DEVIATION" }
+        val player = sanitize(player)
+        // A result that cannot be scored (non-finite opponent, NaN score) is not a game: it would turn the rating into NaN.
+        val results = results.filter { (opponent, score) -> !score.isNaN() && opponent.rating.isFinite() && opponent.deviation.isFinite() && opponent.deviation >= 0.0 }
         val mu = (player.rating - BASE_RATING) / SCALE
         val sigma = player.volatility
         val days = (today - player.lastPlayedDay).coerceIn(0L, MAX_INACTIVE_DAYS)
@@ -114,6 +117,17 @@ class Glicko2(private val tau: Double = DEFAULT_TAU, private val epsilon: Double
     }
 
     private fun clampDeviation(rd: Double, minDeviation: Double): Double = if (rd.isNaN()) MAX_DEVIATION else rd.coerceIn(minDeviation, MAX_DEVIATION)
+
+    /**
+     * A damaged stored triple (NaN or infinite rating, deviation or volatility, or a volatility that is not positive)
+     * would poison every later period; its broken parts restart from the defaults (rating 1500, RD 350, volatility 0.06).
+     */
+    private fun sanitize(state: RatingState): RatingState = RatingState(
+        rating = state.rating.takeIf { it.isFinite() } ?: BASE_RATING,
+        deviation = state.deviation.takeIf { it.isFinite() && it >= 0.0 } ?: MAX_DEVIATION,
+        volatility = state.volatility.takeIf { it.isFinite() && it > 0.0 } ?: RatingState.DEFAULT_VOLATILITY,
+        lastPlayedDay = state.lastPlayedDay,
+    )
 
     companion object {
         const val DEFAULT_TAU: Double = 0.5

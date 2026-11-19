@@ -6,6 +6,7 @@ import dev.counterproof.app.data.repository.CaseRepository
 import dev.counterproof.app.data.repository.WitnessRepository
 import dev.counterproof.app.engine.casefile.CompileOutcome
 import dev.counterproof.app.engine.run.BenchEngine
+import dev.counterproof.app.presentation.components.common.VisibleSource
 import dev.counterproof.app.presentation.components.replay.TraceAction
 import dev.counterproof.app.presentation.screens.bench.LaneUi
 import dev.counterproof.app.presentation.screens.bench.state.RunController
@@ -82,21 +83,24 @@ class ReplayViewModel(
         }
         val closed = summary?.isClosed == true
         val run = withContext(engineDispatcher) { engine.record(compiled, witness.minimalProbe) }
+        // `//@target` directives never reach the screen (blueprint Section 6.2); lines are renumbered without them.
+        val sources = compiled.lanes.map { lane -> VisibleSource.of(spec.laneSources[lane.index]) }
         val laneSpecs = compiled.lanes.map { lane ->
             val info = stored.firstOrNull { it.ordinal == lane.index }
-            TraceLaneSpec(lane.index, lane.label, sealed = lane.sealed && !closed, struck = info?.isStruck == true)
+            TraceLaneSpec(lane.index, lane.label, sealed = lane.sealed && !closed, struck = info?.isStruck == true, source = sources[lane.index])
         }
         val lanes = compiled.lanes.map { lane ->
             val info = stored.firstOrNull { it.ordinal == lane.index }
             val hidden = lane.sealed && !closed
+            val source = sources[lane.index]
             LaneUi(
                 index = lane.index,
                 label = lane.label,
                 role = lane.role,
                 sealed = lane.sealed,
                 struck = info?.isStruck == true,
-                lines = if (hidden) emptyList() else (info?.sourceText ?: spec.laneSources[lane.index]).trimEnd().lines(),
-                lineHeat = if (hidden) emptyList() else run.lane(lane.index)?.lineHeat.orEmpty(),
+                lines = if (hidden) emptyList() else source.lines,
+                lineHeat = if (hidden) emptyList() else source.remapHeat(run.lane(lane.index)?.lineHeat.orEmpty()),
             )
         }
         val model = trace.load(run, laneSpecs)

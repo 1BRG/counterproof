@@ -49,7 +49,7 @@ sealed interface CapsuleCheck {
  *   input, re-runs it, and stores it as [CapsuleOriginKind.IMPORTED]; importing a token already stored refreshes that
  *   row instead of adding a duplicate.
  *
- * Both compute `matchesOtherPlatform`: true iff the capsule's case is installed, its manifest has a `referenceSeals`
+ * Both compute `matchesOtherPlatform`: true iff the capsule verified here, its case is installed, its manifest has a `referenceSeals`
  * entry for a platform other than [currentPlatform][verifyStored], and every lane's seal (result, trap kind, steps,
  * fuel, both hash words) equals that entry. This is the cross-device proof without a second device. Repository
  * failures surface as `Result.failure`; capsule problems are [CapsuleCheck.Rejected] or a non-verified outcome.
@@ -74,7 +74,7 @@ class VerifyCapsuleUseCase(
             is CapsuleDecode.Decoded -> {
                 val outcome = withContext(engineDispatcher) { verifier.verify(decoded.capsule) }
                 val updated = capsules.updateVerification(stored.id, outcome.isVerified, CapsuleVerifier.describe(outcome)).getOrThrow() ?: stored
-                CapsuleCheck.Checked(updated, decoded.capsule, outcome, matchesOtherPlatform(decoded.capsule, currentPlatform))
+                CapsuleCheck.Checked(updated, decoded.capsule, outcome, matchesOtherPlatform(decoded.capsule, outcome, currentPlatform))
             }
         }
     }
@@ -107,13 +107,18 @@ class VerifyCapsuleUseCase(
                         createdAt = clock(),
                     ).also { capsules.save(it).getOrThrow() }
                 }
-                CapsuleCheck.Checked(stored, proof, outcome, matchesOtherPlatform(proof, currentPlatform), isNew = existing == null)
+                CapsuleCheck.Checked(stored, proof, outcome, matchesOtherPlatform(proof, outcome, currentPlatform), isNew = existing == null)
             }
         }
     }
 
-    /** See the class documentation; a case that is not installed (or cannot be read) never matches. */
-    private suspend fun matchesOtherPlatform(proof: ProofCapsule, currentPlatform: String): Boolean {
+    /**
+     * See the class documentation. Only a capsule that [outcome] verified here can match: its `expected` seals are
+     * otherwise just claims (anyone can copy a case's public `referenceSeals` into a capsule whose lanes do something
+     * else). A case that is not installed (or cannot be read) never matches.
+     */
+    private suspend fun matchesOtherPlatform(proof: ProofCapsule, outcome: VerifyOutcome, currentPlatform: String): Boolean {
+        if (!outcome.isVerified) return false
         val caseId = proof.caseId ?: return false
         val manifest = cases.loadSpec(caseId).getOrNull()?.manifest ?: return false
         return matchesOtherPlatform(manifest, proof.expected, currentPlatform)

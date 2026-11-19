@@ -16,7 +16,6 @@ import dev.counterproof.app.domain.model.LaneInfo
 import dev.counterproof.app.domain.model.SessionOutcome
 import dev.counterproof.app.domain.usecase.ConcludeSessionUseCase
 import dev.counterproof.app.domain.usecase.SealWitnessUseCase
-import dev.counterproof.app.engine.casefile.CaseSpec
 import dev.counterproof.app.engine.casefile.CompileOutcome
 import dev.counterproof.app.engine.casefile.CompiledCase
 import dev.counterproof.app.engine.debrief.AttemptGrade
@@ -27,6 +26,7 @@ import dev.counterproof.app.engine.run.BenchEngine
 import dev.counterproof.app.engine.run.RunOutcome
 import dev.counterproof.app.engine.shrink.ShrinkFrame
 import dev.counterproof.app.generated.resources.Res
+import dev.counterproof.app.presentation.components.common.VisibleSource
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.screens.bench.state.GhostReplayController
 import dev.counterproof.app.presentation.screens.bench.state.ProbeEditorState
@@ -39,6 +39,7 @@ import dev.counterproof.app.util.getPlatform
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -126,11 +127,16 @@ class BenchViewModel(
         var concluded: Boolean = false,
         /** Sealed lanes' source, revealed in the Lanes pane once the case closes. */
         val sealedLines: Map<Int, List<String>> = emptyMap(),
+        /** Each lane's source as shown (no `//@target`); engine line numbers go through it. */
+        val sources: Map<Int, VisibleSource> = emptyMap(),
         /** Where the builder restarts when the user takes over from a ghost (the script's opening probe). */
         var ghostReset: Probe? = null,
         /** The user has acted on this case: a ghost that is still loading must not start. */
         var touched: Boolean = false,
-    )
+    ) {
+        /** [line] of [lane] (original numbering) as numbered on screen. */
+        fun displayLine(lane: Int, line: Int): Int? = (sources[lane] ?: VisibleSource.Identity).displayLine(line)
+    }
 
     init {
         viewModelScope.launch {
@@ -300,26 +306,32 @@ class BenchViewModel(
         )
         val editor = ProbeEditorState(controller.initialProbe())
         val closed = summary?.isClosed == true
+        // Compiled from spec.laneSources, so the engine's line numbers are that text's; shown without `//@target`.
+        val sources = compiled.lanes.associate { lane -> lane.index to VisibleSource.of(spec.laneSources[lane.index]) }
         val laneSpecs = compiled.lanes.map { lane ->
-            TraceLaneSpec(lane.index, lane.label, sealed = lane.sealed && !closed, struck = laneInfos.firstOrNull { it.ordinal == lane.index }?.isStruck == true)
+            TraceLaneSpec(
+                lane.index,
+                lane.label,
+                sealed = lane.sealed && !closed,
+                struck = laneInfos.firstOrNull { it.ordinal == lane.index }?.isStruck == true,
+                source = sources.getValue(lane.index),
+            )
         }
         val trace = TraceController(engine, engineDispatcher, this)
-        val sealedLines = compiled.lanes.filter { it.sealed }.associate { lane ->
-            lane.index to (laneInfos.firstOrNull { it.ordinal == lane.index }?.sourceText ?: spec.laneSources[lane.index]).trimEnd().lines()
-        }
-        val o = OpenCase(controller, editor, this, trace, laneSpecs, lastCommitAt = clock(), sealedLines = sealedLines)
+        val sealedLines = compiled.lanes.filter { it.sealed }.associate { lane -> lane.index to sources.getValue(lane.index).lines }
+        val o = OpenCase(controller, editor, this, trace, laneSpecs, lastCommitAt = clock(), sealedLines = sealedLines, sources = sources)
         open = o
         _uiState.update {
             it.copy(
                 loading = false,
                 case = header(compiled, summary),
-                lanes = lanes(compiled, spec, laneInfos, closed = closed),
+                lanes = lanes(compiled, sources, laneInfos, closed = closed),
                 params = compiled.schema.params.mapIndexed { i, p ->
                     ParamUi(p.name, p.type, editor.probe.value.values[i], p.builderMax, controller.brushes(i).map { b -> BrushUi(b.id, b.label) })
                 },
             )
         }
-        launch { controller.readings(editor.probe).collect { r -> _uiState.update { it.withReading(r) } } }
+        launch { controller.readings(editor.probe).collect { r -> _uiState.update { it.withReading(r, o::displayLine) } } }
         launch { controller.coarse.collect { c -> _uiState.update { it.copy(gauge = it.gauge.copy(coarse = c)) } } }
         launch { trace.trace.collect { t -> _uiState.update { it.copy(trace = t) } } }
         launch { playIntroGhost(o, appSettings) }
@@ -351,7 +363,7 @@ class BenchViewModel(
         }
 
         override fun onRun(outcome: RunOutcome) {
-            if (open === o) _uiState.update { it.withReading(outcome.reading).copy(split = splitUi(o.controller.case, outcome)) }
+            if (open === o) _uiState.update { it.withReading(outcome.reading, o::displayLine).copy(split = splitUi(o.controller.case, outcome)) }
         }
 
         override fun onReduction(reduction: ReductionUi) {
@@ -421,7 +433,7 @@ class BenchViewModel(
             o.controller.reveal(lane)
             val probe = o.editor.probe.value
             val reading = o.controller.gauge(probe)
-            if (o.editor.probe.value == probe) _uiState.update { it.withReading(reading) }
+            if (o.editor.probe.value == probe) _uiState.update { it.withReading(reading, o::displayLine) }
         }
     }
 
@@ -445,7 +457,7 @@ class BenchViewModel(
             // A drag that started during the run already has its own reading; the committed one would be stale.
             val onBuilder = o.editor.probe.value == probe
             _uiState.update {
-                (if (onBuilder) it.withReading(commit.outcome.reading) else it).copy(
+                (if (onBuilder) it.withReading(commit.outcome.reading, o::displayLine) else it).copy(
                     busy = BenchBusy.Idle,
                     history = history(o),
                     split = splitUi(o.controller.case, commit.outcome),
@@ -479,7 +491,8 @@ class BenchViewModel(
             _uiState.update { s ->
                 s.copy(
                     lanes = s.lanes.map { lane ->
-                        val heat = if (lane.index in hidden) emptyList() else run.lane(lane.index)?.lineHeat.orEmpty()
+                        val source = o.sources[lane.index] ?: VisibleSource.Identity
+                        val heat = if (lane.index in hidden) emptyList() else source.remapHeat(run.lane(lane.index)?.lineHeat.orEmpty())
                         lane.copy(lineHeat = heat)
                     },
                     split = s.split?.let { split ->
@@ -517,28 +530,36 @@ class BenchViewModel(
         o.scope.launch {
             var last: ShrinkFrame? = null
             var index = 0
-            frames.collect { f ->
-                last = f
-                index++
-                _uiState.update { s ->
-                    s.copy(
-                        reduction = ReductionUi(
-                            probe = f.probe,
-                            previous = s.reduction?.probe,
-                            pass = f.pass,
-                            fromElements = attempt.elements,
-                            toElements = f.sizeAfter.elements,
-                            evaluations = f.evaluations,
-                            frame = index,
-                            done = f.done,
-                            minimal = f.minimal,
-                        ),
-                    )
+            try {
+                frames.collect { f ->
+                    last = f
+                    index++
+                    _uiState.update { s ->
+                        s.copy(
+                            reduction = ReductionUi(
+                                probe = f.probe,
+                                previous = s.reduction?.probe,
+                                pass = f.pass,
+                                fromElements = attempt.elements,
+                                toElements = f.sizeAfter.elements,
+                                evaluations = f.evaluations,
+                                frame = index,
+                                done = f.done,
+                                minimal = f.minimal,
+                            ),
+                        )
+                    }
+                    if (!f.done && !_uiState.value.reduceMotion && reductionFrameMillis > 0) delay(reductionFrameMillis)
                 }
-                if (!f.done && !_uiState.value.reduceMotion && reductionFrameMillis > 0) delay(reductionFrameMillis)
+            } catch (e: CancellationException) {
+                // The case was left mid-reduction (switched away, or the Bench emptied). The split still concludes the
+                // session as a witness, so keep the witness as far as the reduction got; this runs before the case
+                // switch concludes the session (collectLatest joins this scope first).
+                withContext(NonCancellable) { o.controller.recordInterruptedWitness(ordinal, last) }
+                throw e
             }
             val final = last ?: return@launch
-            val witness = o.controller.recordWitness(ordinal, final)
+            val witness = withContext(NonCancellable) { o.controller.recordWitness(ordinal, final) }
             o.editor.set(witness.minimalProbe)
             o.editor.commit()
             _uiState.update {
@@ -640,6 +661,12 @@ class BenchViewModel(
 
     /** An Inspector request from the [InspectorRouter][dev.counterproof.app.presentation.navigation.InspectorRouter]. */
     private fun showInInspector(request: InspectorRequest) {
+        // The Trace tab replays only this Bench's own witness. Another one (a Debrief opened from the Ledger for a
+        // different case or session) gets the pushed Replay screen instead of this case's trace.
+        if (request is InspectorRequest.Replay && _uiState.value.witness?.id != request.witnessId) {
+            _effects.trySend(BenchEffect.OpenReplay(request.witnessId))
+            return
+        }
         _uiState.update {
             when (request) {
                 is InspectorRequest.Debrief -> it.copy(lastSessionId = request.sessionId, inspector = InspectorTab.Debrief)
@@ -699,29 +726,29 @@ class BenchViewModel(
             )
         }
 
-        private fun lanes(case: CompiledCase, spec: CaseSpec, stored: List<LaneInfo>, closed: Boolean): List<LaneUi> = case.lanes.map { lane ->
+        private fun lanes(case: CompiledCase, sources: Map<Int, VisibleSource>, stored: List<LaneInfo>, closed: Boolean): List<LaneUi> = case.lanes.map { lane ->
             val info = stored.firstOrNull { it.ordinal == lane.index }
-            val source = info?.sourceText ?: spec.laneSources[lane.index]
             LaneUi(
                 index = lane.index,
                 label = lane.label,
                 role = lane.role,
                 sealed = lane.sealed,
                 struck = info?.isStruck == true,
-                lines = if (lane.sealed && !closed) emptyList() else source.trimEnd().lines(),
+                lines = if (lane.sealed && !closed) emptyList() else sources[lane.index]?.lines.orEmpty(),
             )
         }
 
         private fun List<ParamUi>.withProbe(probe: Probe): List<ParamUi> = mapIndexed { i, p -> probe.values.getOrNull(i)?.let { p.copy(value = it) } ?: p }
 
-        private fun BenchUiState.withReading(r: GaugeReading): BenchUiState = copy(
+        /** [r] on the Gauge; its gate line is renumbered like the visible source by [displayLine] (lane, line). */
+        private fun BenchUiState.withReading(r: GaugeReading, displayLine: (Int, Int) -> Int?): BenchUiState = copy(
             gauge = GaugeUi(
                 proximity = r.proximity,
                 gateIndex = r.gateIndex,
                 gateCount = r.gateCount,
                 gateText = r.gateText,
                 gateLane = r.gateLane,
-                gateLine = r.gateLine,
+                gateLine = r.gateLine?.let { line -> r.gateLane?.let { lane -> displayLine(lane, line) } ?: line },
                 targetKind = r.targetKind,
                 split = r.split,
                 valid = r.valid,

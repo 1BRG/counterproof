@@ -221,6 +221,21 @@ class RunController(
     }
 
     /**
+     * Stores committed witness [ordinal] when its reduction was interrupted (the case was left mid-reduction): as far as
+     * [reached] got if that frame still fails, else unreduced; never marked minimal. Null when [ordinal] did not split
+     * or a witness is already stored for it.
+     */
+    suspend fun recordInterruptedWitness(ordinal: Int, reached: ShrinkFrame?): Witness? {
+        val outcome = splitOutcomes[ordinal] ?: return null
+        val stored = witness
+        if (stored != null && stored.id == "${stored.sessionId}#w$ordinal") return null
+        val size = ProbeSize.of(outcome.probe)
+        val frame = reached?.takeIf { it.pass != BenchEngine.NOT_FAILING }?.copy(done = false, minimal = false)
+            ?: ShrinkFrame(outcome.probe, BenchEngine.NOT_FAILING, reached?.evaluations ?: 0, size, size, done = false, minimal = false)
+        return recordWitness(ordinal, frame)
+    }
+
+    /**
      * Concludes the Room session through [ConcludeSessionUseCase] (grades, Efficiency, Rigor and Resilience, closing
      * the case on a witness); null when no commit or Reveal ever opened one. Waits for an attempt or witness write in
      * progress (the controller's lock). The use case is idempotent, so a second call only summarises.

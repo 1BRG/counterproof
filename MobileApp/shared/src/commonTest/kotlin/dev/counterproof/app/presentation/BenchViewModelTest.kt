@@ -78,7 +78,12 @@ class BenchViewModelTest {
         val effects: List<BenchEffect>,
     )
 
-    private suspend fun TestScope.env(install: Boolean = true, autoReduce: Boolean = true, extraCases: List<String> = emptyList()): Env {
+    private suspend fun TestScope.env(
+        install: Boolean = true,
+        autoReduce: Boolean = true,
+        extraCases: List<String> = emptyList(),
+        reductionFrameMillis: Long = 0,
+    ): Env {
         val db = FakeBenchDatabase()
         val cases = db.caseRepository(main)
         if (install) {
@@ -118,7 +123,7 @@ class BenchViewModelTest {
             engineDispatcher = main,
             clock = { now++ },
             timeSource = TestTimeSource(),
-            reductionFrameMillis = 0,
+            reductionFrameMillis = reductionFrameMillis,
             autoReduce = autoReduce,
             // The first-launch ghost has its own tests (GhostReplayTest); these drive the Bench directly.
             readBytes = { error("no ghost in BenchViewModelTest") },
@@ -411,14 +416,14 @@ class BenchViewModelTest {
         assertEquals(4L, trace.split?.step, "the minimal witness diverges at step 4")
         assertEquals(4L, trace.playhead)
         assertEquals(4L, s.split?.step, "the Bench split gains the divergence step")
-        assertEquals(6, s.split?.line)
+        assertEquals(5, s.split?.line, "line 6 of lane_0.kite, numbered without its `//@target` line")
         assertTrue(s.builderHighlight.isEmpty(), "the Slice starts off")
 
         e.send(BenchUiEvent.TraceToggleSlice)
         advanceUntilIdle()
         val highlight = e.vm.uiState.value.builderHighlight
         assertTrue(InputRef(0, 0) in highlight && InputRef(0, 1) in highlight, "the builder outlines a[0] and a[1]: $highlight")
-        assertTrue(6 in e.vm.uiState.value.trace?.slice?.lines.orEmpty(), "the source pane keeps the diverging line lit")
+        assertTrue(5 in e.vm.uiState.value.trace?.slice?.lines.orEmpty(), "the source pane keeps the diverging line lit")
 
         e.send(BenchUiEvent.TraceSeek(1))
         advanceUntilIdle()
@@ -654,5 +659,76 @@ class BenchViewModelTest {
         e.send(BenchUiEvent.ImportCapsule)
         advanceUntilIdle()
         assertTrue(BenchEffect.OpenCapsule("") in e.effects)
+    }
+
+    // ── Audit of Epic 7 ─────────────────────────────────────────────────────────
+
+    @Test
+    fun `the source never shows a target directive and the gate line points at the guarded statement`() = runTest {
+        val e = opened()
+        e.send(BenchUiEvent.ProbeChanged(0, ints(3, 9, 4)))
+        advanceUntilIdle()
+
+        val s = e.vm.uiState.value
+        val lines = s.lanes[0].lines
+        assertTrue(lines.none { "@target" in it }, "Section 6.2: no //@target on screen: $lines")
+        assertEquals(CaseFixtures.loadSpec("longest-run").laneSources[0].trimEnd().lines().size - 1, lines.size, "only the directive line goes")
+        // The gate is the //@target on line 5 of lane_0.kite; it lights the `if` it guards (line 6 there, 5 on screen).
+        val gate = assertNotNull(s.gauge.gateLine)
+        assertEquals("if (a[i] >= a[i - 1]) {", lines[gate - 1].trim())
+
+        // Closing the case reveals the sealed reference, also without directives, and the trace uses visible numbers.
+        e.send(BenchUiEvent.ProbeChanged(0, ints(7, 3, 3, 9, 4, 4, 8, 1, 6)), BenchUiEvent.ProbeCommitted)
+        advanceUntilIdle()
+        val closed = e.vm.uiState.value
+        assertTrue(closed.lanes.all { lane -> lane.lines.none { "@target" in it } })
+        assertEquals(lines.size, closed.lanes[0].lineHeat.size, "line heat is indexed by visible line")
+        val trace = assertNotNull(closed.trace)
+        assertTrue(trace.lanes[0].lineCounts.keys.all { it in 1..lines.size }, "counts name visible lines: ${trace.lanes[0].lineCounts}")
+        assertEquals("if (a[i] >= a[i - 1]) {", lines[assertNotNull(closed.split?.line) - 1].trim())
+        assertEquals("if (a[i] >= a[i - 1]) {", lines[assertNotNull(trace.watch?.lane(0)?.line) - 1].trim(), "the playhead sits on the split")
+    }
+
+    @Test
+    fun `leaving a case mid-reduction still stores the witness before the session concludes`() = runTest {
+        val e = env(extraCases = listOf("mean-empty"), reductionFrameMillis = 220)
+        e.holder.open("longest-run")
+        advanceUntilIdle()
+        e.send(BenchUiEvent.ProbeChanged(0, ints(7, 3, 3, 9, 4, 4, 8, 1, 6)), BenchUiEvent.ProbeCommitted)
+        runCurrent() // the split commits and the paced reduction starts
+        assertEquals(BenchBusy.Reducing, e.vm.uiState.value.busy)
+
+        e.holder.open("mean-empty") // the Docket opens another case mid-reduction
+        advanceUntilIdle()
+
+        val session = e.db.sessions.value.getValue("s1")
+        assertEquals("WITNESS", session.outcome, "the split still solves the case")
+        val witness = e.db.witnesses.value.values.singleOrNull()
+        assertNotNull(witness, "the witness the reduction was working on is kept, so Debrief and Seal have it")
+        assertEquals("s1", witness.sessionId)
+        assertFalse(witness.isMinimal, "an interrupted reduction is never minimal")
+        assertEquals(Probe(ints(7, 3, 3, 9, 4, 4, 8, 1, 6)), ProbeJson.decode(witness.probeJson))
+        assertEquals("mean-empty", e.vm.uiState.value.case?.id)
+    }
+
+    @Test
+    fun `an inspector replay request for another witness pushes the replay instead of showing this trace`() = runTest {
+        val e = opened()
+        e.send(BenchUiEvent.ProbeChanged(0, ints(7, 3, 3, 9, 4, 4, 8, 1, 6)), BenchUiEvent.ProbeCommitted)
+        advanceUntilIdle()
+        e.send(BenchUiEvent.InspectorSelected(InspectorTab.Debrief))
+        val own = assertNotNull(e.vm.uiState.value.witness).id
+
+        // A Debrief opened from the Ledger (another case's session) asks to replay its witness.
+        e.holder.inspect(InspectorRequest.Replay("other#w1"))
+        advanceUntilIdle()
+        assertTrue(BenchEffect.OpenReplay("other#w1") in e.effects)
+        assertEquals(InspectorTab.Debrief, e.vm.uiState.value.inspector, "the Bench trace is not this witness's")
+        assertNull(e.holder.inspectorRequest.value, "the request is consumed")
+
+        e.holder.inspect(InspectorRequest.Replay(own))
+        advanceUntilIdle()
+        assertEquals(InspectorTab.Trace, e.vm.uiState.value.inspector)
+        assertFalse(BenchEffect.OpenReplay(own) in e.effects)
     }
 }

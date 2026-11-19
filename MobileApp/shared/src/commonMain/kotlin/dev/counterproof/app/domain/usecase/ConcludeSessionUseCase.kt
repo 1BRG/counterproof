@@ -157,7 +157,7 @@ class ConcludeSessionUseCase(
 
         sessions.finish(sessionId, outcome, score, efficiency, update?.rigorBefore?.rating, update?.rigorAfter?.rating, endedAt = now).getOrThrow()
         if (update != null) {
-            ratings.recordRating(BenchSession.ACTOR_ME, update.rigorAfter, sessionId, now, today).getOrThrow()
+            ratings.recordRating(BenchSession.ACTOR_ME, update.rigorAfter, sessionId, now, update.rigorLastDay).getOrThrow()
             cases.updateResilience(case.id, update.resilienceAfter).getOrThrow()
             ratings.recordRating(RatingRepository.caseActorId(case.id), update.resilienceAfter, sessionId, now, today).getOrThrow()
             if (outcome == SessionOutcome.WITNESS) cases.markClosed(case.id, now, efficiency).getOrThrow()
@@ -179,7 +179,8 @@ class ConcludeSessionUseCase(
         )
     }
 
-    private class RatingUpdate(val rigorBefore: RatingSnapshot, val rigorAfter: RatingSnapshot, val resilienceAfter: RatingSnapshot)
+    /** [rigorLastDay] is Glicko-2's `lastPlayedDay`: never earlier than the stored one, even if the clock went back. */
+    private class RatingUpdate(val rigorBefore: RatingSnapshot, val rigorAfter: RatingSnapshot, val rigorLastDay: Long, val resilienceAfter: RatingSnapshot)
 
     /** One Glicko-2 period for the player against [case] and for the case against the player's pre-session Rigor. */
     private suspend fun rate(case: CaseSummary, score: Double, today: Long): RatingUpdate {
@@ -190,9 +191,11 @@ class ConcludeSessionUseCase(
         // Cases do not store a last-played day; their deviation grows only through the player's games.
         val opponent = case.resilience.toState(today)
         val caseFloor = if (case.source == CaseSource.BUNDLED) Glicko2.BUNDLED_CASE_MIN_DEVIATION else Glicko2.MIN_DEVIATION
+        val rigor = glicko.update(player, opponent, score, today, Glicko2.MIN_DEVIATION)
         return RatingUpdate(
             rigorBefore = before,
-            rigorAfter = glicko.update(player, opponent, score, today, Glicko2.MIN_DEVIATION).toSnapshot(),
+            rigorAfter = rigor.toSnapshot(),
+            rigorLastDay = rigor.lastPlayedDay,
             resilienceAfter = glicko.update(opponent, player, 1.0 - score, today, caseFloor).toSnapshot(),
         )
     }

@@ -91,13 +91,15 @@ class ReplayViewModelTest {
         assertTrue(t.scrubbable)
         assertEquals(listOf("Suspect", "Reference"), t.lanes.map { it.label })
         assertEquals(4L, t.split?.step)
-        assertEquals(6, t.split?.line)
-        assertEquals("line 6: took different branches", t.split?.flag)
+        // Line 6 of lane_0.kite; line 5 on screen, where the `//@target` line above it is stripped (Section 6.2).
+        assertEquals(5, t.split?.line)
+        assertEquals("if (a[i] >= a[i - 1]) {", s.lanes[0].lines[4].trim())
+        assertEquals("line 5: took different branches", t.split?.flag)
         assertEquals(4L, t.playhead, "the playhead starts at the split")
         assertEquals(0, t.selectedLane)
         val suspect = assertNotNull(t.watch?.lane(0))
         assertEquals(4L, suspect.step)
-        assertEquals(6, suspect.line)
+        assertEquals(5, suspect.line)
         assertEquals("solve", suspect.functionName)
         assertEquals("[0, 0]", suspect.locals.first { it.name == "a" }.value)
         assertEquals("1", suspect.locals.first { it.name == "run" }.value)
@@ -108,7 +110,7 @@ class ReplayViewModelTest {
         assertTrue(s.lanes[0].lineHeat.isNotEmpty(), "the suspect's source carries line heat")
         assertTrue(s.lanes[1].lines.isEmpty() && s.lanes[1].lineHeat.isEmpty(), "the sealed lane shows neither source nor heat")
         assertEquals(t.lanes[0].wave.size.toLong(), t.lanes[0].steps)
-        assertEquals(6, t.lanes[0].wave.lineAt[3], "step 4 runs line 6")
+        assertEquals(6, t.lanes[0].wave.lineAt[3], "step 4 runs line 6 (the waveform keeps the engine's numbering; no number is shown)")
     }
 
     @Test
@@ -150,7 +152,7 @@ class ReplayViewModelTest {
         assertTrue(slice.enabled)
         assertEquals(0, slice.lane)
         assertEquals(4, slice.criterion)
-        assertTrue(6 in slice.lines, "the diverging comparison is in its own slice")
+        assertTrue(5 in slice.lines, "the diverging comparison (visible line 5) is in its own slice")
         assertTrue(InputRef(0, 0) in slice.inputs && InputRef(0, 1) in slice.inputs, "the comparison reads a[0] and a[1]: ${slice.inputs}")
         assertTrue("a[0]" in slice.inputLabels && "a[1]" in slice.inputLabels)
         assertTrue(slice.stepCount in 1..4)
@@ -216,6 +218,28 @@ class ReplayViewModelTest {
         assertFalse(vm.trace.playing)
         assertEquals(vm.trace.maxSteps, vm.trace.playhead)
         assertEquals(vm.trace.maxSteps.coerceAtMost(vm.trace.lanes[0].steps), vm.trace.watch?.lane(0)?.step)
+    }
+
+    @Test
+    fun `replay never shows a target directive and numbers every trace line like the visible source`() = runTest {
+        val vm = opened()
+        val s = vm.uiState.value
+        val lines = s.lanes[0].lines
+
+        assertTrue(lines.none { "@target" in it }, "Section 6.2: $lines")
+        assertEquals(lines.size, s.lanes[0].lineHeat.size, "heat is indexed by visible line")
+        val counts = vm.trace.lanes[0].lineCounts
+        assertTrue(counts.isNotEmpty() && counts.keys.all { it in 1..lines.size }, "counts: $counts")
+        assertTrue(counts.keys.all { lines[it - 1].isNotBlank() }, "every counted line is code")
+        assertEquals("if (a[i] >= a[i - 1]) {", lines[vm.trace.split!!.line!! - 1].trim(), "the split marker names the diverging `if`")
+        assertTrue(vm.trace.slice!!.lines.all { it in 1..lines.size })
+        // Every step the playhead visits names a visible line.
+        for (step in 1L..vm.trace.maxSteps) {
+            vm.onUiEvent(ReplayUiEvent.Seek(step))
+            advanceUntilIdle()
+            val line = vm.trace.watch?.lane(0)?.line ?: continue
+            if (line > 0) assertTrue(lines[line - 1].isNotBlank(), "step $step is on visible line $line")
+        }
     }
 
     @Test

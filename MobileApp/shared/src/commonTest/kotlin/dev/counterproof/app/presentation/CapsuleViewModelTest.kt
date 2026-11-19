@@ -12,6 +12,7 @@ import dev.counterproof.app.domain.usecase.UseCaseTestEnv.Companion.RAW
 import dev.counterproof.app.domain.usecase.UseCaseTestEnv.Companion.useCaseEnv
 import dev.counterproof.app.domain.usecase.VerifyCapsuleUseCase
 import dev.counterproof.app.engine.capsule.CapsuleCodec
+import dev.counterproof.app.engine.capsule.CapsuleDecode
 import dev.counterproof.app.engine.capsule.CapsuleError
 import dev.counterproof.app.engine.capsule.CapsuleVerifier
 import dev.counterproof.app.engine.capsule.ProofCapsule
@@ -36,6 +37,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -315,6 +317,38 @@ class CapsuleViewModelTest {
         vm.onUiEvent(CapsuleUiEvent.FileUnreadable("big.cproof is larger than 512 KB, so it is not a capsule."))
         assertTrue(vm.uiState.value.showImport)
         assertEquals("big.cproof is larger than 512 KB, so it is not a capsule.", vm.uiState.value.importError)
+    }
+
+    @Test
+    fun `lane source is shown without target directives while the capsule keeps its sealed bytes`() = runTest {
+        val e = env()
+        val vm = e.viewModel(e.capsuleId)
+        advanceUntilIdle()
+
+        val suspect = assertNotNull(vm.uiState.value.card).lanes[0]
+        assertTrue(suspect.lines.none { "@target" in it }, "Section 6.2: ${suspect.lines}")
+        assertTrue(suspect.lines.any { "if (a[i] >= a[i - 1])" in it })
+        val proof = assertIs<CapsuleDecode.Decoded>(CapsuleCodec.decode(e.token)).capsule
+        assertTrue("//@target" in proof.lanes[0].source, "the embedded source (hashed and verified) is untouched")
+        assertEquals(proof.lanes[0].source.trimEnd().lines().size - 1, suspect.lines.size)
+    }
+
+    @Test
+    fun `a second import while one is running is ignored, so one token is stored once`() = runTest {
+        val e = env()
+        val proof = assertIs<CapsuleDecode.Decoded>(CapsuleCodec.decode(e.token)).capsule
+        val fresh = CapsuleCodec.encode(proof.copy(note = "shared twice"))
+        val before = e.use.db.capsules.value.size
+        val vm = e.viewModel("")
+        advanceUntilIdle()
+
+        vm.onUiEvent(CapsuleUiEvent.ImportToken(fresh))
+        vm.onUiEvent(CapsuleUiEvent.ImportToken(fresh)) // a double tap, or Enter and a click
+        advanceUntilIdle()
+
+        assertEquals(before + 1, e.use.db.capsules.value.size)
+        assertEquals("Imported", vm.uiState.value.message)
+        assertFalse(vm.uiState.value.importBusy)
     }
 
     @Test

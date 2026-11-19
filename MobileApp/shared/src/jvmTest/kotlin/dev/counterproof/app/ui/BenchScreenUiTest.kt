@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -38,6 +39,7 @@ import dev.counterproof.app.presentation.components.bench.RunBar
 import dev.counterproof.app.presentation.components.bench.SourcePane
 import dev.counterproof.app.presentation.components.common.BenchKeyAction
 import dev.counterproof.app.presentation.components.common.BenchKeyMap
+import dev.counterproof.app.presentation.components.common.VisibleSource
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.screens.bench.BenchBusy
 import dev.counterproof.app.presentation.screens.bench.BenchPanel
@@ -180,6 +182,47 @@ class BenchScreenUiTest {
     }
 
     private fun sourceLane(lines: List<String>) = LaneUi(0, "Suspect", LaneRole.SUSPECT, sealed = false, lines = lines)
+
+    @Test
+    fun `the source pane never shows a target directive and numbers its lines without gaps`() = runComposeUiTest {
+        // lane_0.kite of longest-run, as authored: the directive is line 5, the `if` it guards line 6.
+        val raw = """
+            fun solve(a: IntArray): Int {
+                var best = 1
+                var run = 1
+                for (i in 1 until a.size) {
+                    //@target a[i] == a[i - 1]
+                    if (a[i] >= a[i - 1]) {
+                        run++
+                    } else {
+                        run = 1
+                    }
+                    best = maxOf(best, run)
+                }
+                return best
+            }
+        """.trimIndent()
+        val visible = VisibleSource.of(raw)
+        val gate = visible.displayLine(5) // the engine's gate line is the directive's own line
+        setContent {
+            AppTheme(isDarkMode = true) {
+                Box(Modifier.width(360.dp).height(600.dp)) {
+                    SourcePane(sourceLane(visible.lines), highlightLine = gate, sliceLines = visible.remapLines(setOf(2, 6)))
+                }
+            }
+        }
+
+        onAllNodesWithText("@target", substring = true, useUnmergedTree = true).assertCountEquals(0)
+        for (n in 1..13) onNodeWithText("$n", useUnmergedTree = true).assertExists("gutter number $n")
+        onAllNodesWithText("14", useUnmergedTree = true).assertCountEquals(0)
+        assertEquals(5, gate)
+        // Row 5 is the guarded `if`; the pane reports it as the highlighted line.
+        val ifRow = onNodeWithText("if (a[i] >= a[i - 1]) {", substring = true, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val five = onNodeWithText("5", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue(five.top < ifRow.bottom && ifRow.top < five.bottom, "gutter 5 sits on the `if` row")
+        onNodeWithContentDescription("Suspect source")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "line 5 · Slice 2 lines"))
+    }
 
     @Test
     fun `long source lines scroll sideways while the line numbers stay put`() = runComposeUiTest {
