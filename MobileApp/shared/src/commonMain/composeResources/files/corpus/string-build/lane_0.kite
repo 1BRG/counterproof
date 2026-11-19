@@ -1,0 +1,7 @@
+fun solve(s: String): String {
+    var out = ""
+    for (i in 0 until s.length) {
+        out = out + s.substring(i, i + 1)
+    }
+    return out
+}

@@ -1,0 +1,25 @@
+fun height(v: Int, firstChild: IntArray, nextSibling: IntArray): Int {
+    var best = 0
+    var c = firstChild[v]
+    while (c != -1) {
+        val h = height(c, firstChild, nextSibling) + 1
+        if (h > best) {
+            best = h
+        }
+        c = nextSibling[c]
+    }
+    return best
+}
+
+fun solve(parent: IntArray): Int {
+    val n = parent.size
+    val firstChild = IntArray(n)
+    val nextSibling = IntArray(n)
+    firstChild.fill(-1)
+    nextSibling.fill(-1)
+    for (v in 1 until n) {
+        nextSibling[v] = firstChild[parent[v]]
+        firstChild[parent[v]] = v
+    }
+    return height(0, firstChild, nextSibling)
+}

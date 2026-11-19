@@ -29,9 +29,9 @@ object RandomBrush : Brush {
     }
 }
 
-/** Every brush in a fixed order: scalars, arrays, strings, intervals, then `random`. */
+/** Every brush in a fixed order: scalars, arrays, strings, intervals, `random`, then trees. */
 object BrushRegistry {
-    val all: List<Brush> = ScalarBrushes.all + ArrayBrushes.all + StringBrushes.all + IntervalBrushes.all + RandomBrush
+    val all: List<Brush> = ScalarBrushes.all + ArrayBrushes.all + StringBrushes.all + IntervalBrushes.all + RandomBrush + TreeBrushes.all
 
     fun byId(id: String): Brush? = all.firstOrNull { it.id == id }
 

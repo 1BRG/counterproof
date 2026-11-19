@@ -1,0 +1,11 @@
+fun solve(queries: List<Interval>): Long {
+    var total = 0L
+    for (q in queries) {
+        var sum = 0L
+        for (i in q.start..q.end) {
+            sum += i.toLong()
+        }
+        total += sum
+    }
+    return total
+}

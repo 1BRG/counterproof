@@ -8,6 +8,7 @@ import dev.counterproof.app.data.repository.RulingRepository
 import dev.counterproof.app.data.repository.SessionRepository
 import dev.counterproof.app.data.repository.SettingsRepository
 import dev.counterproof.app.data.repository.SuiteRepository
+import dev.counterproof.app.data.repository.TunnelRepository
 import dev.counterproof.app.data.repository.WitnessRepository
 import dev.counterproof.app.data.source.local.dao.CapsuleDao
 import dev.counterproof.app.data.source.local.dao.CaseDao
@@ -17,6 +18,7 @@ import dev.counterproof.app.data.source.local.dao.ProbeAttemptDao
 import dev.counterproof.app.data.source.local.dao.RatingHistoryDao
 import dev.counterproof.app.data.source.local.dao.RulingDao
 import dev.counterproof.app.data.source.local.dao.SessionDao
+import dev.counterproof.app.data.source.local.dao.TunnelRunDao
 import dev.counterproof.app.data.source.local.dao.WitnessDao
 import dev.counterproof.app.data.source.local.entity.CapsuleEntity
 import dev.counterproof.app.data.source.local.entity.CaseEntity
@@ -27,6 +29,7 @@ import dev.counterproof.app.data.source.local.entity.ProbeAttemptEntity
 import dev.counterproof.app.data.source.local.entity.RatingHistoryEntity
 import dev.counterproof.app.data.source.local.entity.RulingEntity
 import dev.counterproof.app.data.source.local.entity.SessionEntity
+import dev.counterproof.app.data.source.local.entity.TunnelRunEntity
 import dev.counterproof.app.data.source.local.entity.WitnessEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,7 +39,7 @@ import kotlinx.coroutines.flow.update
 import kotlin.coroutines.CoroutineContext
 
 /**
- * In-memory stand-ins for the five Bench DAOs and the rating, capsule, suite and ruling DAOs, so commonTest (JVM and Android host) can drive the real repositories
+ * In-memory stand-ins for the five Bench DAOs and the rating, capsule, suite, ruling and tunnel-run DAOs, so commonTest (JVM and Android host) can drive the real repositories
  * without Room. Queries mirror the SQL orderings of the real DAOs.
  */
 class FakeBenchDatabase {
@@ -49,6 +52,7 @@ class FakeBenchDatabase {
     val capsules = MutableStateFlow<Map<String, CapsuleEntity>>(emptyMap())
     val suites = MutableStateFlow<Map<String, DistilledSuiteEntity>>(emptyMap())
     val rulings = MutableStateFlow<Map<String, RulingEntity>>(emptyMap())
+    val tunnelRuns = MutableStateFlow<Map<String, TunnelRunEntity>>(emptyMap())
 
     val caseDao: CaseDao = object : CaseDao {
         override suspend fun upsert(entity: CaseEntity) = cases.update { it + (entity.id to entity) }
@@ -184,6 +188,12 @@ class FakeBenchDatabase {
         private fun byCase(m: Map<String, RulingEntity>, caseId: String) = m.values.filter { it.caseId == caseId }.sortedWith(compareBy<RulingEntity> { it.decidedAt }.thenBy { it.id })
     }
 
+    val tunnelRunDao: TunnelRunDao = object : TunnelRunDao {
+        override suspend fun upsert(entity: TunnelRunEntity) = tunnelRuns.update { it + (entity.id to entity) }
+        override suspend fun getById(id: String) = tunnelRuns.value[id]
+        override fun observeByCase(caseId: String): Flow<List<TunnelRunEntity>> = tunnelRuns.map { m -> m.values.filter { it.caseId == caseId }.sortedWith(compareByDescending<TunnelRunEntity> { it.createdAt }.thenBy { it.id }) }
+    }
+
     fun ratingRepository(context: CoroutineContext, settings: SettingsRepository) = RatingRepository(settings, ratingHistoryDao, BackgroundExecutor(context))
 
     fun capsuleRepository(context: CoroutineContext) = CapsuleRepository(capsuleDao, BackgroundExecutor(context))
@@ -191,6 +201,8 @@ class FakeBenchDatabase {
     fun suiteRepository(context: CoroutineContext) = SuiteRepository(distilledSuiteDao, BackgroundExecutor(context))
 
     fun rulingRepository(context: CoroutineContext) = RulingRepository(rulingDao, BackgroundExecutor(context))
+
+    fun tunnelRepository(context: CoroutineContext) = TunnelRepository(tunnelRunDao, BackgroundExecutor(context))
 
     fun caseRepository(context: CoroutineContext) = CaseRepository(caseDao, laneDao, BackgroundExecutor(context))
 

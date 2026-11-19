@@ -1,0 +1,18 @@
+fun solve(a: IntArray): Int {
+    var count = 0
+    for (i in 0 until a.size) {
+        var seen = false
+        var j = 0
+        while (j < i) {
+            if (a[j] == a[i]) {
+                seen = true
+                break
+            }
+            j++
+        }
+        if (!seen) {
+            count++
+        }
+    }
+    return count
+}

@@ -12,6 +12,7 @@ import dev.counterproof.app.engine.probe.ResultValue
 import dev.counterproof.app.engine.probe.Rng
 import dev.counterproof.app.engine.probe.SchemaValidator
 import dev.counterproof.app.engine.proximity.AtomStats
+import dev.counterproof.app.engine.tunnel.ComplexityGuard
 import dev.counterproof.app.engine.util.StableHash
 import dev.counterproof.app.engine.vm.RecordLevel
 import dev.counterproof.app.engine.vm.RunConfig
@@ -29,7 +30,7 @@ import dev.counterproof.app.engine.vm.VmState
  * | LengthPreserving   | the element count of `y` differs from the parameter's (or exceeds it, when `allowShorter`)       |
  * | SortedOutput       | the elements of `y` are not non-decreasing                                                       |
  * | PermutationOfInput | the elements of `y` are not the parameter's elements as a multiset                               |
- * | ComplexityBounded  | decided by [complexityCheck] (the Wind Tunnel seam, Epic 9); never by a single probe              |
+ * | ComplexityBounded  | decided by [complexityCheck] (default [ComplexityGuard], a Wind Tunnel sweep); never by one probe  |
  *
  * A guard holds (null) whenever it cannot be judged: the lane trapped on `x` (except for order, where traps are outcomes),
  * the named parameter or the result has no elements, `y` does not fit the parameter or the contract rejects the derived
@@ -37,7 +38,7 @@ import dev.counterproof.app.engine.vm.VmState
  *
  * [check] allocates its VM state per call; [bind] returns a checker that reuses it (one per reduction or worker).
  */
-class GuardChecker(private val complexityCheck: ((CompiledCase, Guard.ComplexityBounded, Int) -> GuardViolation?)? = null) : GuardCheck {
+class GuardChecker(private val complexityCheck: ((CompiledCase, Guard.ComplexityBounded, Int) -> GuardViolation?)? = ComplexityGuard.seam) : GuardCheck {
     override fun check(case: CompiledCase, guard: Guard, lane: Int, probe: Probe): GuardViolation? = bind(case).check(guard, lane, probe)
 
     override fun bind(case: CompiledCase): BoundGuardCheck = Scratch(case, complexityCheck)

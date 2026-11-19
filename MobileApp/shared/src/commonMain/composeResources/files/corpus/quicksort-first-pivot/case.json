@@ -1,0 +1,23 @@
+{
+  "id": "quicksort-first-pivot",
+  "title": "Quicksort, first pivot",
+  "claim": "STRESS",
+  "family": "quadratic-blowup",
+  "tags": ["S01", "arrays", "sorting"],
+  "statement": "Return the values of the array in non-decreasing order. The lane must stay within n log n fuel on every input; it takes the first element as its pivot.",
+  "schema": { "params": [ { "name": "a", "type": { "type": "ints", "minLength": 0, "maxLength": 1024, "min": -1000, "max": 1000 }, "builderMax": 12 } ], "magnitude": 2000 },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Quicksort (first pivot)", "role": "SUSPECT", "sealed": false }
+  ],
+  "budget": { "bound": "N_LOG_N", "constant": 64.0, "sizeParam": "a" },
+  "sizeParam": "a",
+  "featuredBrushes": ["sorted-up", "sorted-down", "all-equal", "random"],
+  "parProbes": 4,
+  "resilience": 1200,
+  "referenceRecipe": { "family": "sorted-up", "size": 64, "seed": 42, "defaults": { "values": [ { "type": "ints", "values": [] } ] } },
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"0540ff01ff01d501cf01c901b501ab01ab019d019101830183017f7f7d6d67655f555351413b3b3331312d211d131308080e1a222a3e4e6062646e7096019c01a001a201a801aa01aa01b001b201b801c401c601cc01d401dc01de01ea01f601","steps":4541,"fuel":35362,"hashHi":1556288055991361095,"hashLo":2463142840359255624}
+    ]
+  }
+}

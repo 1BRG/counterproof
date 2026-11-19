@@ -106,7 +106,7 @@ class DocketViewModelTest {
             assertEquals(d, s.dailyDay)
             assertEquals(listOf(expected), s.cases.filter { it.isDaily }.map { it.id })
         }
-        assertEquals(18, e.refutes.size, "the Arbitrate cases are never the Daily Case")
+        assertEquals(18, e.refutes.size, "the Arbitrate and Stress cases are never the Daily Case")
         assertEquals("distinct-sorted", e.refutes[10], "day 100 -> index 10 of 18")
     }
 
@@ -151,11 +151,11 @@ class DocketViewModelTest {
         val vm = e.viewModel()
         advanceUntilIdle()
         val all = vm.uiState.value
-        assertEquals(27, all.totalCount)
-        assertEquals(27, all.cases.size)
+        assertEquals(33, all.totalCount)
+        assertEquals(33, all.cases.size)
         assertEquals("imp-refute", all.cases.first().id, "corpus order: sortOrder, then id")
         assertEquals(
-            listOf("identity-seed", "empty-input", "off-by-one", "overflow", "rounding", "duplicates", "greedy", "hash-collision", "quadratic-blowup", "spec-ambiguity", "my_custom-family"),
+            listOf("identity-seed", "empty-input", "off-by-one", "overflow", "rounding", "duplicates", "greedy", "hash-collision", "recursion-depth", "quadratic-blowup", "spec-ambiguity", "my_custom-family"),
             all.families.map { it.id },
         )
         assertEquals("My custom family", all.families.last().label)
@@ -173,12 +173,19 @@ class DocketViewModelTest {
 
         vm.onUiEvent(DocketUiEvent.ClaimFilterChanged(ClaimFilter.Stress))
         advanceUntilIdle()
-        assertTrue(vm.uiState.value.isEmpty)
+        assertTrue(vm.uiState.value.isEmpty, "no Stress case has the overflow family")
         assertNull(vm.uiState.value.preview, "nothing listed, nothing previewed")
+
+        vm.onUiEvent(DocketUiEvent.FamilyFilterChanged(null))
+        advanceUntilIdle()
+        assertEquals(
+            listOf("quicksort-first-pivot", "ancestor-walk", "tree-height-recursive", "range-sum-recompute", "string-build", "distinct-nested-scan"),
+            vm.uiState.value.cases.map { it.id },
+        )
 
         vm.onUiEvent(DocketUiEvent.ClearFilters)
         advanceUntilIdle()
-        assertEquals(27, vm.uiState.value.cases.size)
+        assertEquals(33, vm.uiState.value.cases.size)
         assertFalse(vm.uiState.value.filter.isFiltering)
     }
 
@@ -203,7 +210,7 @@ class DocketViewModelTest {
 
         vm.onUiEvent(DocketUiEvent.StatusFilterChanged(StatusFilter.Open))
         advanceUntilIdle()
-        assertEquals(25, vm.uiState.value.cases.size)
+        assertEquals(31, vm.uiState.value.cases.size)
         assertTrue(vm.uiState.value.cases.none { it.closed })
     }
 
@@ -218,7 +225,7 @@ class DocketViewModelTest {
         advanceUntilIdle()
         val asc = vm.uiState.value.cases
         assertEquals(
-            listOf(850, 900, 900, 950, 950, 1000, 1100, 1150, 1200, 1250, 1300, 1300, 1300, 1350, 1350, 1350, 1400, 1400, 1400, 1450, 1450, 1500, 1500, 1750, 1800),
+            listOf(850, 900, 900, 950, 950, 1000, 1100, 1100, 1150, 1200, 1200, 1250, 1250, 1300, 1300, 1300, 1300, 1350, 1350, 1350, 1350, 1400, 1400, 1400, 1450, 1450, 1450, 1500, 1500, 1750, 1800),
             asc.map { it.resilience },
         )
         assertEquals("mean-empty", asc.first().id)

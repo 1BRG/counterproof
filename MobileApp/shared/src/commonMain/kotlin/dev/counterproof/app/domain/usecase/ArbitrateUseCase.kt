@@ -19,6 +19,7 @@ import dev.counterproof.app.domain.model.Witness
 import dev.counterproof.app.engine.casefile.Claim
 import dev.counterproof.app.engine.casefile.CompileOutcome
 import dev.counterproof.app.engine.casefile.CompiledCase
+import dev.counterproof.app.engine.casefile.Guard
 import dev.counterproof.app.engine.fuzz.ClassStatus
 import dev.counterproof.app.engine.fuzz.DifferentialFuzzer
 import dev.counterproof.app.engine.fuzz.EquivalenceClass
@@ -30,8 +31,11 @@ import dev.counterproof.app.engine.fuzz.guards.GuardViolation
 import dev.counterproof.app.engine.run.BenchEngine
 import dev.counterproof.app.util.extensions.nowEpochMillis
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onEach
@@ -107,12 +111,15 @@ class ArbitrateUseCase(
             }
         }
         val claim = case.claim as? Claim.Arbitrate ?: throw IllegalArgumentException("Case $caseId is not an Arbitrate case")
-        val lanes = cases.getLanes(caseId).getOrThrow()
-        val active = lanes.filter { !it.isStruck && it.ordinal in claim.variants }.map { it.ordinal }.toSet()
+        val stored = cases.getLanes(caseId).getOrThrow()
+        val open = stored.filter { !it.isStruck && it.ordinal in claim.variants }.map { it.ordinal }.toSet()
+        val complexity = strikeComplexityViolations(case, open)
+        val active = open - complexity.map { it.lane }.toSet()
+        val lanes = if (complexity.isEmpty()) stored else cases.getLanes(caseId).getOrThrow()
         val config = configure(FuzzConfig(seed = seed, activeLanes = active, guards = case.guards)).copy(activeLanes = active, guards = case.guards)
         val summary = cases.getCase(caseId).getOrThrow()
         val revealed = revealsTruth(summary?.closedAt, rulings.byCase(caseId).getOrThrow(), sessions)
-        ArbitrationSession(
+        val session = ArbitrationSession(
             case = case,
             lanes = lanes,
             fuzzer = engine.fuzzer(case, config),
@@ -122,7 +129,53 @@ class ArbitrateUseCase(
             actorKind = actorKind,
             actorId = actorId,
             deps = Deps(cases, rulings, sessions, witnesses, engineDispatcher, platform, clock, newId),
+            initialGuardWitnesses = complexity,
         )
+        // The guard may leave a single lane: arbitration is then over before any ruling.
+        if (complexity.isNotEmpty() && active.size <= 1) session.concludeIfDone()
+        session
+    }
+
+    /**
+     * The `ComplexityBounded` guards of [case] judged on each lane of [lanes] (a Wind Tunnel sweep per lane, on
+     * [engineDispatcher]): every violating lane is struck in Room with no ruling, and its guard witness (the recipe of
+     * the size that exposed it) is stored once per case. Returns the violations, one per struck lane, in lane order.
+     * Free for cases without a complexity guard.
+     */
+    private suspend fun strikeComplexityViolations(case: CompiledCase, lanes: Set<Int>): List<GuardViolation> {
+        val guards = case.guards.filterIsInstance<Guard.ComplexityBounded>()
+        if (guards.isEmpty() || lanes.isEmpty()) return emptyList()
+        val violations = withContext(engineDispatcher) {
+            val context = currentCoroutineContext()
+            lanes.sorted().mapNotNull { lane ->
+                guards.firstNotNullOfOrNull { guard -> engine.checkComplexity(case, guard, lane) { context.ensureActive() } }
+            }
+        }
+        if (violations.isEmpty()) return violations
+        val known = witnesses.observeByCase(case.id).first().filter { it.splitKind == SplitKind.GUARD }.mapNotNull { it.recipe }.toSet()
+        val now = clock()
+        for (v in violations) {
+            cases.setLaneStatus(LaneInfo.idOf(case.id, v.lane), LaneStatus.STRUCK, rulingId = null).getOrThrow()
+            val recipe = v.recipe
+            if (recipe != null && recipe in known) continue
+            witnesses.save(
+                Witness(
+                    id = newId(),
+                    caseId = case.id,
+                    sessionId = null,
+                    probe = v.probe,
+                    minimalProbe = v.probe,
+                    recipe = recipe,
+                    isMinimal = false,
+                    splitKind = SplitKind.GUARD,
+                    partitionSignature = v.lane.toString(),
+                    splitText = v.detail,
+                    reductionEvaluations = 0,
+                    createdAt = now,
+                ),
+            ).getOrThrow()
+        }
+        return violations
     }
 
     /**
@@ -211,6 +264,7 @@ class ArbitrationSession internal constructor(
     private val actorKind: ActorKind,
     private val actorId: String,
     private val deps: ArbitrateUseCase.Deps,
+    initialGuardWitnesses: List<GuardViolation> = emptyList(),
 ) {
     private val mutex = Mutex()
 
@@ -218,7 +272,7 @@ class ArbitrationSession internal constructor(
 
     @Volatile private var active: Set<Int> = fuzzer.activeLanes
 
-    @Volatile private var guardBreaks: List<GuardViolation> = emptyList()
+    @Volatile private var guardBreaks: List<GuardViolation> = initialGuardWitnesses
 
     @Volatile private var made: List<Ruling> = emptyList()
 
@@ -240,7 +294,10 @@ class ArbitrationSession internal constructor(
 
     val activeLanes: Set<Int> get() = active
 
-    /** Probes on which every active lane agreed and broke a guard (`FuzzEvent.GuardBroken`). */
+    /**
+     * Guard witnesses: the complexity-guard violations that struck lanes when the session opened, then probes on which
+     * every active lane agreed and broke a guard (`FuzzEvent.GuardBroken`).
+     */
     val guardWitnesses: List<GuardViolation> get() = guardBreaks
 
     /** The rulings made in this session, oldest first, as stored (with `matchedTruth`; see [Ruling.revealedIf]). */

@@ -59,8 +59,11 @@ import dev.counterproof.app.engine.slice.ForkRequest
 import dev.counterproof.app.engine.slice.ForkResult
 import dev.counterproof.app.engine.slice.TraceAlignment
 import dev.counterproof.app.engine.slice.WhatIfFork
+import dev.counterproof.app.engine.tunnel.ComplexityGuard
 import dev.counterproof.app.engine.tunnel.ProbeRecipe
 import dev.counterproof.app.engine.tunnel.RecipeExpander
+import dev.counterproof.app.engine.tunnel.SizeSweep
+import dev.counterproof.app.engine.tunnel.SweepPoint
 import dev.counterproof.app.engine.vm.RecordLevel
 import dev.counterproof.app.engine.vm.RunConfig
 import dev.counterproof.app.engine.vm.TrapKind
@@ -84,12 +87,10 @@ import kotlinx.coroutines.flow.flow
  * - [seal]: a splitting probe as a [ProofCapsule]; [verify] re-runs a capsule from its embedded sources.
  * - [fuzz]: a cold, deterministic flow of [FuzzEvent]s; [fuzzer] the resumable session behind it (Arbitrate rulings).
  * - [distill]: the kill matrix and greedy set cover over candidate probes; [testSuite] its `kotlin.test` source.
- *
- * The remaining facade function arrives with the engine it fronts:
- * `sweep(case, lane, family, sizes, seed): Flow<SweepPoint>` (Epic 9).
+ * - [sweep]: a cold Wind Tunnel size sweep of one lane on one brush family; [checkComplexity] the complexity guard.
  *
  * [parallelism] is the worker count of the parallel engines (the fuzzer); [guardCheck] decides per-probe guards
- * ([GuardChecker] by default; its complexity seam stays empty until the Wind Tunnel, Epic 9).
+ * ([GuardChecker] by default, whose complexity seam is the Wind Tunnel's [ComplexityGuard]).
  */
 class BenchEngine(val parallelism: Int = 1, private val guardCheck: GuardCheck = GuardChecker()) {
     init {
@@ -104,6 +105,9 @@ class BenchEngine(val parallelism: Int = 1, private val guardCheck: GuardCheck =
 
         /** Distill runs: standard fuel, nothing recorded or hashed. */
         val DISTILL_RUN = RunConfig(RunConfig.Standard.fuelLimit, trackAtoms = false, record = RecordLevel.None, hash = false)
+
+        /** The default seed of Wind Tunnel sweeps and complexity guards. */
+        const val SWEEP_SEED = ComplexityGuard.DEFAULT_SEED
     }
 
     /** A fresh session for [case]: preallocated VM state for the Gauge and an empty coverage frontier. */
@@ -295,7 +299,7 @@ class BenchEngine(val parallelism: Int = 1, private val guardCheck: GuardCheck =
     /** Re-runs [capsule] from its embedded sources on this device (see [CapsuleVerifier]). */
     fun verify(capsule: ProofCapsule): VerifyOutcome = CapsuleVerifier(this).verify(capsule)
 
-    private fun sizeParamName(case: CompiledCase): String? = (case.claim as? Claim.Stress)?.let { case.schema.params.getOrNull(it.sizeParam)?.name } ?: case.manifest.sizeParam
+    private fun sizeParamName(case: CompiledCase): String? = SizeSweep.sizeParamName(case)
 
     private fun summarize(case: CompiledCase, outcome: RunOutcome, split: Split): SplitSummary = when (split) {
         is Split.Output -> {
@@ -403,6 +407,22 @@ class BenchEngine(val parallelism: Int = 1, private val guardCheck: GuardCheck =
         val paramTypes = case.lanes[result.accepted].chunk.function(CaseCompiler.SOLVE)?.paramTypes.orEmpty()
         return KotlinTestEmitter.emit(TestSuiteSpec(case.id, case.manifest.title, paramTypes, tests, notes, discriminatingProbes, seed))
     }
+
+    /**
+     * A cold Wind Tunnel sweep of [lane] on brush [family] over [sizes] (default: doublings from 16 up to the schema
+     * maximum of the size parameter, at most 12), one [SweepPoint] per size the contract accepts (see [SizeSweep]).
+     * Checks for cancellation before every run.
+     */
+    fun sweep(case: CompiledCase, lane: Int, family: String, sizes: List<Int> = SizeSweep.defaultSizes(case), seed: Long = SWEEP_SEED): Flow<SweepPoint> {
+        require(lane in case.lanes.indices) { "No lane $lane in case ${case.id}" }
+        return SizeSweep.sweep(case, lane, family, sizes, seed)
+    }
+
+    /**
+     * The `ComplexityBounded` [guard] judged for [lane] (see [ComplexityGuard]): a violation carrying the recipe of the
+     * witness size, or null. Runs to completion on the calling thread; [checkCancel] is called before every lane run.
+     */
+    fun checkComplexity(case: CompiledCase, guard: Guard.ComplexityBounded, lane: Int, seed: Long = SWEEP_SEED, checkCancel: () -> Unit = {}): GuardViolation? = ComplexityGuard.check(case, guard, lane, seed, checkCancel)
 
     /** The per-probe guards (all but complexity) checked on every claim lane still active. */
     private fun guardViolations(case: CompiledCase, probe: Probe, active: Set<Int>?): List<GuardViolation> {

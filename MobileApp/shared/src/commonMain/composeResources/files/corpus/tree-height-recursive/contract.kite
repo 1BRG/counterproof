@@ -1,0 +1,3 @@
+fun contract(parent: IntArray) {
+    require(parent.size in 1..2048) { "the tree must have 1 to 2048 nodes" }
+}

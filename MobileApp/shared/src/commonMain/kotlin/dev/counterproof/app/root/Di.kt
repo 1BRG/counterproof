@@ -10,6 +10,7 @@ import dev.counterproof.app.data.repository.RulingRepository
 import dev.counterproof.app.data.repository.SessionRepository
 import dev.counterproof.app.data.repository.SettingsRepository
 import dev.counterproof.app.data.repository.SuiteRepository
+import dev.counterproof.app.data.repository.TunnelRepository
 import dev.counterproof.app.data.repository.WitnessRepository
 import dev.counterproof.app.data.source.preferences.PreferencesDataStoreProvider
 import dev.counterproof.app.data.source.preferences.UserPreferences
@@ -28,6 +29,7 @@ import dev.counterproof.app.engine.debrief.AttemptClassifier
 import dev.counterproof.app.engine.distill.SetCoverDistiller
 import dev.counterproof.app.engine.rating.Glicko2
 import dev.counterproof.app.engine.run.BenchEngine
+import dev.counterproof.app.engine.tunnel.CurveFitter
 import dev.counterproof.app.presentation.screens.bench.BenchViewModel
 import dev.counterproof.app.presentation.screens.capsule.CapsuleViewModel
 import dev.counterproof.app.presentation.screens.debrief.DebriefViewModel
@@ -75,6 +77,7 @@ private val engineModule = module {
     single { CapsuleCodec }
     single { CapsuleVerifier(get()) }
     factory { SetCoverDistiller() }
+    factory { CurveFitter() }
 }
 
 // Infrastructure + repositories: scopes/dispatchers, preferences, network and loggers.
@@ -105,6 +108,7 @@ private val dataModule = module {
     singleOf(::CapsuleRepository)
     singleOf(::SuiteRepository)
     singleOf(::RulingRepository)
+    singleOf(::TunnelRepository)
 
     // Bundled corpus
     single { CorpusInstaller(engine = get(), cases = get(), settings = get(), capsules = get()) }

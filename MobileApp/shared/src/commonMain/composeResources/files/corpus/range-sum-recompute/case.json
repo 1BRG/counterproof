@@ -1,0 +1,23 @@
+{
+  "id": "range-sum-recompute",
+  "title": "Range sums, recomputed",
+  "claim": "STRESS",
+  "family": "quadratic-blowup",
+  "tags": ["S04", "intervals", "prefix-sums"],
+  "statement": "Return the total over all queries lo..hi of the sum of the integers lo..hi, within n + q fuel. The lane rescans every range instead of using a closed form or prefix sums.",
+  "schema": { "params": [ { "name": "queries", "type": { "type": "intervals", "minCount": 0, "maxCount": 1024, "min": 0, "max": 8192 }, "builderMax": 8 } ], "magnitude": 8192 },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Rescan each range", "role": "SUSPECT", "sealed": false }
+  ],
+  "budget": { "bound": "N", "constant": 320.0, "sizeParam": "queries" },
+  "sizeParam": "queries",
+  "featuredBrushes": ["point", "disjoint", "nested", "random"],
+  "parProbes": 4,
+  "resilience": 1250,
+  "referenceRecipe": { "family": "nested", "size": 32, "seed": 42, "defaults": { "values": [ { "type": "intervals", "items": [] } ] } },
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"02e0b804","steps":2338,"fuel":17903,"hashHi":-3828304721187160343,"hashLo":-9062787893857271479}
+    ]
+  }
+}

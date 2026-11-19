@@ -1,0 +1,23 @@
+{
+  "id": "tree-height-recursive",
+  "title": "Tree height, recursive",
+  "claim": "STRESS",
+  "family": "recursion-depth",
+  "tags": ["S03", "trees", "recursion"],
+  "statement": "Return the height of a rooted tree given by parent pointers, in linear fuel and without trapping. The lane builds child lists, then recurses once per level.",
+  "schema": { "params": [ { "name": "parent", "type": { "type": "tree", "minNodes": 1, "maxNodes": 2048 }, "builderMax": 12 } ], "magnitude": 2048 },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Recursive height", "role": "SUSPECT", "sealed": false }
+  ],
+  "budget": { "bound": "N", "constant": 96.0, "sizeParam": "parent" },
+  "sizeParam": "parent",
+  "featuredBrushes": ["bamboo", "balanced", "star", "random-recursive"],
+  "parProbes": 4,
+  "resilience": 1300,
+  "referenceRecipe": { "family": "bamboo", "size": 2048, "seed": 42, "defaults": { "values": [ { "type": "tree", "parent": [-1] } ] } },
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"trapKind":"StackOverflow","steps":14143,"fuel":95523,"hashHi":2238908999628664786,"hashLo":8346228610880880706}
+    ]
+  }
+}

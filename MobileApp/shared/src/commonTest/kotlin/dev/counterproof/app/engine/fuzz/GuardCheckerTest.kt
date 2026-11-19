@@ -120,7 +120,10 @@ class GuardCheckerTest {
     @Test
     fun complexityIsTheWindTunnelSeam() {
         val g = Guard.ComplexityBounded(ComplexityClass.N, "a")
-        assertNull(check(g, 0, 1, 2), "no seam until Epic 9")
+        // The default seam is the Wind Tunnel's ComplexityGuard: this 64-element schema sweeps 16, 32 and 64 only,
+        // too few points to fit a curve, so nothing is decided.
+        assertNull(check(g, 0, 1, 2))
+        assertNull(GuardChecker(complexityCheck = null).check(case, g, 0, probe(1, 2)), "no seam: never violated")
         val seam = GuardChecker { _, guard, lane -> GuardViolation(guard, lane, probe(1), "too slow") }
         assertEquals("too slow", assertNotNull(seam.check(case, g, 2, probe(1, 2))).detail)
     }

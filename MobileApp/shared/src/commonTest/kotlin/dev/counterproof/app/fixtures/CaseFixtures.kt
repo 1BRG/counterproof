@@ -1,5 +1,6 @@
 package dev.counterproof.app.fixtures
 
+import dev.counterproof.app.engine.casefile.Budget
 import dev.counterproof.app.engine.casefile.CaseJson
 import dev.counterproof.app.engine.casefile.CaseManifest
 import dev.counterproof.app.engine.casefile.CaseSpec
@@ -13,6 +14,7 @@ import dev.counterproof.app.engine.probe.InputSchema
 import dev.counterproof.app.engine.probe.ParamSpec
 import dev.counterproof.app.engine.probe.ParamType
 import dev.counterproof.app.engine.run.BenchEngine
+import dev.counterproof.app.engine.tunnel.ComplexityClass
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -152,6 +154,37 @@ object CaseFixtures {
         ),
         contract.trimIndent(),
         lanes.map { it.trimIndent() },
+    )
+
+    /** A contract for `a: IntArray` with 0..2,048 elements in -1000..1000 (Wind Tunnel sweeps). */
+    val SWEEP_CONTRACT = """
+        fun contract(a: IntArray) {
+            require(a.size in 0..2048) { "length must be 0 to 2048" }
+            for (x in a) require(x in -1000..1000) { "values must be within -1000..1000" }
+        }
+    """
+
+    /** A one-lane Stress case over `a: IntArray` (0..[maxLength] elements) with [budget] on `a`. */
+    fun stress(
+        id: String,
+        lane: String,
+        budget: Budget = Budget(ComplexityClass.N, 100.0, "a"),
+        contract: String = SWEEP_CONTRACT,
+        maxLength: Int = 2048,
+    ): CaseSpec = CaseSpec(
+        CaseManifest(
+            id = id,
+            title = id,
+            claim = ClaimKind.STRESS,
+            family = "test",
+            statement = "test case",
+            schema = intArraySchema(minLength = 0, maxLength = maxLength),
+            lanes = listOf(LaneManifest("lane_0.kite", "Suspect", LaneRole.SUSPECT)),
+            budget = budget,
+            sizeParam = "a",
+        ),
+        contract.trimIndent(),
+        listOf(lane.trimIndent()),
     )
 
     /** Maximum of an array: two correct variants, then a zero seed (wrong when every value is negative), then one that skips the last element. */

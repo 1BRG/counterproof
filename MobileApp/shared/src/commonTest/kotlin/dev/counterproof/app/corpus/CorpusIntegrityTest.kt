@@ -1,6 +1,9 @@
 package dev.counterproof.app.corpus
 
+import dev.counterproof.app.engine.capsule.CapsuleOrigin
+import dev.counterproof.app.engine.capsule.CapsuleSplitKind
 import dev.counterproof.app.engine.capsule.ProofCapsule
+import dev.counterproof.app.engine.capsule.VerifyOutcome
 import dev.counterproof.app.engine.casefile.CaseSpec
 import dev.counterproof.app.engine.casefile.Claim
 import dev.counterproof.app.engine.casefile.ClaimKind
@@ -22,7 +25,11 @@ import dev.counterproof.app.engine.probe.extremeProbes
 import dev.counterproof.app.engine.proximity.TargetKind
 import dev.counterproof.app.engine.run.Split
 import dev.counterproof.app.engine.shrink.FailureSignature
+import dev.counterproof.app.engine.tunnel.BudgetChecker
+import dev.counterproof.app.engine.tunnel.ComplexityClass
+import dev.counterproof.app.engine.tunnel.SizeSweep
 import dev.counterproof.app.engine.vm.RunConfig
+import dev.counterproof.app.engine.vm.TrapKind
 import dev.counterproof.app.fixtures.CaseFixtures
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -43,8 +50,11 @@ import kotlin.time.Duration.Companion.minutes
  *
  * Arbitrate cases (A01-A07) have no raw witness: their reference witness is already 1-minimal for its partition, their
  * `truthCorrect` lanes agree with each other and keep every per-probe guard, and the real fuzzer separates every other
- * lane from them or flags it with a guard (except the three quadratic sorts of `sort-variants`, whose fault is the
- * `ComplexityBounded` guard swept in Epic 9).
+ * lane from them or flags it with a guard (except the three quadratic sorts of `sort-variants`, whose fault only the
+ * `ComplexityBounded` guard's Wind Tunnel sweep exposes).
+ *
+ * Stress cases (S01-S06) have no witness data: their reference recipe expands to a probe that breaks the budget and
+ * is the smallest failing size of its family's sweep, and their best-case families stay within the budget.
  */
 class CorpusIntegrityTest {
     private val engine = CaseFixtures.engine
@@ -55,6 +65,8 @@ class CorpusIntegrityTest {
 
     private suspend fun arbitrate(): List<Pair<CaseSpec, CompiledCase>> = corpus().filter { it.first.manifest.claim == ClaimKind.ARBITRATE }
 
+    private suspend fun stress(): List<Pair<CaseSpec, CompiledCase>> = corpus().filter { it.first.manifest.claim == ClaimKind.STRESS }
+
     private fun truthLanes(spec: CaseSpec): Set<Int> = spec.manifest.lanes.indices.filter { spec.manifest.lanes[it].truthCorrect == true }.toSet()
 
     private fun fuzzer(case: CompiledCase, lanes: Set<Int>, maxEpochs: Int): DifferentialFuzzer = engine.fuzzer(case, FuzzConfig(seed = FUZZ_SEED, activeLanes = lanes, guards = case.guards, batchSize = 64, batchesPerEpoch = 4, maxEpochs = maxEpochs))
@@ -63,12 +75,26 @@ class CorpusIntegrityTest {
         const val FUZZ_SEED = 7L
         const val SORT_VARIANTS = "sort-variants"
         const val MAX_EXPOSE_EPOCHS = 12
+        const val STRESS_SEED = 42L
+
+        /**
+         * S01-S06: the family each reference recipe uses (its worst case), and the families that must stay within the
+         * budget at every size of the sweep (the best cases; `string-build` has none, every long input is quadratic).
+         */
+        val STRESS_FAMILIES: Map<String, Pair<String, List<String>>> = mapOf(
+            "quicksort-first-pivot" to ("sorted-up" to listOf("random", "distinct", "dup-pairs")),
+            "ancestor-walk" to ("bamboo" to listOf("balanced", "star", "random-recursive")),
+            "tree-height-recursive" to ("bamboo" to listOf("balanced", "star", "random-recursive", "caterpillar", "broom")),
+            "range-sum-recompute" to ("nested" to listOf("point", "disjoint", "touching", "chain-overlap")),
+            "string-build" to ("alternating" to emptyList()),
+            "distinct-nested-scan" to ("distinct" to listOf("all-equal", "two-values")),
+        )
     }
 
     @Test
     fun indexListsEachBundledCaseOnceAndIdsMatchFolders() = runTest {
         val ids = CaseFixtures.corpusIds()
-        assertEquals(3, CaseFixtures.corpusVersion())
+        assertEquals(4, CaseFixtures.corpusVersion())
         assertEquals(ids.distinct(), ids, "duplicate ids in index.json")
         assertEquals(
             listOf(
@@ -77,6 +103,7 @@ class CorpusIntegrityTest {
                 "first-occurrence", "two-sum-self", "coins-greedy", "activities-by-start", "knapsack-density", // R12-R16
                 "hash-overflow-64", "hash-small-mod", // R21, R22
                 "merge-intervals", "kth-smallest", "min-coins", "anagrams", "lower-bound", "sort-variants", "dedup-keep-order", // A01-A07
+                "quicksort-first-pivot", "ancestor-walk", "tree-height-recursive", "range-sum-recompute", "string-build", "distinct-nested-scan", // S01-S06
             ),
             ids,
         )
@@ -99,6 +126,20 @@ class CorpusIntegrityTest {
                 assertTrue(truthLanes(spec).size < spec.manifest.lanes.size, "${spec.id}: at least one wrong lane")
                 assertEquals(spec.manifest.guards, case.guards, spec.id)
                 assertNull(spec.manifest.rawWitness, "${spec.id}: Arbitrate cases ship only a reference witness")
+                continue
+            }
+            if (spec.manifest.claim == ClaimKind.STRESS) {
+                val claim = assertIs<Claim.Stress>(case.claim, spec.id)
+                assertEquals(listOf(0), claim.stressed, "${spec.id}: one stressed lane")
+                val budget = assertNotNull(spec.manifest.budget, spec.id)
+                assertEquals(budget, claim.budget)
+                assertEquals(spec.manifest.sizeParam, budget.sizeParam, spec.id)
+                assertEquals(budget.sizeParam, case.schema.params[claim.sizeParam].name, spec.id)
+                assertNull(spec.manifest.referenceWitness, "${spec.id}: a Stress witness is a recipe, not data")
+                assertNull(spec.manifest.rawWitness, spec.id)
+                val recipe = assertNotNull(spec.manifest.referenceRecipe, "${spec.id}: referenceRecipe missing")
+                assertEquals(SizeSweep.defaults(case), recipe.defaults, "${spec.id}: the recipe uses the sweep defaults")
+                assertEquals(STRESS_SEED, recipe.seed, spec.id)
                 continue
             }
             val claim = assertIs<Claim.Refute>(case.claim, spec.id)
@@ -164,7 +205,7 @@ class CorpusIntegrityTest {
     @Test
     fun referenceWitnessRunsHashDeterministically() = runTest {
         for ((spec, case) in corpus()) {
-            val probe: Probe = spec.manifest.referenceWitness!!
+            val probe: Probe = spec.manifest.referenceWitness ?: assertNotNull(engine.expand(case, spec.manifest.referenceRecipe!!), "${spec.id}: the recipe expands")
             val a = engine.run(case, probe, RunConfig.Standard)
             val b = engine.run(CaseFixtures.compile(spec), probe, RunConfig.Standard)
             assertEquals(a.lanes.size, b.lanes.size)
@@ -249,7 +290,8 @@ class CorpusIntegrityTest {
     /**
      * A01-A07: the real fuzzer separates every lane with `truthCorrect = false` from the truth lanes, or flags its block
      * with a per-probe guard. The insertion, bubble and first-pivot quick sorts of `sort-variants` return correct
-     * output; only the complexity sweep of Epic 9 exposes them, so here they must agree with merge sort.
+     * output; only the complexity guard exposes them (see [sortVariantsComplexityGuardStrikesTheThreeQuadraticSorts]),
+     * so here they must agree with merge sort.
      */
     @Test
     fun theFuzzerExposesEveryWrongArbitrateLane() = runTest(timeout = 10.minutes) {
@@ -273,6 +315,87 @@ class CorpusIntegrityTest {
             }
             assertTrue(exposed.containsAll(wrong), "${spec.id}: lanes ${(wrong - exposed).sorted()} not exposed after $epochs epochs")
             assertTrue(exposed.none { it in complexityOnly }, "${spec.id}: a complexity-only lane split: ${exposed.intersect(complexityOnly)}")
+        }
+    }
+
+    /**
+     * A06: the `ComplexityBounded(n log n)` guard, swept by the Wind Tunnel, strikes exactly the three quadratic sorts
+     * the fuzzer cannot expose (their output is right) and keeps both merge sorts.
+     */
+    @Test
+    fun sortVariantsComplexityGuardStrikesTheThreeQuadraticSorts() = runTest(timeout = 2.minutes) {
+        val (spec, case) = arbitrate().first { it.first.id == SORT_VARIANTS }
+        val guard = case.guards.filterIsInstance<Guard.ComplexityBounded>().single()
+        assertEquals(ComplexityClass.N_LOG_N, guard.bound)
+        val struck = case.lanes.indices.filter { engine.checkComplexity(case, guard, it) != null }.toSet()
+        assertEquals(setOf(1, 2, 3), struck)
+        assertTrue(truthLanes(spec).none { it in struck }, "the truth lane keeps the guard")
+    }
+
+    /**
+     * S01-S06: each reference recipe expands to a probe whose Standard run breaks the budget (a `Split.Cost`): over the
+     * budget well inside Standard fuel, or (S03) a StackOverflow. It is the smallest failing size of its family's
+     * sweep, that sweep fits n^2 confidently (S03: n, truncated by the trap), and the recipe seals and verifies.
+     */
+    @Test
+    fun stressReferenceRecipesBreakTheirBudgetsAndSealCleanly() = runTest(timeout = 5.minutes) {
+        val cases = stress()
+        assertEquals(STRESS_FAMILIES.keys, cases.map { it.first.id }.toSet())
+        for ((spec, case) in cases) {
+            val recipe = spec.manifest.referenceRecipe!!
+            val budget = spec.manifest.budget!!
+            assertEquals(STRESS_FAMILIES.getValue(spec.id).first, recipe.family, spec.id)
+            val probe = assertNotNull(engine.expand(case, recipe), spec.id)
+            assertEquals(recipe.size, ProbeSize.elementsOf(probe.values[0]), spec.id)
+            val outcome = engine.run(case, probe, RunConfig.Standard)
+            assertTrue(outcome.valid, "${spec.id}: out of contract: ${outcome.contract}")
+            val split = assertIs<Split.Cost>(outcome.split, "${spec.id}: no cost split (${outcome.lanes.map { it.fuel to it.trap }})")
+            assertEquals(budget.at(recipe.size), split.budget, spec.id)
+            val run = outcome.lanes.single()
+            if (spec.id == "tree-height-recursive") {
+                assertEquals(TrapKind.StackOverflow, run.trap?.kind, spec.id)
+                assertEquals(2048, recipe.size)
+            } else {
+                assertNull(run.trap, "${spec.id}: ${run.trap}")
+                assertTrue(run.fuel > budget.at(recipe.size), "${spec.id}: ${run.fuel} within ${budget.at(recipe.size)}")
+                assertTrue(run.fuel < RunConfig.Standard.fuelLimit, "${spec.id}: ${run.fuel} must stay inside Standard fuel")
+            }
+
+            val sweep = engine.sweep(case, 0, recipe.family, seed = recipe.seed).toList()
+            val verdict = BudgetChecker.check(budget, sweep, recipe.family, recipe.seed, SizeSweep.defaults(case))
+            assertEquals(recipe, verdict.witnessRecipe, "${spec.id}: the reference recipe is the smallest failing size: ${sweep.map { it.n to it.fuel }}")
+            val fit = assertNotNull(verdict.fit, spec.id)
+            if (spec.id == "tree-height-recursive") {
+                assertEquals(ComplexityClass.N, fit.best)
+                assertTrue(fit.truncated)
+                assertTrue(sweep.dropLast(1).none { BudgetChecker.breaks(budget, it) }, "bamboo stays linear through 1024")
+            } else {
+                assertEquals(ComplexityClass.N_SQUARED, fit.best, "${spec.id}: ${sweep.map { it.n to it.fuel }}")
+                assertTrue(fit.confident, "${spec.id}: runner-up ${fit.runnerUp}")
+                assertTrue(verdict.classExceeded, spec.id)
+            }
+
+            val capsule = engine.seal(case, probe, CapsuleOrigin(ProofCapsule.PLATFORM_DESKTOP, "test", 0L), recipe = recipe)
+            assertEquals(recipe, capsule.recipe)
+            assertNull(capsule.probe, "${spec.id}: a Stress capsule stores the recipe")
+            assertEquals(CapsuleSplitKind.COST, capsule.split.kind)
+            assertIs<VerifyOutcome.Verified>(engine.verify(capsule), spec.id)
+            assertEquals(spec.manifest.referenceSeals[ProofCapsule.PLATFORM_DESKTOP], capsule.expected, spec.id)
+        }
+    }
+
+    /** S01-S06: the best-case families stay within the budget at every size of their sweep. */
+    @Test
+    fun stressBestCaseFamiliesStayWithinBudget() = runTest(timeout = 5.minutes) {
+        for ((spec, case) in stress()) {
+            val budget = spec.manifest.budget!!
+            for (family in STRESS_FAMILIES.getValue(spec.id).second) {
+                val sweep = engine.sweep(case, 0, family, seed = STRESS_SEED).toList()
+                assertEquals(SizeSweep.defaultSizes(case), sweep.map { it.n }, "${spec.id} $family: every size runs")
+                val verdict = BudgetChecker.check(budget, sweep, family, STRESS_SEED, SizeSweep.defaults(case))
+                assertFalse(verdict.failed, "${spec.id} $family breaks the budget at ${verdict.overBudgetAtN}: ${sweep.map { it.n to it.fuel }}")
+                assertFalse(verdict.classExceeded, "${spec.id} $family: ${verdict.fit}")
+            }
         }
     }
 

@@ -1,5 +1,5 @@
 {
-  "corpusVersion": 3,
+  "corpusVersion": 4,
   "cases": [
     "max-zero-seed",
     "mean-empty",
@@ -25,6 +25,12 @@
     "anagrams",
     "lower-bound",
     "sort-variants",
-    "dedup-keep-order"
+    "dedup-keep-order",
+    "quicksort-first-pivot",
+    "ancestor-walk",
+    "tree-height-recursive",
+    "range-sum-recompute",
+    "string-build",
+    "distinct-nested-scan"
   ]
 }

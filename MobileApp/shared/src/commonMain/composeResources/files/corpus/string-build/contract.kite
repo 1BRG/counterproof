@@ -1,0 +1,4 @@
+fun contract(s: String) {
+    require(s.length in 0..1024) { "s must have at most 1024 letters" }
+    for (i in 0 until s.length) require(s[i].code in 97..99) { "s may use only the letters a, b and c" }
+}

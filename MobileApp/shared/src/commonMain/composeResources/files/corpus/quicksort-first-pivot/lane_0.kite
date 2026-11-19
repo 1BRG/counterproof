@@ -1,0 +1,22 @@
+fun quickSort(b: IntArray, lo: Int, hi: Int) {
+    if (lo >= hi) {
+        return
+    }
+    val pivot = b[lo]
+    var store = lo
+    for (i in lo + 1..hi) {
+        if (b[i] < pivot) {
+            store++
+            swap(b, store, i)
+        }
+    }
+    swap(b, lo, store)
+    quickSort(b, lo, store - 1)
+    quickSort(b, store + 1, hi)
+}
+
+fun solve(a: IntArray): IntArray {
+    val b = a.copyOf()
+    quickSort(b, 0, b.size - 1)
+    return b
+}

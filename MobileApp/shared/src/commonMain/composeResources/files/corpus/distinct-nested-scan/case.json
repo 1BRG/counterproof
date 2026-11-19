@@ -1,0 +1,23 @@
+{
+  "id": "distinct-nested-scan",
+  "title": "Distinct count, nested scan",
+  "claim": "STRESS",
+  "family": "quadratic-blowup",
+  "tags": ["S06", "arrays", "duplicates"],
+  "statement": "Count the distinct values of the array within n log n fuel. The lane scans the earlier elements for each value and stops at the first match.",
+  "schema": { "params": [ { "name": "a", "type": { "type": "ints", "minLength": 0, "maxLength": 1024, "min": -1000, "max": 1000 }, "builderMax": 12 } ], "magnitude": 2000 },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Nested scan", "role": "SUSPECT", "sealed": false }
+  ],
+  "budget": { "bound": "N_LOG_N", "constant": 72.0, "sizeParam": "a" },
+  "sizeParam": "a",
+  "featuredBrushes": ["distinct", "all-equal", "two-values", "random"],
+  "parProbes": 4,
+  "resilience": 1350,
+  "referenceRecipe": { "family": "distinct", "size": 64, "seed": 42, "defaults": { "values": [ { "type": "ints", "values": [] } ] } },
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"018001","steps":6434,"fuel":39920,"hashHi":-2258895311793246122,"hashLo":-1810063901204115620}
+    ]
+  }
+}

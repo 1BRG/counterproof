@@ -1,0 +1,33 @@
+fun depths(parent: IntArray): IntArray {
+    val depth = IntArray(parent.size)
+    for (v in 1 until parent.size) {
+        depth[v] = depth[parent[v]] + 1
+    }
+    return depth
+}
+
+fun lca(parent: IntArray, depth: IntArray, a: Int, b: Int): Int {
+    var u = a
+    var v = b
+    while (depth[u] > depth[v]) {
+        u = parent[u]
+    }
+    while (depth[v] > depth[u]) {
+        v = parent[v]
+    }
+    while (u != v) {
+        u = parent[u]
+        v = parent[v]
+    }
+    return u
+}
+
+fun solve(parent: IntArray): Long {
+    val n = parent.size
+    val depth = depths(parent)
+    var total = 0L
+    for (i in 0 until n) {
+        total += lca(parent, depth, i, n - 1 - i).toLong()
+    }
+    return total
+}

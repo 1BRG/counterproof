@@ -1,0 +1,4 @@
+fun contract(queries: List<Interval>) {
+    require(queries.size in 0..1024) { "at most 1024 queries" }
+    for (q in queries) require(q.start in 0..8192 && q.end in 0..8192 && q.start <= q.end) { "each query is a range lo..hi with 0 <= lo <= hi <= 8192" }
+}

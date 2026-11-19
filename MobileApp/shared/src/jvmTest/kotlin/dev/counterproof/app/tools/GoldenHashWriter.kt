@@ -8,6 +8,7 @@ import dev.counterproof.app.engine.capsule.LaneSeal
 import dev.counterproof.app.engine.capsule.ProofCapsule
 import dev.counterproof.app.engine.casefile.CaseJson
 import dev.counterproof.app.engine.casefile.CaseSpec
+import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.engine.casefile.CompileOutcome
 import dev.counterproof.app.engine.run.BenchEngine
 import kotlinx.serialization.json.Json
@@ -18,7 +19,8 @@ import java.io.File
  * Refreshes the corpus's desktop golden hashes (blueprint Section 4.5, "Cross-device proof without a second device"):
  *
  * - `referenceSeals["desktop-jvm"]` of every bundled `case.json`: the lane seals of a [BenchEngine.seal] of the case's
- *   `referenceWitness`. Seals of other platforms (`"android"`, exported from a device) are kept as they are.
+ *   `referenceWitness` (Stress cases: its expanded `referenceRecipe`). Seals of other platforms (`"android"`, exported
+ *   from a device) are kept as they are.
  * - The bundled capsules of [BUNDLED_CAPSULE_CASES]: `files/capsules/<case>.cproof` (a [CapsuleCodec] token sealed with
  *   the fixed [ORIGIN], so a refresh is byte-for-byte reproducible) and `files/capsules/index.json`.
  *
@@ -51,11 +53,19 @@ object GoldenHashWriter {
 
     data class Report(val updatedCases: List<String>, val unchangedCases: List<String>, val capsules: List<String>)
 
-    /** Seals [spec]'s reference witness with [ORIGIN]; throws when the case does not compile or the witness does not split. */
+    /**
+     * Seals [spec]'s reference witness with [ORIGIN]; throws when the case does not compile or the witness does not
+     * split. A Stress case seals its `referenceRecipe` (the capsule stores the recipe, not the expanded data).
+     */
     fun seal(spec: CaseSpec): ProofCapsule {
         val case = when (val r = engine.compile(spec)) {
             is CompileOutcome.Success -> r.case
             is CompileOutcome.Failure -> error("${spec.id} does not compile: ${r.diagnostics.joinToString("; ")}")
+        }
+        if (spec.manifest.claim == ClaimKind.STRESS) {
+            val recipe = spec.manifest.referenceRecipe ?: error("${spec.id} has no referenceRecipe")
+            val probe = engine.expand(case, recipe) ?: error("${spec.id}: the referenceRecipe does not expand")
+            return engine.seal(case, probe, ORIGIN, note = "The reference recipe of ${spec.manifest.title}, bundled with the corpus.", recipe = recipe)
         }
         val witness = spec.manifest.referenceWitness ?: error("${spec.id} has no referenceWitness")
         return engine.seal(case, witness, ORIGIN, note = "The reference witness of ${spec.manifest.title}, bundled with the corpus.")
