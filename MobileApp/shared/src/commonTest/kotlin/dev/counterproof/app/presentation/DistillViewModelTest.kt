@@ -117,13 +117,17 @@ class DistillViewModelTest {
     @Test
     fun `a stored suite without a cached matrix rebuilds it from room, and re-distill stores a new suite`() = runTest(timeout = 3.minutes) {
         val e = env()
-        e.a.suites.save(DistilledSuite("old", CASE, "[]", candidateCount = 3, obligationCount = 2, uncoverableCount = 0, kotlinSource = "// old suite", createdAt = 0)).getOrThrow()
+        // Two stored tests, while a rebuild from Room alone picks one: the stored suite's counts must win (audit of Epic 8).
+        e.a.suites.save(DistilledSuite("old", CASE, "[{}, {}]", candidateCount = 3, obligationCount = 2, uncoverableCount = 0, kotlinSource = "// old suite", createdAt = 0)).getOrThrow()
         val vm = e.viewModel(suiteId = "old")
         advanceUntilIdle()
 
         var s = vm.uiState.value
         assertEquals("// old suite", s.source, "the stored source as it was")
         assertEquals(3, s.candidateCount)
+        assertEquals(2, s.obligationCount)
+        assertEquals(2, s.testCount, "the stored test count, not the rebuild's")
+        assertEquals(1, s.matrix?.selected?.size, "the rebuilt matrix still shows what Room alone covers")
         assertNotNull(s.matrix)
         assertEquals(DistillViewModel.MATRIX_REBUILT, s.matrixNote)
         assertEquals(listOf("old"), e.storedSuites().map { it.id }, "rebuilding stores nothing")

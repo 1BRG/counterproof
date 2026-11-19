@@ -19,8 +19,10 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,7 +58,9 @@ import dev.counterproof.app.generated.resources.rulings_struck_lanes
 import dev.counterproof.app.generated.resources.rulings_surviving_lanes
 import dev.counterproof.app.generated.resources.rulings_title
 import dev.counterproof.app.generated.resources.rulings_view_deck
+import dev.counterproof.app.presentation.components.common.LocalTextEntryGate
 import dev.counterproof.app.presentation.components.common.MonoText
+import dev.counterproof.app.presentation.components.common.TextEntryGate
 import dev.counterproof.app.presentation.components.rulings.ClassList
 import dev.counterproof.app.presentation.components.rulings.LaneChip
 import dev.counterproof.app.presentation.components.rulings.RulingDeck
@@ -147,6 +151,9 @@ fun RulingsContent(
     modifier: Modifier = Modifier,
     fuzzKey: Boolean = true,
 ) {
+    // Inside the Bench Inspector the Bench's gate is used; the pushed route installs its own for its F key.
+    val own = remember { TextEntryGate() }
+    val textEntry = LocalTextEntryGate.current ?: own
     if (uiState.loading || uiState.error != null) {
         Box(modifier.padding(vertical = 12.dp)) {
             MonoText(uiState.error ?: stringResource(Res.string.rulings_loading), style = MonoType.caption.copy(color = BenchTokens.TextPrimary))
@@ -155,7 +162,7 @@ fun RulingsContent(
     }
     val keys = if (fuzzKey) {
         Modifier.onPreviewKeyEvent { e ->
-            if (e.type == KeyEventType.KeyDown && e.key == Key.F && !e.isCtrlPressed && !e.isMetaPressed) {
+            if (e.type == KeyEventType.KeyDown && e.key == Key.F && !e.isCtrlPressed && !e.isMetaPressed && !textEntry.active) {
                 onUiEvent(RulingsUiEvent.ToggleFuzz)
                 true
             } else {
@@ -165,8 +172,15 @@ fun RulingsContent(
     } else {
         Modifier
     }
+    CompositionLocalProvider(LocalTextEntryGate provides textEntry) {
+        RulingsBody(uiState, onUiEvent, windowClass, modifier.then(keys))
+    }
+}
+
+@Composable
+private fun RulingsBody(uiState: RulingsUiState, onUiEvent: (RulingsUiEvent) -> Unit, windowClass: AppWindowClass, modifier: Modifier) {
     when (windowClass) {
-        AppWindowClass.Compact -> Column(modifier.then(keys), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AppWindowClass.Compact -> Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FuzzStrip(uiState, onUiEvent)
             uiState.message?.let { Message(it) }
             ViewChips(uiState, onUiEvent)
@@ -185,7 +199,7 @@ fun RulingsContent(
             }
         }
 
-        AppWindowClass.Medium, AppWindowClass.Expanded -> Row(modifier.then(keys), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        AppWindowClass.Medium, AppWindowClass.Expanded -> Row(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(0.58f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FuzzStrip(uiState, onUiEvent)
                 uiState.message?.let { Message(it) }

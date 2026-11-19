@@ -110,13 +110,15 @@ class ArbitrateUseCase(
         val lanes = cases.getLanes(caseId).getOrThrow()
         val active = lanes.filter { !it.isStruck && it.ordinal in claim.variants }.map { it.ordinal }.toSet()
         val config = configure(FuzzConfig(seed = seed, activeLanes = active, guards = case.guards)).copy(activeLanes = active, guards = case.guards)
-        val closed = cases.getCase(caseId).getOrThrow()?.isClosed == true
+        val summary = cases.getCase(caseId).getOrThrow()
+        val revealed = revealsTruth(summary?.closedAt, rulings.byCase(caseId).getOrThrow(), sessions)
         ArbitrationSession(
             case = case,
             lanes = lanes,
             fuzzer = engine.fuzzer(case, config),
             seed = seed,
-            alreadyClosed = closed,
+            alreadyClosed = summary?.isClosed == true,
+            truthRevealedAtOpen = revealed,
             actorKind = actorKind,
             actorId = actorId,
             deps = Deps(cases, rulings, sessions, witnesses, engineDispatcher, platform, clock, newId),
@@ -125,7 +127,8 @@ class ArbitrateUseCase(
 
     /**
      * Clears the case's arbitration so it can be re-run: deletes its rulings and restores every lane to ACTIVE. A
-     * closed case stays closed (its truth was already shown).
+     * closed case stays closed (Docket and Ledger keep counting it as solved), but its stored truth is hidden again
+     * until the re-run completes (see [truthRevealed]).
      */
     suspend fun reset(caseId: String): Result<Unit> = attempt {
         rulings.deleteByCase(caseId).getOrThrow()
@@ -157,6 +160,25 @@ class ArbitrateUseCase(
             return if (truth.isEmpty()) kept.isEmpty() else kept.containsAll(truth)
         }
 
+        /**
+         * Whether the stored Arbitrate truth (`LaneInfo.truthCorrect`, `Ruling.matchedTruth`) may be shown for a case
+         * first closed at [closedAt] (null while open) that stores [rulings]. Closing alone is not enough, because a
+         * reset deletes the rulings and restores the lanes but keeps the case closed: the stored rulings must belong to
+         * a concluded arbitration, so at least one was decided by the time the case was first closed (`closedAt` never
+         * moves) or was made in a Room session that completion finished ([finishedSessions]). The rulings of an
+         * arbitration re-run after a reset postdate `closedAt` and sit in unfinished sessions until it completes; a
+         * closed case with no ruling stored (as right after a reset) reveals nothing.
+         */
+        fun truthRevealed(closedAt: Long?, rulings: List<Ruling>, finishedSessions: Set<String> = emptySet()): Boolean = closedAt != null && rulings.any { it.decidedAt <= closedAt || it.sessionId in finishedSessions }
+
+        /** [truthRevealed], looking up only the sessions it needs in [sessions]. */
+        suspend fun revealsTruth(closedAt: Long?, rulings: List<Ruling>, sessions: SessionRepository): Boolean {
+            if (closedAt == null || rulings.isEmpty()) return false
+            if (truthRevealed(closedAt, rulings)) return true
+            val finished = rulings.map { it.sessionId }.distinct().filterTo(HashSet()) { sessions.get(it).getOrNull()?.isFinished == true }
+            return truthRevealed(closedAt, rulings, finished)
+        }
+
         private suspend fun <T> attempt(block: suspend () -> T): Result<T> = try {
             Result.success(block())
         } catch (e: CancellationException) {
@@ -176,15 +198,16 @@ class ArbitrateUseCase(
  *   the class representative as a [Witness], and completes the arbitration when at most one lane survives or the
  *   fuzzer has finished with no open class left.
  * - Completion finishes the Room session (if one was started) and marks the case closed, after which stored truth may
- *   be shown.
+ *   be shown ([isTruthRevealed]).
  */
 class ArbitrationSession internal constructor(
     val case: CompiledCase,
-    /** The case's lanes when the session opened (with `truthCorrect`; never show it before [isClosed]). */
+    /** The case's lanes when the session opened (with `truthCorrect`; never show it unless [isTruthRevealed]). */
     val lanes: List<LaneInfo>,
     private val fuzzer: DifferentialFuzzer,
     val seed: Long,
     alreadyClosed: Boolean,
+    private val truthRevealedAtOpen: Boolean,
     private val actorKind: ActorKind,
     private val actorId: String,
     private val deps: ArbitrateUseCase.Deps,
@@ -230,8 +253,17 @@ class ArbitrationSession internal constructor(
     /** True once arbitration completed in this session. */
     val isComplete: Boolean get() = completed
 
-    /** True when the case is closed (before or by this session): stored truth may be shown. */
+    /**
+     * True when the case is closed (before or by this session). A case closed before a reset stays closed, so this
+     * alone never decides whether truth shows: use [isTruthRevealed].
+     */
     val isClosed: Boolean get() = closedCase
+
+    /**
+     * True when stored truth may be shown: this session completed the arbitration, or it opened on a concluded one
+     * ([ArbitrateUseCase.truthRevealed]). False throughout an arbitration re-run after a reset until it completes.
+     */
+    val isTruthRevealed: Boolean get() = completed || truthRevealedAtOpen
 
     /** The fuzzer queue (Distill takes its best-covering entries as candidates). */
     fun queue(): List<QueueEntry> = fuzzer.queue()

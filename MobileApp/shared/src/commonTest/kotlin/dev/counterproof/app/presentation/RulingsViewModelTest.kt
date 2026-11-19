@@ -2,6 +2,7 @@
 
 package dev.counterproof.app.presentation
 
+import androidx.lifecycle.ViewModelStore
 import dev.counterproof.app.data.repository.BenchSessionHolder
 import dev.counterproof.app.data.repository.SettingsRepository
 import dev.counterproof.app.data.source.preferences.FakeUserPreferences
@@ -268,6 +269,92 @@ class RulingsViewModelTest {
         assertEquals(summary.judged, summary.matched)
         assertTrue(e.a.cases.getCase(ANAGRAMS).getOrThrow()!!.isClosed)
         assertFalse(s.fuzz.running)
+    }
+
+    /** Rules every card of `anagrams` keeping lane 0's block until the arbitration completes. */
+    private fun TestScope.completeByKeepingLaneZero(vm: RulingsViewModel) {
+        var rounds = 0
+        while (vm.state.cards.isNotEmpty() && rounds++ < 30) {
+            val card = vm.state.cards.first()
+            vm.onUiEvent(RulingsUiEvent.Decide(card.classId, ArbitrateDecision.Block(card.blocks.indexOfFirst { 0 in it.lanes }.coerceAtLeast(0))))
+            advanceUntilIdle()
+        }
+    }
+
+    /**
+     * Audit of Epic 8: a reset keeps the case closed. Before the fix the fresh arbitration showed the lanes' truth and
+     * every new ruling's matched truth from its first card, because "closed" was taken as "truth may show".
+     */
+    @Test
+    fun `after a reset of a closed case the fresh arbitration hides the truth again until it completes`() = runTest(timeout = 3.minutes) {
+        val e = env(ANAGRAMS)
+        val vm = fuzzed(e, ANAGRAMS)
+        completeByKeepingLaneZero(vm)
+        assertTrue(vm.state.closed)
+        assertTrue(vm.state.lanes.any { it.truthCorrect != null }, "revealed once complete")
+
+        e.a.now += 1_000
+        vm.onUiEvent(RulingsUiEvent.ResetArbitration)
+        advanceUntilIdle()
+
+        var s = vm.state
+        assertTrue(e.a.cases.getCase(ANAGRAMS).getOrThrow()!!.isClosed, "the case stays closed")
+        assertFalse(s.closed, "but its truth is hidden again")
+        assertTrue(s.lanes.all { it.truthCorrect == null }, "${s.lanes}")
+        assertNull(s.summary)
+
+        vm.onUiEvent(RulingsUiEvent.ToggleFuzz)
+        advanceUntilIdle()
+        val card = vm.state.cards.first()
+        vm.onUiEvent(RulingsUiEvent.Decide(card.classId, ArbitrateDecision.Block(card.blocks.indexOfFirst { 0 in it.lanes }.coerceAtLeast(0))))
+        advanceUntilIdle()
+        s = vm.state
+        if (!s.complete) {
+            assertFalse(s.closed)
+            assertTrue(s.classes.all { it.matchedTruth == null }, "a re-run ruling's truth stays hidden: ${s.classes}")
+            assertTrue(s.lanes.all { it.truthCorrect == null })
+            completeByKeepingLaneZero(vm)
+        }
+        assertTrue(vm.state.complete)
+        assertTrue(vm.state.closed, "completing the re-run reveals it")
+        assertEquals(listOf(true, true, false, false), vm.state.lanes.map { it.truthCorrect })
+    }
+
+    /** Audit of Epic 8: a decision sent while another is in flight must come back (a rejection), never vanish. */
+    @Test
+    fun `a decision while another is in flight is rejected so its card returns, and reset waits`() = runTest(timeout = 3.minutes) {
+        val e = env(MERGE)
+        val vm = fuzzed(e, MERGE)
+        val cards = vm.state.cards
+        assertTrue(cards.size >= 2)
+
+        vm.onUiEvent(RulingsUiEvent.Decide(cards[0].classId, ArbitrateDecision.BothAcceptable))
+        assertTrue(vm.state.deciding)
+        vm.onUiEvent(RulingsUiEvent.Decide(cards[1].classId, ArbitrateDecision.BothAcceptable))
+        vm.onUiEvent(RulingsUiEvent.ResetArbitration)
+        assertEquals(1, vm.state.rejections, "the second decision is refused visibly")
+        assertFalse(vm.state.loading, "reset is ignored while a ruling is in flight")
+        advanceUntilIdle()
+
+        assertEquals(1, e.a.rulings.byCase(MERGE).getOrThrow().size, "one ruling stored")
+        assertTrue(vm.state.cards.any { it.classId == cards[1].classId }, "the refused class is still open")
+        assertMatchesSession(vm)
+    }
+
+    /** Audit of Epic 8: a fuzz request the Rulings never consumed must not start a later Rulings of the case. */
+    @Test
+    fun `a cleared rulings drops its unconsumed fuzz request`() = runTest(timeout = 3.minutes) {
+        val e = env(MERGE)
+        e.holder.requestFuzzToggle(MERGE)
+        val store = ViewModelStore()
+        store.put("rulings", e.viewModel(MERGE)) // still opening: the request is not consumed yet
+        store.clear()
+        assertNull(e.holder.fuzzToggle.value, "dropped when the ViewModel went away")
+
+        val later = e.viewModel(MERGE, maxEpochs = 2)
+        advanceUntilIdle()
+        assertFalse(later.state.fuzz.running)
+        assertEquals(0, later.state.fuzz.executions, "the later Rulings opens paused")
     }
 
     @Test

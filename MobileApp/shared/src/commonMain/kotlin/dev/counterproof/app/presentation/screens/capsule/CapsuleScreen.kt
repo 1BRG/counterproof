@@ -53,6 +53,7 @@ import dev.counterproof.app.generated.resources.capsule_loading
 import dev.counterproof.app.generated.resources.capsule_title
 import dev.counterproof.app.presentation.components.capsule.ProofCapsuleCard
 import dev.counterproof.app.presentation.components.common.MonoText
+import dev.counterproof.app.presentation.components.common.textEntry
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
 import dev.counterproof.app.presentation.theme.BenchTokens
@@ -259,7 +260,7 @@ private fun ImportPanel(state: CapsuleUiState, onUiEvent: (CapsuleUiEvent) -> Un
         OutlinedTextField(
             value = state.importText,
             onValueChange = { onUiEvent(CapsuleUiEvent.ImportTextChanged(it)) },
-            modifier = Modifier.fillMaxWidth().testTag(IMPORT_FIELD_TAG),
+            modifier = Modifier.fillMaxWidth().testTag(IMPORT_FIELD_TAG).textEntry(),
             label = { Text(stringResource(Res.string.capsule_import_label), style = MonoType.caption) },
             textStyle = MonoType.value.copy(color = BenchTokens.TextPrimary),
             enabled = !state.importBusy,

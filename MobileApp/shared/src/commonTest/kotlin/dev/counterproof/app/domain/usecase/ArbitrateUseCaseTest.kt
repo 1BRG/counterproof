@@ -172,6 +172,63 @@ class ArbitrateUseCaseTest {
         assertEquals(listOf(listOf(3), listOf(2)), stored.map { it.struckLanes })
     }
 
+    /** Completes `anagrams` (A04) by keeping lane 0's block twice, then letting the fuzzer finish. */
+    private suspend fun ArbitrationSession.complete() {
+        val xor = awaitClass { open -> open.firstOrNull { it.partition.signature == "0,1,2|3" } }
+        rule(xor.id, ArbitrateDecision.Block(0)).getOrThrow()
+        val sum = awaitClass(epochs = 6) { open -> open.firstOrNull { it.partition.signature == "0,1|2" } }
+        rule(sum.id, ArbitrateDecision.Block(0)).getOrThrow()
+        events.toList()
+        assertTrue(isComplete)
+    }
+
+    /**
+     * Audit of Epic 8: a reset keeps the case closed, so "closed" alone must not reveal truth to the fresh arbitration.
+     * Before the fix the re-run session reported the truth revealed from its first card.
+     */
+    @Test
+    fun `truth stays hidden through an arbitration re-run after a reset until it completes again`() = runTest(timeout = 3.minutes) {
+        val e = ArbitrateTestEnv(this)
+        e.install(ANAGRAMS)
+        e.open(ANAGRAMS, maxEpochs = 6).complete()
+        assertTrue(e.open(ANAGRAMS, maxEpochs = 6).isTruthRevealed, "a concluded arbitration shows its truth when reopened")
+
+        e.now += 1_000
+        e.arbitrate.reset(ANAGRAMS).getOrThrow()
+        val rerun = e.open(ANAGRAMS, maxEpochs = 6)
+        assertTrue(rerun.isClosed, "the case stays closed")
+        assertFalse(rerun.isTruthRevealed, "but its truth is hidden again")
+        val cls = rerun.awaitClass { open -> open.firstOrNull { it.partition.signature == "0,1,2|3" } }
+        val outcome = rerun.rule(cls.id, ArbitrateDecision.Block(0)).getOrThrow()
+        assertNull(outcome.ruling.matchedTruth)
+        assertFalse(rerun.isTruthRevealed)
+        val closedAt = e.cases.getCase(ANAGRAMS).getOrThrow()!!.closedAt
+        assertFalse(ArbitrateUseCase.revealsTruth(closedAt, e.rulings.byCase(ANAGRAMS).getOrThrow(), e.sessions), "the Debrief rule agrees")
+        assertFalse(e.open(ANAGRAMS, maxEpochs = 6).isTruthRevealed, "an unfinished re-run reopened still hides it")
+
+        val sum = rerun.awaitClass(epochs = 6) { open -> open.firstOrNull { it.partition.signature == "0,1|2" } }
+        rerun.rule(sum.id, ArbitrateDecision.Block(0)).getOrThrow()
+        rerun.events.toList()
+        assertTrue(rerun.isComplete)
+        assertTrue(rerun.isTruthRevealed, "completing the re-run reveals it")
+        assertTrue(ArbitrateUseCase.revealsTruth(closedAt, e.rulings.byCase(ANAGRAMS).getOrThrow(), e.sessions), "its session finished")
+        assertTrue(e.open(ANAGRAMS, maxEpochs = 6).isTruthRevealed, "and reopening the completed re-run shows it")
+    }
+
+    @Test
+    fun `truth is revealed by rulings that predate the first close or sit in a finished session`() {
+        fun ruling(at: Long, session: String = "s") = Ruling(
+            id = "r$at", caseId = "c", sessionId = session, classKey = "k", partitionSignature = "0|1",
+            representative = Probe(ProbeValue.IntervalsV(emptyList())), outputsByBlock = listOf("a", "b"),
+            decision = RulingDecision.BLOCK, chosenBlock = 0, majorityBlock = 0, matchedTruth = true, thinkMillis = 0, decidedAt = at,
+        )
+        assertFalse(ArbitrateUseCase.truthRevealed(null, listOf(ruling(5))), "an open case")
+        assertTrue(ArbitrateUseCase.truthRevealed(10, listOf(ruling(5), ruling(10))))
+        assertFalse(ArbitrateUseCase.truthRevealed(10, emptyList()), "closed, then reset: nothing stored")
+        assertFalse(ArbitrateUseCase.truthRevealed(10, listOf(ruling(11), ruling(12))), "a re-run in progress")
+        assertTrue(ArbitrateUseCase.truthRevealed(10, listOf(ruling(11, "done"), ruling(12)), finishedSessions = setOf("done")), "a completed re-run")
+    }
+
     @Test
     fun `reset deletes the rulings and restores every lane`() = runTest(timeout = 3.minutes) {
         val e = ArbitrateTestEnv(this)

@@ -1,6 +1,11 @@
 package dev.counterproof.app.presentation.components.common
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -70,11 +75,40 @@ object BenchKeyMap {
 }
 
 /**
- * The Bench keyboard map, installed once on the Bench root with `onPreviewKeyEvent` so hardware keyboards on tablets get
- * it too. [onAction] returns whether it handled the action; handled key-downs are consumed.
+ * Whether a text field under a keyboard map has focus. A map installed with `onPreviewKeyEvent` sees every key before
+ * the focused field does, so it asks [active] first and lets typed letters, digits, Space and arrows through. Text
+ * fields join with [textEntry]. Read only from key handlers, so its state is plain (not snapshot) state.
  */
-fun Modifier.benchKeyMap(onAction: (BenchKeyAction) -> Boolean): Modifier = onPreviewKeyEvent { event ->
-    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+class TextEntryGate {
+    private val focused = HashSet<Any>() // membership only
+
+    /** True while any registered text field has focus. */
+    val active: Boolean get() = focused.isNotEmpty()
+
+    fun set(owner: Any, hasFocus: Boolean) {
+        if (hasFocus) focused += owner else focused -= owner
+    }
+}
+
+/** The [TextEntryGate] of the nearest keyboard map, or null when none is installed. */
+val LocalTextEntryGate = staticCompositionLocalOf<TextEntryGate?> { null }
+
+/** Reports this text field's focus to the nearest [TextEntryGate]; leaving the composition while focused releases it. */
+@Composable
+fun Modifier.textEntry(): Modifier {
+    val gate = LocalTextEntryGate.current ?: return this
+    val owner = remember { Any() }
+    DisposableEffect(gate, owner) { onDispose { gate.set(owner, false) } }
+    return onFocusChanged { gate.set(owner, it.isFocused) }
+}
+
+/**
+ * The Bench keyboard map, installed once on the Bench root with `onPreviewKeyEvent` so hardware keyboards on tablets get
+ * it too. [onAction] returns whether it handled the action; handled key-downs are consumed. Nothing fires while a text
+ * field registered with [gate] has focus.
+ */
+fun Modifier.benchKeyMap(gate: TextEntryGate? = null, onAction: (BenchKeyAction) -> Boolean): Modifier = onPreviewKeyEvent { event ->
+    if (event.type != KeyEventType.KeyDown || gate?.active == true) return@onPreviewKeyEvent false
     val action = BenchKeyMap.actionFor(event.key, ctrl = event.isCtrlPressed || event.isMetaPressed, shift = event.isShiftPressed)
     action != null && onAction(action)
 }

@@ -16,6 +16,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasClickAction
@@ -35,6 +36,7 @@ import dev.counterproof.app.engine.probe.IntervalV
 import dev.counterproof.app.engine.probe.ParamType
 import dev.counterproof.app.engine.probe.ProbeValue
 import dev.counterproof.app.presentation.components.builder.ArrayBarsEditor
+import dev.counterproof.app.presentation.components.builder.IntervalsEditor
 import dev.counterproof.app.presentation.components.builder.NumericKeypadContent
 import dev.counterproof.app.presentation.components.builder.StructureBuilder
 import dev.counterproof.app.presentation.screens.bench.ParamUi
@@ -290,6 +292,31 @@ class BuilderUiTest {
         waitForIdle()
         assertEquals(intervals(0 to 50, 40 to 60, 60 to 80), b.value)
         assertEquals(4, b.commits)
+    }
+
+    /** Audit of Epic 8: an axis label wider than the pane made `coerceIn` an empty range and threw while drawing. */
+    @Test
+    fun `an intervals editor narrower than its axis labels still draws`() = runComposeUiTest {
+        setContent {
+            AppTheme(isDarkMode = true) {
+                Box(Modifier.width(24.dp)) {
+                    IntervalsEditor(
+                        items = listOf(IntervalV(Int.MIN_VALUE, Int.MAX_VALUE), IntervalV(0, 0)),
+                        lo = Int.MIN_VALUE,
+                        hi = Int.MAX_VALUE,
+                        minCount = 0,
+                        maxCount = 4,
+                        label = "intervals",
+                        onChange = {},
+                        onCommit = {},
+                        readOnly = true,
+                    )
+                }
+            }
+        }
+        waitForIdle()
+        onNodeWithContentDescription("Structure builder for intervals").assertExists()
+        onRoot().captureToImage() // forces a draw pass
     }
 
     @Test

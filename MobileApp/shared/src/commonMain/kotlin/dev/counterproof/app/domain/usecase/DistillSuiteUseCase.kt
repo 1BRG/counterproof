@@ -29,6 +29,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.uuid.ExperimentalUuidApi
@@ -170,7 +171,14 @@ class DistillSuiteUseCase(
                 )
             }
 
-        /** The chosen tests as JSON: `[{ "probe": {...}, "origin": "...", "note"?, "result"? (hex), "text"?, "trap"? }]`. */
+        /** How many tests a stored suite's [testsJson] holds (0 when it is not a JSON array). */
+        fun storedTestCount(testsJson: String): Int = try {
+            Json.parseToJsonElement(testsJson).jsonArray.size
+        } catch (e: IllegalArgumentException) {
+            0
+        }
+
+        /** The chosen tests as JSON:`[{ "probe": {...}, "origin": "...", "note"?, "result"? (hex), "text"?, "trap"? }]`. */
         fun testsJson(result: DistillResult): String = buildJsonArray {
             for (t in result.set.tests) {
                 val candidate = result.candidates[t]

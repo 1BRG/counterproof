@@ -356,13 +356,20 @@ fun StringCellsEditor(
 /** How a press on a cell ended its slop phase. */
 private enum class CellPress { Tap, Vertical, Horizontal }
 
+/**
+ * After a down on a cell: a tap, a vertical reel drag or a horizontal move (left to the horizontal scroller). The move
+ * that starts a reel drag is consumed, so a vertically scrolling parent crossing its own slop on it does not jump.
+ */
 private suspend fun AwaitPointerEventScope.awaitCellSlop(id: PointerId, start: Offset): CellPress {
     while (true) {
         val change = awaitPointerEvent().changes.firstOrNull { it.id == id } ?: return CellPress.Tap
         if (!change.pressed) return CellPress.Tap
         val dx = change.position.x - start.x
         val dy = change.position.y - start.y
-        if (abs(dy) > viewConfiguration.touchSlop && abs(dy) >= abs(dx)) return CellPress.Vertical
+        if (abs(dy) > viewConfiguration.touchSlop && abs(dy) >= abs(dx)) {
+            change.consume()
+            return CellPress.Vertical
+        }
         if (abs(dx) > viewConfiguration.touchSlop) return CellPress.Horizontal
     }
 }

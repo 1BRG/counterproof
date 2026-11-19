@@ -11,9 +11,12 @@ import dev.counterproof.app.engine.fuzz.ClassStatus
 import dev.counterproof.app.engine.fuzz.Disagreement
 import dev.counterproof.app.engine.fuzz.DisagreementClusterer
 import dev.counterproof.app.engine.kite.ast.KiteType
+import dev.counterproof.app.engine.probe.EdgeV
 import dev.counterproof.app.engine.probe.Probe
 import dev.counterproof.app.engine.probe.ProbeCodec
 import dev.counterproof.app.engine.probe.ProbeCodec.Tag
+import dev.counterproof.app.engine.probe.ProbeValue
+import dev.counterproof.app.engine.probe.ResultValue
 import dev.counterproof.app.engine.run.BenchEngine
 import dev.counterproof.app.engine.util.ByteSink
 import dev.counterproof.app.engine.util.Varint
@@ -166,6 +169,19 @@ class KotlinTestEmitterTest {
         assertEquals("1,000,000", KotlinTestEmitter.formatCount(1_000_000))
         assertEquals("999", KotlinTestEmitter.formatCount(999))
         assertEquals("\"\\u0001\"", KotlinTestEmitter.stringLiteral("\u0001"))
+    }
+
+    /** Audit of Epic 8: `-2147483648` is a Long literal in Kotlin, so edge fields need `Int.MIN_VALUE` like every Int. */
+    @Test
+    fun edgeFieldsUseIntMinValue() {
+        val m = Int.MIN_VALUE
+        assertEquals("Edge(Int.MIN_VALUE, 0, -1)", KotlinTestEmitter.literal(ResultValue.EdgeR(m, 0, -1)))
+        assertEquals(
+            "Graph(2, directed = true, listOf(Edge(0, 1, Int.MIN_VALUE)))",
+            KotlinTestEmitter.literal(ResultValue.GraphR(2, true, listOf(ResultValue.EdgeR(0, 1, m)))),
+        )
+        val probeGraph = ProbeValue.GraphV(2, listOf(EdgeV(1, 0, m)), directed = false)
+        assertEquals("Graph(2, directed = false, listOf(Edge(1, 0, Int.MIN_VALUE)))", KotlinTestEmitter.literal(probeGraph, null))
     }
 
     /** End to end: fuzz-style classes on the max case, distilled and emitted through the facade. */

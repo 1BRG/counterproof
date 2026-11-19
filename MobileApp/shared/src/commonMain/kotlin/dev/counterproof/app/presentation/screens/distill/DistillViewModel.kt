@@ -22,9 +22,9 @@ import kotlinx.coroutines.launch
  *
  * - [suiteId] null (Debrief, Rulings): distills [caseId] now through [DistillSuiteUseCase] from what Room holds
  *   (rulings, witnesses, the manifest's reference witness) and stores the suite.
- * - [suiteId] set (Ledger): shows the stored suite's source. Its matrix comes from the use case's in-memory cache when
- *   this process distilled it, else it is rebuilt from Room without storing anything (the note says so). Re-distill
- *   stores a new suite.
+ * - [suiteId] set (Ledger): shows the stored suite's source and counts (the test count from its `testsJson`). Its
+ *   matrix comes from the use case's in-memory cache when this process distilled it, else it is rebuilt from Room
+ *   without storing anything (the note says so) while the stored source and counts stay. Re-distill stores a new suite.
  *
  * Copy goes to [AppUtil.shareText] (the desktop copies to the clipboard and says so); Save is the host's FileKit saver.
  */
@@ -91,21 +91,21 @@ class DistillViewModel(
                 candidateCount = suite.candidateCount,
                 obligationCount = suite.obligationCount,
                 uncoverableCount = suite.uncoverableCount,
+                testCount = DistillSuiteUseCase.storedTestCount(suite.testsJson),
                 stored = true,
                 busy = true,
             )
         }
         val cached = distillSuite.cached(id)
         if (cached != null) {
-            _uiState.update { it.copy(busy = false, matrix = KillMatrixUi.of(cached.matrix, cached.distilled.set), testCount = cached.distilled.set.tests.size) }
+            _uiState.update { it.copy(busy = false, matrix = KillMatrixUi.of(cached.matrix, cached.distilled.set)) }
             return
         }
-        // Rebuilt from Room (rulings, witnesses, reference witness) without storing; live fuzzer candidates are gone.
+        // Rebuilt from Room (rulings, witnesses, reference witness) without storing; live fuzzer candidates are gone, so
+        // only the matrix is taken from the rebuild: the stored source and counts describe the suite the user saved.
         distillSuite(suite.caseId, save = false).fold(
             onSuccess = { r ->
-                _uiState.update {
-                    it.copy(busy = false, matrix = KillMatrixUi.of(r.matrix, r.distilled.set), testCount = r.distilled.set.tests.size, matrixNote = MATRIX_REBUILT)
-                }
+                _uiState.update { it.copy(busy = false, matrix = KillMatrixUi.of(r.matrix, r.distilled.set), matrixNote = MATRIX_REBUILT) }
             },
             onFailure = { e -> _uiState.update { it.copy(busy = false, matrixNote = "The matrix could not be rebuilt: ${e.message ?: e::class.simpleName}") } },
         )

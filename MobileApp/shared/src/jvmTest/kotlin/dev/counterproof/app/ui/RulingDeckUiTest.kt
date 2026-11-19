@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import dev.counterproof.app.designsystem.theme.AppTheme
 import dev.counterproof.app.domain.usecase.ArbitrateDecision
 import dev.counterproof.app.presentation.components.rulings.RULING_CARD_TAG
+import dev.counterproof.app.presentation.components.rulings.RULING_DECK_TAG
 import dev.counterproof.app.presentation.components.rulings.RULING_EXPECTED_TAG
 import dev.counterproof.app.presentation.components.rulings.RulingCardUi
 import dev.counterproof.app.presentation.components.rulings.RulingDeck
@@ -179,6 +181,23 @@ class RulingDeckUiTest {
         onNodeWithTag(RULING_EXPECTED_TAG).performKeyInput { pressKey(Key.S) }
         waitForIdle()
         assertTrue(decisions.isEmpty(), "typing S is not a ruling")
+    }
+
+    /** Audit of Epic 8: a field that leaves while focused reports no focus change, so the deck must reset `typing`. */
+    @Test
+    fun `deciding while the expected field has focus gives the keys back to the next card`() = runComposeUiTest {
+        val decisions = deck(two, two.copy(classId = 31), reduceMotion = true)
+        onNodeWithText("Neither, expected…").performClick()
+        onNodeWithTag(RULING_EXPECTED_TAG).performClick()
+        onNodeWithTag(RULING_EXPECTED_TAG).performTextInput("x")
+        onNodeWithText("Keep 1 (A)").performClick()
+        waitForIdle()
+
+        onNodeWithTag(RULING_DECK_TAG).requestFocus()
+        onRoot().performKeyInput { pressKey(Key.D) }
+        waitForIdle()
+
+        assertEquals(listOf<Pair<Int, ArbitrateDecision>>(two.classId to ArbitrateDecision.Block(0), 31 to ArbitrateDecision.Block(1)), decisions)
     }
 
     @Test

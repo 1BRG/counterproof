@@ -5,29 +5,36 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runComposeUiTest
 import dev.counterproof.app.designsystem.theme.AppTheme
 import dev.counterproof.app.domain.usecase.ArbitrateDecision
 import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.presentation.components.distill.DistillPreviewMatrix
 import dev.counterproof.app.presentation.components.distill.KillMatrixView
+import dev.counterproof.app.presentation.components.rulings.RULING_EXPECTED_TAG
 import dev.counterproof.app.presentation.navigation.AppWindowClass
+import dev.counterproof.app.presentation.screens.bench.BenchInspectorSlots
 import dev.counterproof.app.presentation.screens.bench.BenchPreviewData
 import dev.counterproof.app.presentation.screens.bench.BenchScreen
 import dev.counterproof.app.presentation.screens.bench.BenchUiEvent
@@ -37,6 +44,7 @@ import dev.counterproof.app.presentation.screens.distill.DistillPreviewData
 import dev.counterproof.app.presentation.screens.distill.DistillScreen
 import dev.counterproof.app.presentation.screens.distill.DistillUiEvent
 import dev.counterproof.app.presentation.screens.distill.DistillUiState
+import dev.counterproof.app.presentation.screens.rulings.RulingsContent
 import dev.counterproof.app.presentation.screens.rulings.RulingsPreviewData
 import dev.counterproof.app.presentation.screens.rulings.RulingsScreen
 import dev.counterproof.app.presentation.screens.rulings.RulingsUiEvent
@@ -206,6 +214,44 @@ class RulingsAndDistillUiTest {
         onRoot().performKeyInput { pressKey(Key.S) }
         onRoot().performKeyInput { pressKey(Key.D) }
         assertTrue(events.none { it is BenchUiEvent.SealPressed || it is BenchUiEvent.TraceJumpToSplit }, "S and D belong to the deck: $events")
+    }
+
+    /**
+     * Audit of Epic 8: the Bench key map runs in the preview pass, before the focused field. Typing an expected output in
+     * the Expanded Inspector must not run, reduce, seal, fuzz, toggle lanes or rule.
+     */
+    @Test
+    fun `typing an expected output in the expanded inspector fires no bench shortcut and no ruling`() = runComposeUiTest {
+        val arbitrate = BenchPreviewData.split.copy(case = BenchPreviewData.split.case!!.copy(claim = ClaimKind.ARBITRATE), inspector = InspectorTab.Rulings)
+        val events = mutableListOf<BenchUiEvent>()
+        val rulingEvents = mutableListOf<RulingsUiEvent>()
+        setContent {
+            AppTheme(isDarkMode = true) {
+                BenchScreen(
+                    uiState = arbitrate,
+                    onUiEvent = { events += it },
+                    windowClass = AppWindowClass.Expanded,
+                    inspectorSlots = BenchInspectorSlots(
+                        rulings = { RulingsContent(RulingsPreviewData.touching, { rulingEvents += it }, AppWindowClass.Compact, fuzzKey = false) },
+                    ),
+                )
+            }
+        }
+        waitForIdle()
+
+        // Semantics actions: the narrow Inspector may lay the buttons out below the test window.
+        onNodeWithText("Neither, expected…").performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
+        onNodeWithTag(RULING_EXPECTED_TAG).requestFocus()
+        waitForIdle()
+        onNodeWithTag(RULING_EXPECTED_TAG).assertIsFocused()
+        onNodeWithTag(RULING_EXPECTED_TAG).performKeyInput {
+            for (key in listOf(Key.R, Key.F, Key.Spacebar, Key.One, Key.S, Key.D, Key.A, Key.W, Key.J, Key.B, Key.X)) pressKey(key)
+        }
+        waitForIdle()
+
+        assertEquals(emptyList(), events, "no Bench shortcut while typing")
+        assertTrue(rulingEvents.none { it is RulingsUiEvent.Decide }, "no ruling while typing: $rulingEvents")
     }
 
     private fun ComposeUiTest.onAllNodesWithTextCount(prefix: String): Int = onAllNodes(hasText(prefix, substring = true)).fetchSemanticsNodes().size

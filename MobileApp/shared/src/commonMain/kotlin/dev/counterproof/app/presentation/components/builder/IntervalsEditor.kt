@@ -432,7 +432,8 @@ fun IntervalsEditor(
                                 val x = ticks[k]
                                 drawLine(BenchTokens.Grid, Offset(x, axisY), Offset(x, size.height))
                                 val t = tickLabels[k]
-                                drawText(t, topLeft = Offset((x - t.size.width / 2f).coerceIn(0f, size.width - t.size.width), axisY - t.size.height - 2f))
+                                // coerceAtMost then coerceAtLeast: a pane narrower than the label must not make an empty range.
+                                drawText(t, topLeft = Offset((x - t.size.width / 2f).coerceAtMost(size.width - t.size.width).coerceAtLeast(0f), axisY - t.size.height - 2f))
                             }
                             for (i in 0 until n) {
                                 val cy = axisPx + rowPx * i + rowPx / 2f
@@ -527,14 +528,20 @@ private sealed interface Press {
     data class Drag(val dx: Float) : Press
 }
 
-/** After a down: a tap, a vertical move or a horizontal drag. The caller's timeout turns a still press into a long press. */
+/**
+ * After a down: a tap, a vertical move or a horizontal drag. The caller's timeout turns a still press into a long press.
+ * The move that starts a horizontal drag is consumed, so a parent scroller crossing its own slop on it stays still.
+ */
 private suspend fun AwaitPointerEventScope.awaitSlopOrRelease(id: PointerId, start: Offset): Press {
     while (true) {
         val change = awaitPointerEvent().changes.firstOrNull { it.id == id } ?: return Press.Tap
         if (!change.pressed) return Press.Tap
         val dx = change.position.x - start.x
         val dy = change.position.y - start.y
-        if (abs(dx) > viewConfiguration.touchSlop && abs(dx) >= abs(dy)) return Press.Drag(dx)
+        if (abs(dx) > viewConfiguration.touchSlop && abs(dx) >= abs(dy)) {
+            change.consume()
+            return Press.Drag(dx)
+        }
         if (abs(dy) > viewConfiguration.touchSlop) return Press.Vertical
     }
 }

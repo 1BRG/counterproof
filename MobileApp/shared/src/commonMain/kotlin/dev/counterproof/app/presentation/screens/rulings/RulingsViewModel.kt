@@ -45,8 +45,11 @@ import kotlin.time.TimeSource
  * - **Two event sources.** Class events arrive on the event flow while fuzzing and in `RulingOutcome.events` after a
  *   ruling (a status change and a strike are not repeated on the flow). Both go through one reducer that keys live
  *   classes by `EquivalenceClass.id` (stable, while a strike may change the key).
- * - **Hidden truth.** Lane truth and `Ruling.matchedTruth` are shown only once the case is closed: stored rulings are
- *   always masked through `Ruling.revealedIf(closed)`.
+ * - **Hidden truth.** Lane truth and `Ruling.matchedTruth` are shown only when `ArbitrationSession.isTruthRevealed`
+ *   (the case closed by a concluded arbitration, never during a re-run after a reset): stored rulings are always
+ *   masked through `Ruling.revealedIf`.
+ * - **One decision at a time.** Deciding, resetting and distilling exclude each other; a decision that arrives while
+ *   another is in flight counts as a rejection, so its card comes back instead of staying sent off.
  * - **Distill** pauses the fuzzer and hands the live classes, queue, guard witnesses and seed to [DistillSuiteUseCase];
  *   the suite shows inline with Copy and Save `.kt`.
  */
@@ -140,6 +143,12 @@ class RulingsViewModel(
         _uiState.update { it.copy(fuzz = it.fuzz.copy(running = false)) }
     }
 
+    override fun onCleared() {
+        // A Bench fuzz request meant for this ViewModel must not start a later Rulings of the same case.
+        benchSession?.fuzzToggle?.value?.takeIf { it.caseId == caseId }?.let(benchSession::consumeFuzzToggle)
+        super.onCleared()
+    }
+
     // ── Opening and resetting ──────────────────────────────────────────────────
 
     private suspend fun open() {
@@ -175,15 +184,19 @@ class RulingsViewModel(
     }
 
     private fun reset() {
-        if (_uiState.value.loading) return
+        val now = _uiState.value
+        // A ruling or distill in flight would write to (or read) the arbitration being deleted.
+        if (now.loading || now.deciding || now.distilling) return
+        _uiState.update { it.copy(loading = true) }
         viewModelScope.launch {
             fuzzJob?.cancelAndJoin()
             fuzzJob = null
             arbitrate.reset(caseId).onFailure { e ->
-                _uiState.update { it.copy(message = "Could not reset: ${e.message ?: e::class.simpleName}") }
+                _uiState.update { it.copy(loading = false, message = "Could not reset: ${e.message ?: e::class.simpleName}") }
                 return@launch
             }
-            _uiState.update { it.copy(loading = true) }
+            // The old session is gone: nothing may rule on it or fuzz it while the fresh one opens.
+            session = null
             open()
         }
     }
@@ -192,7 +205,7 @@ class RulingsViewModel(
 
     private fun toggleFuzz() {
         val s = session
-        if (s == null) {
+        if (s == null || _uiState.value.loading) {
             toggleWhenOpen = !toggleWhenOpen
             return
         }
@@ -255,8 +268,13 @@ class RulingsViewModel(
     // ── Rulings ───────────────────────────────────────────────────────────────
 
     private fun decide(classId: Int, decision: ArbitrateDecision) {
-        val s = session ?: return
-        if (_uiState.value.deciding) return
+        val s = session
+        val now = _uiState.value
+        if (s == null || now.loading || now.deciding) {
+            // The deck already sent this card off: count a rejection so it comes back rather than staying gone.
+            _uiState.update { it.copy(rejections = it.rejections + 1) }
+            return
+        }
         _uiState.update { it.copy(deciding = true, message = null) }
         val think = (clock() - frontShownAt).coerceAtLeast(0)
         viewModelScope.launch {
@@ -283,7 +301,7 @@ class RulingsViewModel(
     /** Rebuilds every derived list from the session, the live classes and the (masked) stored rulings. */
     private fun publish() {
         val s = session ?: return
-        val closed = s.isClosed
+        val closed = s.isTruthRevealed
         val masked = stored.map { it.revealedIf(closed) }
         val byId = masked.associateBy { it.id }
         val all = live.values.sortedBy { it.id }
@@ -329,7 +347,7 @@ class RulingsViewModel(
 
     private fun distill() {
         val s = session ?: return
-        if (_uiState.value.distilling) return
+        if (_uiState.value.distilling || _uiState.value.loading) return
         _uiState.update { it.copy(distilling = true, message = null) }
         viewModelScope.launch {
             // The queue is read between epochs: pause the fuzzer first.

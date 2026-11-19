@@ -33,12 +33,16 @@ class BenchSessionHolder {
 
     private var fuzzSerial = 0L
 
+    /** Opens [caseId] on the Bench; a fuzz request for another case that nobody consumed is dropped. */
     fun open(caseId: String) {
         _openCaseId.value = caseId
+        _fuzzToggle.value?.takeIf { it.caseId != caseId }?.let { consumeFuzzToggle(it) }
     }
 
+    /** Empties the Bench and drops any unconsumed fuzz request. */
     fun close() {
         _openCaseId.value = null
+        _fuzzToggle.value?.let { consumeFuzzToggle(it) }
     }
 
     /** Asks the Bench to show [request] in its Inspector (Expanded windows). */

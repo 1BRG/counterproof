@@ -14,6 +14,7 @@ import dev.counterproof.app.domain.model.ProbeAttempt
 import dev.counterproof.app.domain.model.RatingHistoryEntry
 import dev.counterproof.app.domain.model.RatingSnapshot
 import dev.counterproof.app.domain.model.Witness
+import dev.counterproof.app.domain.usecase.ArbitrateUseCase
 import dev.counterproof.app.domain.usecase.SealWitnessUseCase
 import dev.counterproof.app.engine.debrief.AttemptClassifier
 import dev.counterproof.app.engine.debrief.AttemptFacts
@@ -49,7 +50,8 @@ import kotlin.math.roundToInt
  * it to open Distill for the case. Bout is a seam.
  *
  * Arbitrate sessions list their rulings from [rulings] (this session's, oldest first), each masked through
- * `Ruling.revealedIf(caseClosed)` so the stored truth never shows before the case is closed.
+ * `Ruling.revealedIf` with `ArbitrateUseCase.revealsTruth`, so the stored truth never shows before the case is closed
+ * by a concluded arbitration (a reset keeps the case closed but hides it again).
  */
 class DebriefViewModel(
     private val sessionId: String,
@@ -104,11 +106,14 @@ class DebriefViewModel(
         val caseFirst = manifest?.resilience?.let { RatingSnapshot(it, 0.0, 0.0) }
         val (resilienceBefore, resilienceAfter) = ratingAround(RatingRepository.caseActorId(session.caseId), firstBefore = caseFirst) ?: (null to null)
         val reference = manifest?.referenceWitness
-        // Stored truth is shown only once the case is closed (blueprint Section 4.5).
+        // Stored truth is shown only once the case is closed by a concluded arbitration (blueprint Section 4.5): a reset
+        // keeps the case closed, and a re-run's rulings stay hidden until it completes.
         val closed = summary?.isClosed == true
-        val ruled = rulings?.byCase(session.caseId)?.getOrNull().orEmpty()
+        val caseRulings = rulings?.byCase(session.caseId)?.getOrNull().orEmpty()
+        val revealed = ArbitrateUseCase.revealsTruth(summary?.closedAt, caseRulings, sessions)
+        val ruled = caseRulings
             .filter { it.sessionId == sessionId }
-            .map { it.revealedIf(closed) }
+            .map { it.revealedIf(revealed) }
 
         _uiState.update {
             it.copy(

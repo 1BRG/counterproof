@@ -160,7 +160,7 @@ object KotlinTestEmitter {
         is ProbeValue.BoolArrV -> if (type is KiteType.ListOf) list("Boolean", value.values.map { it.toString() }) else call("booleanArrayOf", value.values.map { it.toString() })
         is ProbeValue.IntervalsV -> list("Interval", value.items.map { "Interval(${intLiteral(it.start)}, ${intLiteral(it.end)})" })
         is ProbeValue.TreeV -> call("intArrayOf", value.parent.map(::intLiteral))
-        is ProbeValue.GraphV -> "Graph(${value.n}, directed = ${value.directed}, ${list("Edge", value.edges.map { "Edge(${it.u}, ${it.v}, ${it.w})" })})"
+        is ProbeValue.GraphV -> "Graph(${value.n}, directed = ${value.directed}, ${list("Edge", value.edges.map { "Edge(${intLiteral(it.u)}, ${intLiteral(it.v)}, ${intLiteral(it.w)})" })})"
     }
 
     /** The Kotlin literal of a result. */
@@ -179,7 +179,7 @@ object KotlinTestEmitter {
 
         is ResultValue.IntervalR -> "Interval(${intLiteral(value.start)}, ${intLiteral(value.end)})"
 
-        is ResultValue.EdgeR -> "Edge(${value.u}, ${value.v}, ${value.w})"
+        is ResultValue.EdgeR -> "Edge(${intLiteral(value.u)}, ${intLiteral(value.v)}, ${intLiteral(value.w)})"
 
         is ResultValue.ArrayR -> when (value.tag) {
             Tag.LONGS -> call("longArrayOf", value.items.map(::literal))

@@ -29,6 +29,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -68,6 +69,7 @@ import dev.counterproof.app.generated.resources.ruling_suggested
 import dev.counterproof.app.generated.resources.ruling_swipe_hint
 import dev.counterproof.app.presentation.components.builder.StructureBuilder
 import dev.counterproof.app.presentation.components.common.MonoText
+import dev.counterproof.app.presentation.components.common.textEntry
 import dev.counterproof.app.presentation.theme.BenchTokens
 import dev.counterproof.app.presentation.theme.LaneColors
 import dev.counterproof.app.presentation.theme.MonoType
@@ -392,11 +394,14 @@ private fun DecisionButtons(card: RulingCardUi, enabled: Boolean, choose: (Arbit
         }
     }
     if (expecting) {
+        // Collapsing the field, or the card leaving (decided, re-keyed), while it has focus must not leave the deck's
+        // keys switched off: no focus change is reported for a field that leaves the composition.
+        DisposableEffect(Unit) { onDispose { onTypingChanged(false) } }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(
                 value = expected,
                 onValueChange = { expected = it },
-                modifier = Modifier.weight(1f).testTag(RULING_EXPECTED_TAG).onFocusChanged { onTypingChanged(it.isFocused) },
+                modifier = Modifier.weight(1f).testTag(RULING_EXPECTED_TAG).textEntry().onFocusChanged { onTypingChanged(it.isFocused) },
                 label = { Text(stringResource(Res.string.ruling_expected_label), style = MonoType.caption) },
                 textStyle = MonoType.value.copy(color = BenchTokens.TextPrimary),
                 singleLine = true,

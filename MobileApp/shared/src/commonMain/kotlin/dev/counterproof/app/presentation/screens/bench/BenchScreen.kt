@@ -9,6 +9,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,7 +40,9 @@ import dev.counterproof.app.generated.resources.bench_empty_title
 import dev.counterproof.app.generated.resources.bench_loading
 import dev.counterproof.app.generated.resources.title_screen_bench
 import dev.counterproof.app.presentation.components.common.BenchKeyAction
+import dev.counterproof.app.presentation.components.common.LocalTextEntryGate
 import dev.counterproof.app.presentation.components.common.PlaceholderPane
+import dev.counterproof.app.presentation.components.common.TextEntryGate
 import dev.counterproof.app.presentation.components.common.benchKeyMap
 import dev.counterproof.app.presentation.components.replay.traceActionFor
 import dev.counterproof.app.presentation.navigation.AppWindowClass
@@ -180,22 +183,26 @@ fun BenchScreen(
 
     val state by rememberUpdatedState(uiState)
     val focus = remember { FocusRequester() }
+    // Text fields in the Inspector (the ruling card's expected output, the capsule token) take every key while focused.
+    val textEntry = remember { TextEntryGate() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
-    ScreenWithToolbar(
-        modifier = modifier
-            .focusRequester(focus)
-            .focusable()
-            .ghostTakeOver(active = uiState.ghost != null) { onUiEvent(BenchUiEvent.GhostSkipped) }
-            .benchKeyMap { action -> handleKey(action, state, windowClass, onUiEvent) },
-        title = case.title,
-        includeBottomInsets = true,
-    ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
-            when (windowClass) {
-                AppWindowClass.Compact -> BenchCompact(uiState, onUiEvent)
-                AppWindowClass.Medium -> BenchMedium(uiState, onUiEvent)
-                AppWindowClass.Expanded -> BenchExpanded(uiState, onUiEvent, slots = inspectorSlots)
+    CompositionLocalProvider(LocalTextEntryGate provides textEntry) {
+        ScreenWithToolbar(
+            modifier = modifier
+                .focusRequester(focus)
+                .focusable()
+                .ghostTakeOver(active = uiState.ghost != null) { onUiEvent(BenchUiEvent.GhostSkipped) }
+                .benchKeyMap(textEntry) { action -> handleKey(action, state, windowClass, onUiEvent) },
+            title = case.title,
+            includeBottomInsets = true,
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
+                when (windowClass) {
+                    AppWindowClass.Compact -> BenchCompact(uiState, onUiEvent)
+                    AppWindowClass.Medium -> BenchMedium(uiState, onUiEvent)
+                    AppWindowClass.Expanded -> BenchExpanded(uiState, onUiEvent, slots = inspectorSlots)
+                }
             }
         }
     }
