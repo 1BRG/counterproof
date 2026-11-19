@@ -1,0 +1,17 @@
+fun solve(a: IntArray): IntArray {
+    var count = 0
+    for (i in 0 until a.size) {
+        if (i == 0 || a[i] != a[i - 1]) {
+            count++
+        }
+    }
+    val out = IntArray(count)
+    var k = 0
+    for (i in 0 until a.size) {
+        if (i == 0 || a[i] != a[i - 1]) {
+            out[k] = a[i]
+            k++
+        }
+    }
+    return out
+}

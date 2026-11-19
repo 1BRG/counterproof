@@ -84,6 +84,14 @@
     <string name="builder_decrement">Decrease %1$s</string>
     <string name="builder_increment">Increase %1$s</string>
     <string name="builder_unsupported">This parameter is set with brushes for now: %1$s</string>
+    <string name="builder_intervals_state">%1$d intervals: %2$s</string>
+    <string name="builder_add_interval">Add interval</string>
+    <string name="builder_remove_interval">Remove last interval</string>
+    <string name="builder_edit_start">Edit start…</string>
+    <string name="builder_edit_end">Edit end…</string>
+    <string name="builder_string_state">%1$d characters: %2$s</string>
+    <string name="builder_add_char">Add character</string>
+    <string name="builder_remove_char">Remove last character</string>
     <string name="builder_brushes">Brushes</string>
     <string name="keypad_title">Exact value for %1$s</string>
     <string name="keypad_range">From %1$s to %2$s</string>

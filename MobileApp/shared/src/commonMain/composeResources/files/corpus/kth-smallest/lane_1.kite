@@ -1,0 +1,13 @@
+fun solve(a: IntArray, k: Int): Int {
+    val b = a.copyOf()
+    for (i in 0 until k) {
+        var m = i
+        for (j in i + 1 until b.size) {
+            if (b[j] < b[m]) {
+                m = j
+            }
+        }
+        swap(b, i, m)
+    }
+    return b[k - 1]
+}

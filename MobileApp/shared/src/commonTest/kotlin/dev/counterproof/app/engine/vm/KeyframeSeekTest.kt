@@ -289,6 +289,12 @@ class KeyframeSeekTest {
                     assertEquals(plain.fuel, lane.run.fuel, where)
                     assertEquals(plain.steps, lane.run.steps, where)
                     assertEquals(plain.traceHash, lane.run.traceHash, where)
+                    // A run longer than MAX_SCRUB_STEPS (kth-smallest's quickselect looping to OutOfFuel) is recorded
+                    // but not scrubbable.
+                    if (plain.steps >= ScrubLimits.MAX_SCRUB_STEPS) {
+                        assertFalse(lane.scrubbable, where)
+                        continue
+                    }
                     assertTrue(lane.scrubbable, where)
                     assertContentEquals(plain.log!!.siteAt, lane.log.siteAt, where)
                 }

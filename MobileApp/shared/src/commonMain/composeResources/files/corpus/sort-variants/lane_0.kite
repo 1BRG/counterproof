@@ -1,0 +1,41 @@
+fun mergeSort(b: IntArray, tmp: IntArray, lo: Int, hi: Int) {
+    if (hi - lo < 2) {
+        return
+    }
+    val mid = lo + (hi - lo) / 2
+    mergeSort(b, tmp, lo, mid)
+    mergeSort(b, tmp, mid, hi)
+    var i = lo
+    var j = mid
+    var k = lo
+    while (i < mid && j < hi) {
+        if (b[i] <= b[j]) {
+            tmp[k] = b[i]
+            i++
+        } else {
+            tmp[k] = b[j]
+            j++
+        }
+        k++
+    }
+    while (i < mid) {
+        tmp[k] = b[i]
+        i++
+        k++
+    }
+    while (j < hi) {
+        tmp[k] = b[j]
+        j++
+        k++
+    }
+    for (x in lo until hi) {
+        b[x] = tmp[x]
+    }
+}
+
+fun solve(a: IntArray): IntArray {
+    val b = a.copyOf()
+    val tmp = IntArray(b.size)
+    mergeSort(b, tmp, 0, b.size)
+    return b
+}

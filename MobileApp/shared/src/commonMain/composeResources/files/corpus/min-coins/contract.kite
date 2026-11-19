@@ -1,0 +1,5 @@
+fun contract(coins: IntArray, amount: Int) {
+    require(coins.size in 1..8) { "between 1 and 8 coins" }
+    for (c in coins) require(c in 1..50) { "coins must be within 1..50" }
+    require(amount in 0..100) { "amount must be within 0..100" }
+}

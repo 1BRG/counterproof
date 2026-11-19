@@ -1,0 +1,565 @@
+package dev.counterproof.app.presentation.components.builder
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
+import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.engine.probe.IntervalV
+import dev.counterproof.app.generated.resources.Res
+import dev.counterproof.app.generated.resources.builder_add_interval
+import dev.counterproof.app.generated.resources.builder_delete
+import dev.counterproof.app.generated.resources.builder_description
+import dev.counterproof.app.generated.resources.builder_duplicate
+import dev.counterproof.app.generated.resources.builder_edit_end
+import dev.counterproof.app.generated.resources.builder_edit_start
+import dev.counterproof.app.generated.resources.builder_intervals_state
+import dev.counterproof.app.generated.resources.builder_remove_interval
+import dev.counterproof.app.presentation.theme.BenchTokens
+import dev.counterproof.app.presentation.theme.MonoType
+import org.jetbrains.compose.resources.stringResource
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToLong
+
+/** Which part of an interval a press holds. [Point] (a zero-width interval) resolves to an end by the drag direction. */
+internal enum class IntervalGrab { Start, End, Body, Point }
+
+/**
+ * The arithmetic of [IntervalsEditor], free of Compose so it is unit-tested: the number line, hit-testing, snapping,
+ * clamping and the three drags. Every result keeps `lo <= start <= end <= hi`.
+ */
+internal object IntervalMath {
+    /** The x of [v] on a number line drawn from [left] to [right] for `lo..hi` (the middle when the range is one value). */
+    fun xOf(v: Int, lo: Int, hi: Int, left: Float, right: Float): Float {
+        if (hi <= lo) return (left + right) / 2f
+        return left + ((v.toLong() - lo).toFloat() / (hi.toLong() - lo).toFloat()) * (right - left)
+    }
+
+    /** The value under [x], rounded and clamped to `lo..hi`. */
+    fun valueAt(x: Float, lo: Int, hi: Int, left: Float, right: Float): Int {
+        if (hi <= lo || right <= left) return lo
+        val f = ((x - left) / (right - left)).coerceIn(0f, 1f)
+        return (lo + (f.toDouble() * (hi.toLong() - lo)).roundToLong()).coerceIn(lo.toLong(), hi.toLong()).toInt()
+    }
+
+    /** The value change of a horizontal drag of [dxPx] on a line [widthPx] wide, rounded. */
+    fun deltaFor(dxPx: Float, lo: Int, hi: Int, widthPx: Float): Long = if (widthPx <= 0f || hi <= lo) 0L else (dxPx.toDouble() / widthPx * (hi.toLong() - lo)).roundToLong()
+
+    /** The row under [y] (rows of [rowPx] start below an axis [axisPx] high); -1 on the axis. */
+    fun rowAt(y: Float, axisPx: Float, rowPx: Float): Int = if (y < axisPx || rowPx <= 0f) -1 else ((y - axisPx) / rowPx).toInt()
+
+    /**
+     * What a press at [x] holds on an interval drawn from [xs] to [xe]: within [handlePx] of an end, that end; between
+     * them, the body; null when outside. A bar narrower than three handles gives each end its outer quarter (and
+     * everything beyond it) and the body its middle half.
+     */
+    fun grabAt(x: Float, xs: Float, xe: Float, handlePx: Float): IntervalGrab? {
+        if (x < xs - handlePx || x > xe + handlePx) return null
+        val width = xe - xs
+        if (width < 1f) return IntervalGrab.Point
+        if (width < 3f * handlePx) {
+            return when {
+                x <= xs + width / 4f -> IntervalGrab.Start
+                x >= xe - width / 4f -> IntervalGrab.End
+                else -> IntervalGrab.Body
+            }
+        }
+        return when {
+            x - xs <= handlePx -> IntervalGrab.Start
+            xe - x <= handlePx -> IntervalGrab.End
+            else -> IntervalGrab.Body
+        }
+    }
+
+    /** What a dragged end of interval [index] snaps to: the other intervals' starts and ends, then 0 and the bounds (distinct). */
+    fun snapTargets(items: List<IntervalV>, index: Int, lo: Int, hi: Int): List<Int> {
+        val out = ArrayList<Int>()
+        for ((i, iv) in items.withIndex()) {
+            if (i == index) continue
+            if (iv.start !in out) out += iv.start
+            if (iv.end !in out) out += iv.end
+        }
+        for (v in intArrayOf(0.coerceIn(lo, hi), lo, hi)) if (v !in out) out += v
+        return out
+    }
+
+    /** The target closest to [x] within [snapPx] (ties: the first listed), or null. */
+    fun snap(x: Float, targets: List<Int>, snapPx: Float, xOf: (Int) -> Float): Int? {
+        var best: Int? = null
+        var bestDistance = Float.MAX_VALUE
+        for (t in targets) {
+            val d = abs(xOf(t) - x)
+            if (d <= snapPx && d < bestDistance) {
+                best = t
+                bestDistance = d
+            }
+        }
+        return best
+    }
+
+    /** Moves the start to [v], clamped to `lo..end`. */
+    fun dragStart(iv: IntervalV, v: Int, lo: Int): IntervalV = IntervalV(v.coerceIn(lo, iv.end), iv.end)
+
+    /** Moves the end to [v], clamped to `start..hi`. */
+    fun dragEnd(iv: IntervalV, v: Int, hi: Int): IntervalV = IntervalV(iv.start, v.coerceIn(iv.start, hi))
+
+    /** Shifts both ends by [delta], clamped so the interval keeps its width inside `lo..hi`. */
+    fun translate(iv: IntervalV, delta: Long, lo: Int, hi: Int): IntervalV {
+        val d = delta.coerceIn(lo.toLong() - iv.start, hi.toLong() - iv.end)
+        return IntervalV((iv.start + d).toInt(), (iv.end + d).toInt())
+    }
+
+    /**
+     * A translated interval with whichever end lies closer to a target (within [snapPx]) moved onto it; returns the
+     * interval and the target it snapped to, or itself and null.
+     */
+    fun snapBody(iv: IntervalV, targets: List<Int>, snapPx: Float, lo: Int, hi: Int, xOf: (Int) -> Float): Pair<IntervalV, Int?> {
+        val s = snap(xOf(iv.start), targets, snapPx, xOf)
+        val e = snap(xOf(iv.end), targets, snapPx, xOf)
+        val ds = s?.let { abs(xOf(it) - xOf(iv.start)) } ?: Float.MAX_VALUE
+        val de = e?.let { abs(xOf(it) - xOf(iv.end)) } ?: Float.MAX_VALUE
+        return when {
+            s != null && ds <= de -> translate(iv, s.toLong() - iv.start, lo, hi).let { if (it.start == s) it to s else it to null }
+            e != null -> translate(iv, e.toLong() - iv.end, lo, hi).let { if (it.end == e) it to e else it to null }
+            else -> iv to null
+        }
+    }
+
+    /** The keypad's new start: clamped to `lo..hi`; the end follows when the start passes it. */
+    fun withStart(iv: IntervalV, v: Long, lo: Int, hi: Int): IntervalV {
+        val s = v.coerceIn(lo.toLong(), hi.toLong()).toInt()
+        return IntervalV(s, max(iv.end, s))
+    }
+
+    /** The keypad's new end: clamped to `lo..hi`; the start follows when the end passes it. */
+    fun withEnd(iv: IntervalV, v: Long, lo: Int, hi: Int): IntervalV {
+        val e = v.coerceIn(lo.toLong(), hi.toLong()).toInt()
+        return IntervalV(min(iv.start, e), e)
+    }
+
+    /** The interval Add appends: starting where the last one ends (so it touches it), a tenth of the range wide. */
+    fun next(items: List<IntervalV>, lo: Int, hi: Int): IntervalV {
+        val start = (items.lastOrNull()?.end ?: 0).coerceIn(lo, hi)
+        val width = max(1L, (hi.toLong() - lo) / 10)
+        return IntervalV(start, min(hi.toLong(), start + width).toInt())
+    }
+
+    /** `[0, 1], [1, 2]` */
+    fun text(items: List<IntervalV>): String = items.joinToString(", ") { "[${it.start}, ${it.end}]" }
+}
+
+/**
+ * A number line with one bar per interval, each on its own 48 dp row (blueprint Section 7.2).
+ *
+ * - Drag an end handle to resize it, the body to move it (`start <= end` and `lo..hi` always hold). A dragged end
+ *   snaps, within 6 dp and with a haptic tick and a dashed guide, to the other intervals' starts and ends, to 0 and to
+ *   the bounds, which is how touching intervals are made.
+ * - Double-tap the empty row under the bars, or the Add chip, to append an interval that touches the last one.
+ * - Long-press (right-click on desktop) a bar for Edit start…, Edit end… ([NumericKeypad]), Duplicate and Delete.
+ * - [readOnly] for the Slice and the reduction theatre; [highlight] outlines intervals by index.
+ *
+ * Geometry and text layouts are built in `drawWithCache`; the draw lambda allocates nothing.
+ */
+@Composable
+fun IntervalsEditor(
+    items: List<IntervalV>,
+    lo: Int,
+    hi: Int,
+    minCount: Int,
+    maxCount: Int,
+    label: String,
+    onChange: (List<IntervalV>) -> Unit,
+    onCommit: () -> Unit,
+    modifier: Modifier = Modifier,
+    readOnly: Boolean = false,
+    highlight: Set<Int> = emptySet(),
+) {
+    val measurer = rememberTextMeasurer()
+    val labelStyle = MonoType.caption.copy(color = BenchTokens.TextPrimary)
+    val axisStyle = MonoType.caption
+    val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
+
+    val currentItems by rememberUpdatedState(items)
+    val change by rememberUpdatedState(onChange)
+    val commit by rememberUpdatedState(onCommit)
+    val canAdd = !readOnly && items.size < maxCount
+    val addable by rememberUpdatedState(canAdd)
+    var dragging by remember { mutableIntStateOf(-1) }
+    var snapGuide by remember { mutableFloatStateOf(-1f) }
+    var menuFor by remember { mutableIntStateOf(-1) }
+    var keypadFor by remember { mutableIntStateOf(-1) }
+    var keypadStart by remember { mutableStateOf(true) }
+    var widthPx by remember { mutableIntStateOf(0) }
+
+    val description = stringResource(Res.string.builder_description, label)
+    val state = stringResource(Res.string.builder_intervals_state, items.size, IntervalMath.text(items))
+    val addLabel = stringResource(Res.string.builder_add_interval)
+    val removeLabel = stringResource(Res.string.builder_remove_interval)
+
+    fun append() {
+        val v = currentItems
+        if (v.size >= maxCount) return
+        change(v + IntervalMath.next(v, lo, hi))
+        commit()
+    }
+
+    fun removeLast() {
+        val v = currentItems
+        if (v.size <= minCount || v.isEmpty()) return
+        change(v.dropLast(1))
+        commit()
+    }
+
+    val rows = items.size + if (canAdd) 1 else 0
+    val height = AXIS + ROW * rows.coerceAtLeast(1)
+
+    Column(modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().onSizeChanged { widthPx = it.width }) {
+            Spacer(
+                Modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .semantics {
+                        contentDescription = description
+                        stateDescription = state
+                        if (!readOnly) {
+                            customActions = buildList {
+                                if (canAdd) {
+                                    add(
+                                        CustomAccessibilityAction(addLabel) {
+                                            append()
+                                            true
+                                        },
+                                    )
+                                }
+                                if (items.size > minCount && items.isNotEmpty()) {
+                                    add(
+                                        CustomAccessibilityAction(removeLabel) {
+                                            removeLast()
+                                            true
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    .then(
+                        if (readOnly) {
+                            Modifier
+                        } else {
+                            Modifier.pointerInput(lo, hi, minCount, maxCount) {
+                                val handlePx = HANDLE.toPx()
+                                val snapPx = SNAP.toPx()
+                                val rowPx = ROW.toPx()
+                                val axisPx = AXIS.toPx()
+                                val padPx = PAD.toPx()
+                                var lastTapRow = -2
+                                var lastTapUp = 0L
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    val left = padPx
+                                    val right = size.width - padPx
+                                    val xOf = { v: Int -> IntervalMath.xOf(v, lo, hi, left, right) }
+                                    val snapshot = currentItems
+                                    val row = IntervalMath.rowAt(down.position.y, axisPx, rowPx)
+                                    if (row < 0 || row > snapshot.size || (row == snapshot.size && !addable)) return@awaitEachGesture
+                                    if (currentEvent.buttons.isSecondaryPressed) {
+                                        lastTapRow = -2
+                                        if (row < snapshot.size) menuFor = row
+                                        return@awaitEachGesture
+                                    }
+                                    val press = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { awaitSlopOrRelease(down.id, down.position) }
+                                    when (press) {
+                                        // A long press.
+                                        null -> {
+                                            lastTapRow = -2
+                                            if (row < snapshot.size) menuFor = row
+                                        }
+
+                                        Press.Vertical -> lastTapRow = -2
+
+                                        // A tap: a double tap on the add row appends.
+                                        Press.Tap -> {
+                                            val upAt = currentEvent.changes.firstOrNull { it.id == down.id }?.uptimeMillis ?: down.uptimeMillis
+                                            val double = row == lastTapRow && down.uptimeMillis - lastTapUp <= viewConfiguration.doubleTapTimeoutMillis
+                                            if (row == snapshot.size && double) {
+                                                lastTapRow = -2
+                                                append()
+                                            } else {
+                                                lastTapRow = row
+                                                lastTapUp = upAt
+                                            }
+                                        }
+
+                                        // A drag: horizontal on a bar edits it.
+                                        is Press.Drag -> {
+                                            lastTapRow = -2
+                                            val origin = snapshot.getOrNull(row) ?: return@awaitEachGesture
+                                            val hit = IntervalMath.grabAt(down.position.x, xOf(origin.start), xOf(origin.end), handlePx) ?: return@awaitEachGesture
+                                            val grab = if (hit == IntervalGrab.Point) (if (press.dx >= 0f) IntervalGrab.End else IntervalGrab.Start) else hit
+                                            dragging = row
+                                            try {
+                                                var snapped: Int? = null
+                                                while (true) {
+                                                    val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                                    if (!c.pressed) break
+                                                    c.consume()
+                                                    val cur = currentItems
+                                                    if (row >= cur.size) break
+                                                    val targets = IntervalMath.snapTargets(cur, row, lo, hi)
+                                                    val x = c.position.x
+                                                    var target: Int? = null
+                                                    val next = when (grab) {
+                                                        IntervalGrab.Start, IntervalGrab.Point -> {
+                                                            target = IntervalMath.snap(x, targets, snapPx, xOf)
+                                                            IntervalMath.dragStart(cur[row], target ?: IntervalMath.valueAt(x, lo, hi, left, right), lo)
+                                                        }
+
+                                                        IntervalGrab.End -> {
+                                                            target = IntervalMath.snap(x, targets, snapPx, xOf)
+                                                            IntervalMath.dragEnd(cur[row], target ?: IntervalMath.valueAt(x, lo, hi, left, right), hi)
+                                                        }
+
+                                                        IntervalGrab.Body -> {
+                                                            val moved = IntervalMath.translate(origin, IntervalMath.deltaFor(x - down.position.x, lo, hi, right - left), lo, hi)
+                                                            val (s, t) = IntervalMath.snapBody(moved, targets, snapPx, lo, hi, xOf)
+                                                            target = t
+                                                            s
+                                                        }
+                                                    }
+                                                    if (target != null && target != snapped) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                                                    snapped = target
+                                                    snapGuide = target?.let(xOf) ?: -1f
+                                                    if (next != cur[row]) change(cur.toMutableList().also { it[row] = next })
+                                                }
+                                            } finally {
+                                                dragging = -1
+                                                snapGuide = -1f
+                                            }
+                                            commit()
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                    )
+                    .drawWithCache {
+                        val pad = PAD.toPx()
+                        val left = pad
+                        val right = size.width - pad
+                        val axisY = AXIS.toPx() - 10.dp.toPx()
+                        val rowPx = ROW.toPx()
+                        val barH = 14.dp.toPx()
+                        val handleR = 5.dp.toPx()
+                        val n = items.size
+                        val xs = FloatArray(n) { IntervalMath.xOf(items[it].start, lo, hi, left, right) }
+                        val xe = FloatArray(n) { IntervalMath.xOf(items[it].end, lo, hi, left, right) }
+                        val marked = BooleanArray(n) { it in highlight }
+                        val labels = arrayOfNulls<TextLayoutResult>(n)
+                        val labelX = FloatArray(n)
+                        for (i in 0 until n) {
+                            val t = measurer.measure("[${items[i].start}, ${items[i].end}]", labelStyle)
+                            labels[i] = t
+                            val after = xe[i] + handleR + 4f
+                            labelX[i] = if (after + t.size.width <= size.width) after else (xs[i] - handleR - 4f - t.size.width).coerceAtLeast(0f)
+                        }
+                        val zero = 0.coerceIn(lo, hi)
+                        val tickValues = listOf(lo, zero, hi).distinct()
+                        val ticks = FloatArray(tickValues.size) { IntervalMath.xOf(tickValues[it], lo, hi, left, right) }
+                        val tickLabels = Array(tickValues.size) { measurer.measure(tickValues[it].toString(), axisStyle) }
+                        val radius = CornerRadius(3.dp.toPx())
+                        val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
+                        val outline = Stroke(width = 1.5.dp.toPx())
+                        val dashed = Stroke(width = 1.dp.toPx(), pathEffect = dash)
+                        val axisPx = AXIS.toPx()
+                        val guideWidth = 1.dp.toPx()
+                        val addRowTop = axisPx + rowPx * n
+                        val addInset = 6.dp.toPx()
+                        val plus = if (canAdd) measurer.measure("+", labelStyle) else null
+                        onDrawBehind {
+                            drawLine(BenchTokens.TextMuted, Offset(left, axisY), Offset(right, axisY))
+                            for (k in ticks.indices) {
+                                val x = ticks[k]
+                                drawLine(BenchTokens.Grid, Offset(x, axisY), Offset(x, size.height))
+                                val t = tickLabels[k]
+                                drawText(t, topLeft = Offset((x - t.size.width / 2f).coerceIn(0f, size.width - t.size.width), axisY - t.size.height - 2f))
+                            }
+                            for (i in 0 until n) {
+                                val cy = axisPx + rowPx * i + rowPx / 2f
+                                val color = if (i == dragging) BenchTokens.TextPrimary else BenchTokens.GaugeFill.copy(alpha = 0.78f)
+                                val w = (xe[i] - xs[i]).coerceAtLeast(2f)
+                                drawRoundRect(color, Offset(xs[i], cy - barH / 2f), Size(w, barH), radius)
+                                if (marked[i]) drawRoundRect(BenchTokens.Signal, Offset(xs[i] - 2f, cy - barH / 2f - 2f), Size(w + 4f, barH + 4f), radius, style = outline)
+                                drawCircle(BenchTokens.TextPrimary, handleR, Offset(xs[i], cy))
+                                drawCircle(BenchTokens.TextPrimary, handleR, Offset(xe[i], cy))
+                                labels[i]?.let { t -> drawText(t, topLeft = Offset(labelX[i], cy - t.size.height / 2f)) }
+                            }
+                            if (plus != null) {
+                                drawRoundRect(BenchTokens.TextMuted, Offset(left, addRowTop + addInset), Size(right - left, rowPx - 2f * addInset), radius, style = dashed)
+                                drawText(plus, topLeft = Offset((left + right - plus.size.width) / 2f, addRowTop + (rowPx - plus.size.height) / 2f))
+                            }
+                            val guide = snapGuide
+                            if (guide >= 0f) drawLine(BenchTokens.Signal, Offset(guide, axisY), Offset(guide, size.height), strokeWidth = guideWidth, pathEffect = dash)
+                        }
+                    },
+            )
+
+            if (menuFor >= 0 && menuFor < items.size) {
+                val index = menuFor
+                val anchorX = with(density) { IntervalMath.xOf(items[index].start, lo, hi, PAD.toPx(), widthPx - PAD.toPx()).toDp() }
+                DropdownMenu(expanded = true, onDismissRequest = { menuFor = -1 }, offset = DpOffset(anchorX, 0.dp)) {
+                    fun act(next: List<IntervalV>) {
+                        menuFor = -1
+                        change(next)
+                        commit()
+                    }
+                    DropdownMenuItem(text = { Text(stringResource(Res.string.builder_edit_start)) }, onClick = {
+                        menuFor = -1
+                        keypadStart = true
+                        keypadFor = index
+                    })
+                    DropdownMenuItem(text = { Text(stringResource(Res.string.builder_edit_end)) }, onClick = {
+                        menuFor = -1
+                        keypadStart = false
+                        keypadFor = index
+                    })
+                    if (items.size < maxCount) {
+                        DropdownMenuItem(text = { Text(stringResource(Res.string.builder_duplicate)) }, onClick = { act(items.toMutableList().also { it.add(index + 1, items[index]) }) })
+                    }
+                    if (items.size > minCount) {
+                        DropdownMenuItem(text = { Text(stringResource(Res.string.builder_delete)) }, onClick = { act(items.filterIndexed { i, _ -> i != index }) })
+                    }
+                }
+            }
+            if (keypadFor >= 0 && keypadFor < items.size) {
+                val index = keypadFor
+                val start = keypadStart
+                val iv = items[index]
+                NumericKeypad(
+                    title = "$label[$index].${if (start) "start" else "end"}",
+                    initial = (if (start) iv.start else iv.end).toLong(),
+                    lo = lo.toLong(),
+                    hi = hi.toLong(),
+                    onDone = { v ->
+                        keypadFor = -1
+                        val cur = currentItems
+                        if (index < cur.size) {
+                            val next = if (start) IntervalMath.withStart(cur[index], v, lo, hi) else IntervalMath.withEnd(cur[index], v, lo, hi)
+                            change(cur.toMutableList().also { it[index] = next })
+                            commit()
+                        }
+                    },
+                    onDismiss = { keypadFor = -1 },
+                )
+            }
+        }
+        if (canAdd) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.End) {
+                AssistChip(
+                    onClick = { append() },
+                    label = { Text("+ $addLabel", style = MonoType.caption, color = BenchTokens.TextPrimary) },
+                    colors = AssistChipDefaults.assistChipColors(containerColor = BenchTokens.Surface),
+                )
+            }
+        }
+    }
+}
+
+/** How a press on the editor ended its slop phase. */
+private sealed interface Press {
+    /** Released before moving past the touch slop. */
+    data object Tap : Press
+
+    /** Moved vertically first: left unconsumed for a scrolling parent. */
+    data object Vertical : Press
+
+    /** Moved horizontally past the slop; [dx] is the signed distance (its sign picks a point interval's end). */
+    data class Drag(val dx: Float) : Press
+}
+
+/** After a down: a tap, a vertical move or a horizontal drag. The caller's timeout turns a still press into a long press. */
+private suspend fun AwaitPointerEventScope.awaitSlopOrRelease(id: PointerId, start: Offset): Press {
+    while (true) {
+        val change = awaitPointerEvent().changes.firstOrNull { it.id == id } ?: return Press.Tap
+        if (!change.pressed) return Press.Tap
+        val dx = change.position.x - start.x
+        val dy = change.position.y - start.y
+        if (abs(dx) > viewConfiguration.touchSlop && abs(dx) >= abs(dy)) return Press.Drag(dx)
+        if (abs(dy) > viewConfiguration.touchSlop) return Press.Vertical
+    }
+}
+
+private val AXIS = 32.dp
+private val ROW = 48.dp
+private val PAD = 16.dp
+private val HANDLE = 16.dp
+private val SNAP = 6.dp
+
+@Preview
+@Composable
+private fun IntervalsEditorPreview() {
+    AppTheme(isDarkMode = true) {
+        IntervalsEditor(
+            items = listOf(IntervalV(0, 30), IntervalV(30, 55), IntervalV(-40, 10)),
+            lo = -100,
+            hi = 100,
+            minCount = 0,
+            maxCount = 8,
+            label = "intervals",
+            onChange = {},
+            onCommit = {},
+            highlight = setOf(1),
+            modifier = Modifier.background(BenchTokens.Surface).padding(12.dp),
+        )
+    }
+}

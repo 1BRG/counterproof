@@ -1,0 +1,33 @@
+{
+  "id": "anagrams",
+  "title": "Anagram check",
+  "claim": "ARBITRATE",
+  "family": "hash-collision",
+  "tags": ["A04", "strings", "hashing"],
+  "statement": "Return true when t is a rearrangement of the letters of s: the same letters, each the same number of times.",
+  "schema": {
+    "params": [
+      { "name": "s", "type": { "type": "str", "alphabet": "abcdefgh", "minLength": 0, "maxLength": 32 }, "builderMax": 10 },
+      { "name": "t", "type": { "type": "str", "alphabet": "abcdefgh", "minLength": 0, "maxLength": 32 }, "builderMax": 10 }
+    ],
+    "magnitude": 32
+  },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Letter counts", "role": "VARIANT", "sealed": false, "truthCorrect": true },
+    { "file": "lane_1.kite", "label": "Sort codes", "role": "VARIANT", "sealed": false, "truthCorrect": true },
+    { "file": "lane_2.kite", "label": "Sum of codes", "role": "VARIANT", "sealed": false, "truthCorrect": false },
+    { "file": "lane_3.kite", "label": "XOR of codes", "role": "VARIANT", "sealed": false, "truthCorrect": false }
+  ],
+  "featuredBrushes": ["collision-pair"],
+  "parProbes": 6,
+  "resilience": 1300,
+  "referenceWitness": { "values": [ { "type": "str", "value": "aa" }, { "type": "str", "value": "bb" } ] },
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"0300","steps":11,"fuel":182,"hashHi":-8851617504455817738,"hashLo":-2666862618140368841},
+      {"lane":1,"resultHex":"0300","steps":14,"fuel":133,"hashHi":6057127286242856885,"hashLo":-5017450201478700199},
+      {"lane":2,"resultHex":"0300","steps":10,"fuel":82,"hashHi":-618588458185928550,"hashLo":7281297784872543384},
+      {"lane":3,"resultHex":"0301","steps":9,"fuel":80,"hashHi":6999012591524591887,"hashLo":5678992195550853980}
+    ]
+  }
+}

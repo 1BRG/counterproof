@@ -68,8 +68,8 @@ class CorpusInstallerTest {
 
         val report = installer(settings).install { installedOrder += it }
 
-        assertEquals(18, ids.size)
-        assertEquals(2, version)
+        assertEquals(25, ids.size)
+        assertEquals(3, version)
         assertEquals(false, report.upToDate)
         assertTrue(report.skipped.isEmpty(), "skipped: ${report.skipped}")
         assertEquals(CorpusInstaller.FIRST_CASE_ID, report.installed.first())
@@ -161,7 +161,7 @@ class CorpusInstallerTest {
 
         assertEquals(setOf("sum-int"), report.skipped.keys)
         assertTrue(report.skipped.getValue("sum-int").startsWith("does not compile"))
-        assertEquals(17, report.installed.size)
+        assertEquals(24, report.installed.size)
         assertNull(cases.getCase("sum-int").getOrThrow())
     }
 
@@ -172,7 +172,7 @@ class CorpusInstallerTest {
 
         val report = InstallCorpusUseCase(installer(settings), cases, settings, holder)().getOrThrow()
 
-        assertEquals(18, report.installed.size)
+        assertEquals(25, report.installed.size)
         assertEquals("longest-run", holder.openCaseId.value)
     }
 

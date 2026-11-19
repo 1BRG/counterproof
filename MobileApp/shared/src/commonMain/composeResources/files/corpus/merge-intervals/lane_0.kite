@@ -1,0 +1,20 @@
+fun solve(intervals: List<Interval>): List<Interval> {
+    val out = mutableListOf<Interval>()
+    if (intervals.isEmpty()) {
+        return out
+    }
+    val sorted = sortedByStart(intervals)
+    var curStart = sorted[0].start
+    var curEnd = sorted[0].end
+    for (iv in sorted) {
+        if (iv.start <= curEnd) {
+            curEnd = maxOf(curEnd, iv.end)
+        } else {
+            out.add(Interval(curStart, curEnd))
+            curStart = iv.start
+            curEnd = iv.end
+        }
+    }
+    out.add(Interval(curStart, curEnd))
+    return out
+}

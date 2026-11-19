@@ -26,7 +26,8 @@ class ShrinkPreservesFailureTest {
 
     @Test
     fun everyFrameOfACorpusReductionStillFails() = runTest {
-        for (spec in CaseFixtures.loadCorpus()) {
+        // Cases with a raw witness (Refute); an Arbitrate reference witness is already minimal (CorpusIntegrityTest).
+        for (spec in CaseFixtures.loadCorpus().filter { it.manifest.rawWitness != null }) {
             val case = CaseFixtures.compile(spec)
             val raw = spec.manifest.rawWitness!!
             val keep = FailureSignature.of(case, engine.run(case, raw))!!

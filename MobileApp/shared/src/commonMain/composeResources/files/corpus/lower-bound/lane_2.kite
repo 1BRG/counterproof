@@ -1,0 +1,16 @@
+fun solve(a: IntArray, target: Int): Int {
+    var lo = 0
+    var hi = a.size
+    while (lo < hi) {
+        val mid = lo + (hi - lo) / 2
+        if (a[mid] == target) {
+            return mid
+        }
+        if (a[mid] < target) {
+            lo = mid + 1
+        } else {
+            hi = mid
+        }
+    }
+    return lo
+}

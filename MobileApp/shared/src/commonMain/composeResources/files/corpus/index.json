@@ -1,5 +1,5 @@
 {
-  "corpusVersion": 2,
+  "corpusVersion": 3,
   "cases": [
     "max-zero-seed",
     "mean-empty",
@@ -18,6 +18,13 @@
     "activities-by-start",
     "knapsack-density",
     "hash-overflow-64",
-    "hash-small-mod"
+    "hash-small-mod",
+    "merge-intervals",
+    "kth-smallest",
+    "min-coins",
+    "anagrams",
+    "lower-bound",
+    "sort-variants",
+    "dedup-keep-order"
   ]
 }

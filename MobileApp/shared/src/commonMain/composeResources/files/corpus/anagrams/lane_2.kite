@@ -1,0 +1,12 @@
+fun solve(s: String, t: String): Boolean {
+    if (s.length != t.length) {
+        return false
+    }
+    var sumS = 0
+    var sumT = 0
+    for (i in 0 until s.length) {
+        sumS += s[i].code
+        sumT += t[i].code
+    }
+    return sumS == sumT
+}

@@ -1,0 +1,14 @@
+fun solve(a: IntArray, k: Int): Int {
+    val b = a.copyOf()
+    b.sort()
+    val distinct = mutableListOf<Int>()
+    for (x in b) {
+        if (distinct.isEmpty() || distinct.last() != x) {
+            distinct.add(x)
+        }
+    }
+    if (k > distinct.size) {
+        return -1
+    }
+    return distinct[k - 1]
+}

@@ -1,0 +1,13 @@
+fun solve(a: IntArray): IntArray {
+    val b = a.copyOf()
+    for (i in 1 until b.size) {
+        val x = b[i]
+        var j = i - 1
+        while (j >= 0 && b[j] > x) {
+            b[j + 1] = b[j]
+            j--
+        }
+        b[j + 1] = x
+    }
+    return b
+}

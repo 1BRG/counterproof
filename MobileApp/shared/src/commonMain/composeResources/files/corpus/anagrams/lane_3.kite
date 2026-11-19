@@ -1,0 +1,11 @@
+fun solve(s: String, t: String): Boolean {
+    if (s.length != t.length) {
+        return false
+    }
+    var acc = 0
+    for (i in 0 until s.length) {
+        acc = acc xor s[i].code
+        acc = acc xor t[i].code
+    }
+    return acc == 0
+}

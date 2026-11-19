@@ -27,7 +27,8 @@ class ShrinkerMinimalityTest {
 
     @Test
     fun corpusWitnessesReduceToTheStoredMinimalWitnessAndAreOneMinimal() = runTest {
-        for (spec in CaseFixtures.loadCorpus()) {
+        // Cases with a raw witness (Refute); an Arbitrate reference witness is already minimal (CorpusIntegrityTest).
+        for (spec in CaseFixtures.loadCorpus().filter { it.manifest.rawWitness != null }) {
             if (spec.id in CaseFixtures.BUDGET_CAPPED) continue // hashOverflowPairIsOneMinimalButNotWithinTheDefaultBudget
             val case = CaseFixtures.compile(spec)
             val keep = FailureSignature.of(case, engine.run(case, spec.manifest.rawWitness!!))!!

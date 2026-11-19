@@ -3,7 +3,14 @@ package dev.counterproof.app.corpus
 import dev.counterproof.app.engine.capsule.ProofCapsule
 import dev.counterproof.app.engine.casefile.CaseSpec
 import dev.counterproof.app.engine.casefile.Claim
+import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.engine.casefile.CompiledCase
+import dev.counterproof.app.engine.casefile.Guard
+import dev.counterproof.app.engine.casefile.LaneRole
+import dev.counterproof.app.engine.fuzz.DifferentialFuzzer
+import dev.counterproof.app.engine.fuzz.FuzzConfig
+import dev.counterproof.app.engine.fuzz.FuzzEvent
+import dev.counterproof.app.engine.fuzz.guards.GuardChecker
 import dev.counterproof.app.engine.probe.ContractResult
 import dev.counterproof.app.engine.probe.Probe
 import dev.counterproof.app.engine.probe.ProbeSize
@@ -27,21 +34,41 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Every bundled case compiles, its schema extremes are calibrated against the contract, its stored witnesses split,
  * its raw witness reduces to exactly its reference witness, and its runs hash deterministically (blueprint Section 5.3:
  * this test is the authority if a corpus row and the code disagree).
+ *
+ * Arbitrate cases (A01-A07) have no raw witness: their reference witness is already 1-minimal for its partition, their
+ * `truthCorrect` lanes agree with each other and keep every per-probe guard, and the real fuzzer separates every other
+ * lane from them or flags it with a guard (except the three quadratic sorts of `sort-variants`, whose fault is the
+ * `ComplexityBounded` guard swept in Epic 9).
  */
 class CorpusIntegrityTest {
     private val engine = CaseFixtures.engine
 
     private suspend fun corpus(): List<Pair<CaseSpec, CompiledCase>> = CaseFixtures.loadCorpus().map { it to CaseFixtures.compile(it) }
 
+    private suspend fun refute(): List<Pair<CaseSpec, CompiledCase>> = corpus().filter { it.first.manifest.claim == ClaimKind.REFUTE }
+
+    private suspend fun arbitrate(): List<Pair<CaseSpec, CompiledCase>> = corpus().filter { it.first.manifest.claim == ClaimKind.ARBITRATE }
+
+    private fun truthLanes(spec: CaseSpec): Set<Int> = spec.manifest.lanes.indices.filter { spec.manifest.lanes[it].truthCorrect == true }.toSet()
+
+    private fun fuzzer(case: CompiledCase, lanes: Set<Int>, maxEpochs: Int): DifferentialFuzzer = engine.fuzzer(case, FuzzConfig(seed = FUZZ_SEED, activeLanes = lanes, guards = case.guards, batchSize = 64, batchesPerEpoch = 4, maxEpochs = maxEpochs))
+
+    private companion object {
+        const val FUZZ_SEED = 7L
+        const val SORT_VARIANTS = "sort-variants"
+        const val MAX_EXPOSE_EPOCHS = 12
+    }
+
     @Test
     fun indexListsEachBundledCaseOnceAndIdsMatchFolders() = runTest {
         val ids = CaseFixtures.corpusIds()
-        assertEquals(2, CaseFixtures.corpusVersion())
+        assertEquals(3, CaseFixtures.corpusVersion())
         assertEquals(ids.distinct(), ids, "duplicate ids in index.json")
         assertEquals(
             listOf(
@@ -49,6 +76,7 @@ class CorpusIntegrityTest {
                 "fraction-compare", "distance-abs", "floor-midpoint", "longest-run", "distinct-sorted", // R07-R11
                 "first-occurrence", "two-sum-self", "coins-greedy", "activities-by-start", "knapsack-density", // R12-R16
                 "hash-overflow-64", "hash-small-mod", // R21, R22
+                "merge-intervals", "kth-smallest", "min-coins", "anagrams", "lower-bound", "sort-variants", "dedup-keep-order", // A01-A07
             ),
             ids,
         )
@@ -59,6 +87,20 @@ class CorpusIntegrityTest {
     fun everyCaseCompilesWithAResolvedClaim() = runTest {
         for ((spec, case) in corpus()) {
             assertEquals(spec.manifest.lanes.size, case.lanes.size)
+            if (spec.manifest.claim == ClaimKind.ARBITRATE) {
+                val claim = assertIs<Claim.Arbitrate>(case.claim, spec.id)
+                assertEquals(spec.manifest.lanes.indices.toList(), claim.variants, spec.id)
+                for (lane in spec.manifest.lanes) {
+                    assertEquals(LaneRole.VARIANT, lane.role, "${spec.id} ${lane.label}")
+                    assertFalse(lane.sealed, "${spec.id} ${lane.label}: Arbitrate lanes are open")
+                    assertNotNull(lane.truthCorrect, "${spec.id} ${lane.label}: bundled Arbitrate lanes carry truthCorrect")
+                }
+                assertTrue(truthLanes(spec).isNotEmpty(), "${spec.id}: at least one correct lane")
+                assertTrue(truthLanes(spec).size < spec.manifest.lanes.size, "${spec.id}: at least one wrong lane")
+                assertEquals(spec.manifest.guards, case.guards, spec.id)
+                assertNull(spec.manifest.rawWitness, "${spec.id}: Arbitrate cases ship only a reference witness")
+                continue
+            }
             val claim = assertIs<Claim.Refute>(case.claim, spec.id)
             assertEquals(0, claim.suspect, spec.id)
             assertEquals(1, claim.reference, spec.id)
@@ -83,7 +125,7 @@ class CorpusIntegrityTest {
 
     @Test
     fun storedWitnessesAreValidAndSplit() = runTest {
-        for ((spec, case) in corpus()) {
+        for ((spec, case) in refute()) {
             for ((label, witness) in listOf("rawWitness" to spec.manifest.rawWitness, "referenceWitness" to spec.manifest.referenceWitness)) {
                 val probe = witness ?: fail("${spec.id}: $label missing")
                 val outcome = engine.run(case, probe)
@@ -100,7 +142,7 @@ class CorpusIntegrityTest {
 
     @Test
     fun rawWitnessReducesToTheReferenceWitness() = runTest {
-        for ((spec, case) in corpus()) {
+        for ((spec, case) in refute()) {
             if (spec.id in CaseFixtures.BUDGET_CAPPED) continue // hashOverflowWitnessesAreThueMorsePairs
             val raw = spec.manifest.rawWitness!!
             val expected = spec.manifest.referenceWitness!!
@@ -142,6 +184,95 @@ class CorpusIntegrityTest {
                     assertEquals(seal.hashLo, run.traceHash!!.lo, "${spec.id} $platform lane ${seal.lane} hash")
                 }
             }
+        }
+    }
+
+    /** A01-A07: the reference witness splits the lanes, keeps the truth lanes together and is 1-minimal for its partition. */
+    @Test
+    fun arbitrateReferenceWitnessesSplitAndAreMinimal() = runTest(timeout = 5.minutes) {
+        val cases = arbitrate()
+        assertEquals(7, cases.size)
+        for ((spec, case) in cases) {
+            val probe = spec.manifest.referenceWitness ?: fail("${spec.id}: referenceWitness missing")
+            val outcome = engine.run(case, probe)
+            assertTrue(outcome.valid, "${spec.id}: out of contract: ${outcome.contract}")
+            val split = assertIs<Split.Output>(outcome.split, "${spec.id}: does not split (${outcome.lanes.map { it.valueText }})")
+            assertTrue(split.partition.blocks.size >= 2, spec.id)
+            val truth = truthLanes(spec)
+            assertEquals(1, split.partition.blocks.count { b -> b.any { it in truth } }, "${spec.id}: the truth lanes agree on ${split.partition}")
+            assertTrue(engine.gauge(case, probe, engine.session(case)).split, "${spec.id}: splits on the Gauge too")
+
+            val keep = assertIs<FailureSignature.SamePartition>(FailureSignature.of(case, outcome), spec.id)
+            assertEquals(split.partition, keep.partition)
+            val last = engine.reduce(case, probe, keep).toList().last()
+            assertTrue(last.done && last.minimal, "${spec.id}: reduction did not certify the witness")
+            assertEquals(probe, last.probe, "${spec.id}: the reference witness reduces further")
+        }
+    }
+
+    /** A01-A07: the correct lanes never disagree under the real fuzzer and keep every per-probe guard on its probes. */
+    @Test
+    fun arbitrateTruthLanesAgreeAndKeepTheirGuards() = runTest(timeout = 5.minutes) {
+        for ((spec, case) in arbitrate()) {
+            val truth = truthLanes(spec)
+            if (truth.size >= 2) {
+                val events = engine.fuzz(case, FuzzConfig(seed = FUZZ_SEED, activeLanes = truth, guards = case.guards, batchSize = 64, batchesPerEpoch = 4, maxEpochs = 4)).toList()
+                assertTrue(events.none { it is FuzzEvent.ClassFound }, "${spec.id}: the truth lanes ${truth.sorted()} disagree: ${events.filterIsInstance<FuzzEvent.ClassFound>().map { it.cls.representative }}")
+                assertTrue(events.none { it is FuzzEvent.GuardBroken }, "${spec.id}: the truth lanes break a guard together")
+            }
+            // Fuzz every lane, so the queue also holds probes that cover the wrong lanes' paths.
+            val all = fuzzer(case, spec.manifest.lanes.indices.toSet(), maxEpochs = 3)
+            repeat(3) { all.runEpoch() }
+            // Plus brushed probes: a branch-poor lane (merge sort) keeps the coverage queue short.
+            val brushed = case.schema.params.indices.flatMap { param ->
+                (spec.manifest.featuredBrushes + "random").flatMap { brush ->
+                    listOf(1, 3, 8).mapNotNull { n -> engine.applyBrush(case, engine.initialProbe(case), param, brush, n, Rng(FUZZ_SEED + n)) }
+                }
+            }
+            val probes = (all.queue().map { it.probe } + all.classes.map { it.representative } + brushed + listOfNotNull(spec.manifest.referenceWitness))
+                .distinct()
+                .filter { engine.run(case, it, RunConfig.Fuzz).valid }
+            assertTrue(probes.size >= 10, "${spec.id}: only ${probes.size} probes")
+            val guards = case.guards.filter { it !is Guard.ComplexityBounded }
+            val check = GuardChecker().bind(case)
+            for (probe in probes) {
+                val runs = engine.run(case, probe, RunConfig.Fuzz)
+                val truthOutputs = runs.lanes.filter { it.lane in truth }.map { it.valueText }.distinct()
+                assertEquals(1, truthOutputs.size, "${spec.id}: truth lanes disagree on $probe: $truthOutputs")
+                for (guard in guards) {
+                    for (lane in truth) assertNull(check.check(guard, lane, probe), "${spec.id}: truth lane $lane violates $guard on $probe")
+                }
+            }
+        }
+    }
+
+    /**
+     * A01-A07: the real fuzzer separates every lane with `truthCorrect = false` from the truth lanes, or flags its block
+     * with a per-probe guard. The insertion, bubble and first-pivot quick sorts of `sort-variants` return correct
+     * output; only the complexity sweep of Epic 9 exposes them, so here they must agree with merge sort.
+     */
+    @Test
+    fun theFuzzerExposesEveryWrongArbitrateLane() = runTest(timeout = 10.minutes) {
+        for ((spec, case) in arbitrate()) {
+            val truth = truthLanes(spec)
+            val lanes = spec.manifest.lanes.indices.toSet()
+            val complexityOnly = if (spec.id == SORT_VARIANTS) setOf(1, 2, 3) else emptySet()
+            val wrong = lanes - truth - complexityOnly
+            val fuzzer = fuzzer(case, lanes, maxEpochs = MAX_EXPOSE_EPOCHS)
+            val exposed = HashSet<Int>()
+            var epochs = 0
+            while (!exposed.containsAll(wrong) && fuzzer.finished == null) {
+                fuzzer.runEpoch()
+                epochs++
+                for (cls in fuzzer.classes) {
+                    val truthBlock = cls.partition.blocks.indexOfFirst { b -> b.any { it in truth } }
+                    for ((i, block) in cls.partition.blocks.withIndex()) {
+                        if (i != truthBlock || cls.flagsOf(i).isNotEmpty()) exposed += block.filter { it !in truth }
+                    }
+                }
+            }
+            assertTrue(exposed.containsAll(wrong), "${spec.id}: lanes ${(wrong - exposed).sorted()} not exposed after $epochs epochs")
+            assertTrue(exposed.none { it in complexityOnly }, "${spec.id}: a complexity-only lane split: ${exposed.intersect(complexityOnly)}")
         }
     }
 

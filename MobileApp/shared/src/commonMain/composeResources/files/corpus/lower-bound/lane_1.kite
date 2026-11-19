@@ -1,0 +1,8 @@
+fun solve(a: IntArray, target: Int): Int {
+    for (i in 0 until a.size) {
+        if (a[i] >= target) {
+            return i
+        }
+    }
+    return a.size
+}

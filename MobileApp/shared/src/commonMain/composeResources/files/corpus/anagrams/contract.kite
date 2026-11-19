@@ -1,0 +1,6 @@
+fun contract(s: String, t: String) {
+    require(s.length in 0..32) { "s must have at most 32 letters" }
+    require(t.length in 0..32) { "t must have at most 32 letters" }
+    for (i in 0 until s.length) require(s[i].code in 97..104) { "s may use only the letters a to h" }
+    for (i in 0 until t.length) require(t[i].code in 97..104) { "t may use only the letters a to h" }
+}

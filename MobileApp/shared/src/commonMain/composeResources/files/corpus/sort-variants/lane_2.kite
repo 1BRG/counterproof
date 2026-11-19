@@ -1,0 +1,11 @@
+fun solve(a: IntArray): IntArray {
+    val b = a.copyOf()
+    for (i in 0 until b.size) {
+        for (j in 0 until b.size - 1 - i) {
+            if (b[j] > b[j + 1]) {
+                swap(b, j, j + 1)
+            }
+        }
+    }
+    return b
+}

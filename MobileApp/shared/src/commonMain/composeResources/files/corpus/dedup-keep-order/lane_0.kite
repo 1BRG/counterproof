@@ -1,0 +1,21 @@
+fun solve(a: IntArray): IntArray {
+    val seen = IntMap()
+    val keep = BooleanArray(a.size)
+    var count = 0
+    for (i in 0 until a.size) {
+        if (!seen.containsKey(a[i])) {
+            seen.put(a[i], i)
+            keep[i] = true
+            count++
+        }
+    }
+    val out = IntArray(count)
+    var k = 0
+    for (i in 0 until a.size) {
+        if (keep[i]) {
+            out[k] = a[i]
+            k++
+        }
+    }
+    return out
+}

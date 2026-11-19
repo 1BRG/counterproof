@@ -1,0 +1,13 @@
+fun solve(coins: IntArray, amount: Int): Int {
+    val b = coins.copyOf()
+    b.sort()
+    var left = amount
+    var count = 0
+    for (i in b.size - 1 downTo 0) {
+        while (left >= b[i]) {
+            left -= b[i]
+            count++
+        }
+    }
+    return if (left == 0) count else -1
+}

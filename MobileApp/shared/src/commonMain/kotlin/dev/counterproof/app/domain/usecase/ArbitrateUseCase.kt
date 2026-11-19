@@ -1,0 +1,394 @@
+@file:OptIn(ExperimentalUuidApi::class)
+
+package dev.counterproof.app.domain.usecase
+
+import dev.counterproof.app.data.repository.CaseRepository
+import dev.counterproof.app.data.repository.RulingRepository
+import dev.counterproof.app.data.repository.SessionRepository
+import dev.counterproof.app.data.repository.WitnessRepository
+import dev.counterproof.app.domain.model.ActorKind
+import dev.counterproof.app.domain.model.BenchSession
+import dev.counterproof.app.domain.model.LaneInfo
+import dev.counterproof.app.domain.model.LaneStatus
+import dev.counterproof.app.domain.model.Ruling
+import dev.counterproof.app.domain.model.RulingDecision
+import dev.counterproof.app.domain.model.RulingGuardFlag
+import dev.counterproof.app.domain.model.SessionOutcome
+import dev.counterproof.app.domain.model.SplitKind
+import dev.counterproof.app.domain.model.Witness
+import dev.counterproof.app.engine.casefile.Claim
+import dev.counterproof.app.engine.casefile.CompileOutcome
+import dev.counterproof.app.engine.casefile.CompiledCase
+import dev.counterproof.app.engine.fuzz.ClassStatus
+import dev.counterproof.app.engine.fuzz.DifferentialFuzzer
+import dev.counterproof.app.engine.fuzz.EquivalenceClass
+import dev.counterproof.app.engine.fuzz.FuzzConfig
+import dev.counterproof.app.engine.fuzz.FuzzEvent
+import dev.counterproof.app.engine.fuzz.QueueEntry
+import dev.counterproof.app.engine.fuzz.StopReason
+import dev.counterproof.app.engine.fuzz.guards.GuardViolation
+import dev.counterproof.app.engine.run.BenchEngine
+import dev.counterproof.app.util.extensions.nowEpochMillis
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlin.concurrent.Volatile
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
+
+/** A judge's answer to one equivalence class (blueprint Section 4.3, "Applying a ruling"). */
+sealed interface ArbitrateDecision {
+    /** Block [index] of the class partition is right: every active lane outside it is struck. */
+    data class Block(val index: Int) : ArbitrateDecision
+
+    /** Every behaviour is acceptable: nothing is struck, the class becomes an open clause. */
+    data object BothAcceptable : ArbitrateDecision
+
+    /**
+     * No block is right. With a non-blank [expected] output, lanes of the class whose printed output differs from it
+     * are struck; without one, every lane of the class is struck.
+     */
+    data class Neither(val expected: String? = null) : ArbitrateDecision
+}
+
+/**
+ * What a ruling did. [ruling] is the stored row with `matchedTruth` hidden unless this ruling [closed] the case;
+ * [events] are the class events the status change and the strike caused (the event flow does not repeat them).
+ */
+data class RulingOutcome(
+    val ruling: Ruling,
+    val struckLanes: List<Int>,
+    val activeLanes: Set<Int>,
+    val events: List<FuzzEvent>,
+    val closed: Boolean,
+)
+
+/**
+ * Arbitrate (blueprint Sections 4.3 and 7.1, Rulings): coordinates the [BenchEngine]'s resumable fuzzer with the case,
+ * ruling, session and witness repositories.
+ *
+ * [open] starts an [ArbitrationSession] on the case's non-struck lanes. The Room session is started lazily, on the
+ * first ruling. Engine work runs on [engineDispatcher].
+ */
+class ArbitrateUseCase(
+    private val engine: BenchEngine,
+    private val cases: CaseRepository,
+    private val rulings: RulingRepository,
+    private val sessions: SessionRepository,
+    private val witnesses: WitnessRepository,
+    private val engineDispatcher: CoroutineDispatcher,
+    private val platform: String = capsulePlatformName(),
+    private val clock: () -> Long = ::nowEpochMillis,
+    private val newId: () -> String = { Uuid.random().toString() },
+) {
+    /**
+     * Opens arbitration on [caseId] with every lane not yet struck. [configure] adjusts the [FuzzConfig] (batch sizes,
+     * epochs) before the fuzzer is built; the seed, active lanes and guards come from the case.
+     */
+    suspend fun open(
+        caseId: String,
+        seed: Long = clock(),
+        actorKind: ActorKind = ActorKind.HUMAN,
+        actorId: String = BenchSession.ACTOR_ME,
+        configure: (FuzzConfig) -> FuzzConfig = { it },
+    ): Result<ArbitrationSession> = attempt {
+        val spec = cases.loadSpec(caseId).getOrThrow() ?: throw NoSuchElementException("No case $caseId")
+        val case = withContext(engineDispatcher) {
+            when (val compiled = engine.compile(spec)) {
+                is CompileOutcome.Success -> compiled.case
+                is CompileOutcome.Failure -> throw IllegalStateException("Case $caseId does not compile: ${compiled.diagnostics.firstOrNull()}")
+            }
+        }
+        val claim = case.claim as? Claim.Arbitrate ?: throw IllegalArgumentException("Case $caseId is not an Arbitrate case")
+        val lanes = cases.getLanes(caseId).getOrThrow()
+        val active = lanes.filter { !it.isStruck && it.ordinal in claim.variants }.map { it.ordinal }.toSet()
+        val config = configure(FuzzConfig(seed = seed, activeLanes = active, guards = case.guards)).copy(activeLanes = active, guards = case.guards)
+        val closed = cases.getCase(caseId).getOrThrow()?.isClosed == true
+        ArbitrationSession(
+            case = case,
+            lanes = lanes,
+            fuzzer = engine.fuzzer(case, config),
+            seed = seed,
+            alreadyClosed = closed,
+            actorKind = actorKind,
+            actorId = actorId,
+            deps = Deps(cases, rulings, sessions, witnesses, engineDispatcher, platform, clock, newId),
+        )
+    }
+
+    /**
+     * Clears the case's arbitration so it can be re-run: deletes its rulings and restores every lane to ACTIVE. A
+     * closed case stays closed (its truth was already shown).
+     */
+    suspend fun reset(caseId: String): Result<Unit> = attempt {
+        rulings.deleteByCase(caseId).getOrThrow()
+        cases.resetLaneStatuses(caseId).getOrThrow()
+    }
+
+    internal class Deps(
+        val cases: CaseRepository,
+        val rulings: RulingRepository,
+        val sessions: SessionRepository,
+        val witnesses: WitnessRepository,
+        val engineDispatcher: CoroutineDispatcher,
+        val platform: String,
+        val clock: () -> Long,
+        val newId: () -> String,
+    )
+
+    companion object {
+        /**
+         * Whether a ruling agrees with the stored truth (null when no lane of the case carries `truthCorrect`, and for
+         * [RulingDecision.BOTH]). The truth set is the class's lanes with `truthCorrect == true`. A ruling is right when
+         * the lanes of the class it keeps contain that whole set (a block may also hold wrong lanes this probe does not
+         * expose), or, when no truth lane is in the class, when it keeps none.
+         */
+        fun matchedTruth(lanes: List<LaneInfo>, partition: List<List<Int>>, decision: RulingDecision, kept: Set<Int>): Boolean? {
+            if (decision == RulingDecision.BOTH || lanes.none { it.truthCorrect != null }) return null
+            val classLanes = partition.flatten().toSet()
+            val truth = lanes.filter { it.truthCorrect == true && it.ordinal in classLanes }.map { it.ordinal }
+            return if (truth.isEmpty()) kept.isEmpty() else kept.containsAll(truth)
+        }
+
+        private suspend fun <T> attempt(block: suspend () -> T): Result<T> = try {
+            Result.success(block())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+}
+
+/**
+ * One open arbitration of one case: a resumable [DifferentialFuzzer] plus the rulings made on it.
+ *
+ * - [events] runs epochs until the fuzzer finishes; cancel the collector to pause, collect again to resume. The
+ *   session tracks classes, guard witnesses and completion from every event it passes on.
+ * - [rule] applies a decision to an open class: persists the [Ruling], strikes lanes in Room and in the fuzzer, stores
+ *   the class representative as a [Witness], and completes the arbitration when at most one lane survives or the
+ *   fuzzer has finished with no open class left.
+ * - Completion finishes the Room session (if one was started) and marks the case closed, after which stored truth may
+ *   be shown.
+ */
+class ArbitrationSession internal constructor(
+    val case: CompiledCase,
+    /** The case's lanes when the session opened (with `truthCorrect`; never show it before [isClosed]). */
+    val lanes: List<LaneInfo>,
+    private val fuzzer: DifferentialFuzzer,
+    val seed: Long,
+    alreadyClosed: Boolean,
+    private val actorKind: ActorKind,
+    private val actorId: String,
+    private val deps: ArbitrateUseCase.Deps,
+) {
+    private val mutex = Mutex()
+
+    @Volatile private var classMap: Map<Int, EquivalenceClass> = emptyMap()
+
+    @Volatile private var active: Set<Int> = fuzzer.activeLanes
+
+    @Volatile private var guardBreaks: List<GuardViolation> = emptyList()
+
+    @Volatile private var made: List<Ruling> = emptyList()
+
+    @Volatile private var completed = false
+
+    @Volatile private var closedCase = alreadyClosed
+
+    @Volatile private var roomSessionId: String? = null
+
+    val caseId: String get() = case.id
+
+    /** The Room session id, once the first ruling started it. */
+    val sessionId: String? get() = roomSessionId
+
+    /** The classes seen so far, ascending id (a snapshot built from the events this session passed on). */
+    val classes: List<EquivalenceClass> get() = classMap.values.sortedBy { it.id }
+
+    val openClasses: List<EquivalenceClass> get() = classes.filter { it.isOpen }
+
+    val activeLanes: Set<Int> get() = active
+
+    /** Probes on which every active lane agreed and broke a guard (`FuzzEvent.GuardBroken`). */
+    val guardWitnesses: List<GuardViolation> get() = guardBreaks
+
+    /** The rulings made in this session, oldest first, as stored (with `matchedTruth`; see [Ruling.revealedIf]). */
+    val rulings: List<Ruling> get() = made
+
+    val finishedReason: StopReason? get() = fuzzer.finished
+
+    val executions: Long get() = fuzzer.executions
+
+    /** True once arbitration completed in this session. */
+    val isComplete: Boolean get() = completed
+
+    /** True when the case is closed (before or by this session): stored truth may be shown. */
+    val isClosed: Boolean get() = closedCase
+
+    /** The fuzzer queue (Distill takes its best-covering entries as candidates). */
+    fun queue(): List<QueueEntry> = fuzzer.queue()
+
+    /** Epochs until the fuzzer finishes. Cold and resumable: each collection continues from the current epoch. */
+    val events: Flow<FuzzEvent> = flow { emitAll(fuzzer.events()) }
+        .onEach { observe(it) }
+        .flowOn(deps.engineDispatcher)
+
+    /** Runs one epoch and returns its events (tests and step-by-step drivers). */
+    suspend fun runEpoch(): List<FuzzEvent> {
+        val events = withContext(deps.engineDispatcher) { fuzzer.runEpoch() }
+        for (e in events) observe(e)
+        return events
+    }
+
+    /** Asks the fuzzer to finish (`StopReason.Cancelled`) at the next epoch boundary. Does not complete the case. */
+    fun stop() = fuzzer.stop()
+
+    /**
+     * Applies [decision] to the open class [classId] (blueprint Section 4.3):
+     *
+     * | Decision | Strike | Status |
+     * | --- | --- | --- |
+     * | `Block(i)` | every active lane outside block i | Ruled |
+     * | `BothAcceptable` | none | OpenClause |
+     * | `Neither(expected)` | lanes of the class whose output differs from a non-blank `expected`; else every lane of the class | Ruled |
+     */
+    suspend fun rule(classId: Int, decision: ArbitrateDecision, thinkMillis: Long = 0): Result<RulingOutcome> = try {
+        Result.success(mutex.withLock { applyRuling(classId, decision, thinkMillis) })
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    /**
+     * Completes the arbitration now if it is over (at most one active lane, or the fuzzer finished with no open class).
+     * Returns whether it is complete.
+     */
+    suspend fun concludeIfDone(): Boolean = mutex.withLock { maybeComplete() }
+
+    private suspend fun applyRuling(classId: Int, decision: ArbitrateDecision, thinkMillis: Long): RulingOutcome {
+        check(!completed) { "The arbitration of $caseId is complete" }
+        val cls = classMap[classId] ?: throw NoSuchElementException("No class $classId")
+        check(cls.status == ClassStatus.Open) { "Class $classId is already ${cls.status}" }
+        val blocks = cls.partition.blocks
+        val live = active
+        val kind: RulingDecision
+        var chosen: Int? = null
+        var expected: String? = null
+        val struck: List<Int>
+        when (decision) {
+            is ArbitrateDecision.Block -> {
+                require(decision.index in blocks.indices) { "Block ${decision.index} is not in 0..${blocks.lastIndex}" }
+                kind = RulingDecision.BLOCK
+                chosen = decision.index
+                struck = live.filter { it !in blocks[decision.index] }.sorted()
+            }
+
+            ArbitrateDecision.BothAcceptable -> {
+                kind = RulingDecision.BOTH
+                struck = emptyList()
+            }
+
+            is ArbitrateDecision.Neither -> {
+                kind = RulingDecision.NEITHER
+                expected = decision.expected?.trim()?.takeIf { it.isNotEmpty() }
+                val wrong = if (expected == null) {
+                    blocks.flatten()
+                } else {
+                    blocks.indices.filter { cls.outputsByBlock.getOrNull(it)?.trim() != expected }.flatMap { blocks[it] }
+                }
+                struck = wrong.filter { it in live }.sorted()
+            }
+        }
+        val kept = blocks.flatten().filter { it !in struck }.toSet()
+        val majority = cls.partition.majority()
+        val sessionId = ensureSession()
+        val now = deps.clock()
+        val ruling = Ruling(
+            id = deps.newId(),
+            caseId = caseId,
+            sessionId = sessionId,
+            classKey = cls.key,
+            partitionSignature = cls.partition.signature,
+            representative = cls.representative,
+            outputsByBlock = cls.outputsByBlock,
+            decision = kind,
+            chosenBlock = chosen,
+            expected = expected,
+            majorityBlock = blocks.indexOf(majority).coerceAtLeast(0),
+            guardFlags = cls.guardFlags.map { RulingGuardFlag(it.blockIndex, it.guard) },
+            struckLanes = struck,
+            matchedTruth = ArbitrateUseCase.matchedTruth(lanes, blocks, kind, kept),
+            thinkMillis = thinkMillis,
+            decidedAt = now,
+        )
+        deps.rulings.save(ruling).getOrThrow()
+        for (lane in struck) deps.cases.setLaneStatus(LaneInfo.idOf(caseId, lane), LaneStatus.STRUCK, ruling.id).getOrThrow()
+        deps.witnesses.save(
+            Witness(
+                id = deps.newId(),
+                caseId = caseId,
+                sessionId = sessionId,
+                probe = cls.representative,
+                minimalProbe = cls.representative,
+                isMinimal = false,
+                splitKind = SplitKind.OUTPUT,
+                partitionSignature = cls.partition.signature,
+                classKey = cls.key,
+                reductionEvaluations = 0,
+                createdAt = now,
+            ),
+        ).getOrThrow()
+        made = made + ruling
+
+        val status = if (kind == RulingDecision.BOTH) ClassStatus.OpenClause else ClassStatus.Ruled
+        val survivors = live - struck.toSet()
+        val events = withContext(deps.engineDispatcher) {
+            val out = ArrayList(fuzzer.setStatus(cls.id, status))
+            if (struck.isNotEmpty()) out += fuzzer.applyStrike(survivors)
+            out
+        }
+        active = survivors
+        for (e in events) track(e)
+        val closed = maybeComplete()
+        return RulingOutcome(ruling.revealedIf(closed), struck, survivors, events, closed)
+    }
+
+    private suspend fun ensureSession(): String = roomSessionId ?: deps.sessions.start(caseId, actorKind, actorId, seed, deps.platform).getOrThrow().id.also { roomSessionId = it }
+
+    private suspend fun observe(event: FuzzEvent) {
+        track(event)
+        if (event is FuzzEvent.Finished) mutex.withLock { maybeComplete() }
+    }
+
+    private fun track(event: FuzzEvent) {
+        when (event) {
+            is FuzzEvent.ClassFound -> classMap = classMap + (event.cls.id to event.cls)
+            is FuzzEvent.ClassUpdated -> classMap = classMap + (event.cls.id to event.cls)
+            is FuzzEvent.ClassDropped -> classMap = classMap - event.id
+            is FuzzEvent.GuardBroken -> guardBreaks = guardBreaks + event.violation
+            is FuzzEvent.Progress, is FuzzEvent.Finished -> Unit
+        }
+    }
+
+    private suspend fun maybeComplete(): Boolean {
+        if (completed) return true
+        val finished = fuzzer.finished
+        val over = active.size <= 1 || (finished != null && finished != StopReason.Cancelled && classMap.values.none { it.isOpen })
+        if (!over) return false
+        completed = true
+        fuzzer.stop()
+        roomSessionId?.let { deps.sessions.finish(it, SessionOutcome.WITNESS, endedAt = deps.clock()).getOrThrow() }
+        deps.cases.markClosed(caseId, deps.clock(), efficiency = null).getOrThrow()
+        closedCase = true
+        return true
+    }
+}

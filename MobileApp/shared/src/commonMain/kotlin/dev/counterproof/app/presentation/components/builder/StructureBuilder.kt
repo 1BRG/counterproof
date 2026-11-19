@@ -48,8 +48,9 @@ fun valueText(value: ProbeValue): String = ProbeCodec.render(ProbeCodec.encode(v
  * chosen by [ParamType], and the [BrushStrip] underneath. With [reduction] set the builder is read-only and plays the
  * reduction frames in a [ReductionTheatre].
  *
- * Epic 5 ships the array-bars and scalar editors (and a Boolean toggle). Strings and intervals arrive in Epic 8, trees
- * and graphs in Epic 10; until then those parameters show their value and are set with brushes.
+ * Arrays use [ArrayBarsEditor], scalars [ScalarStepper] (and a Boolean toggle), interval lists [IntervalsEditor] and
+ * strings [StringCellsEditor]. Trees and graphs arrive in Epic 10; until then they show their value and are set with
+ * brushes.
  */
 @Composable
 fun StructureBuilder(
@@ -172,6 +173,31 @@ private fun ParamEditor(
                 }
             }
         }
+
+        is ParamType.IntervalsP -> IntervalsEditor(
+            items = (param.value as? ProbeValue.IntervalsV)?.items.orEmpty(),
+            lo = type.min,
+            hi = type.max,
+            minCount = type.minCount,
+            maxCount = min(type.maxCount, param.builderMax ?: type.maxCount),
+            label = param.name,
+            onChange = { onChange(ProbeValue.IntervalsV(it)) },
+            onCommit = onCommit,
+            readOnly = readOnly,
+            highlight = highlight,
+        )
+
+        is ParamType.StrP -> StringCellsEditor(
+            value = (param.value as? ProbeValue.StrV)?.value.orEmpty(),
+            alphabet = type.alphabet,
+            minLength = type.minLength,
+            maxLength = min(type.maxLength, param.builderMax ?: type.maxLength),
+            label = param.name,
+            onChange = { onChange(ProbeValue.StrV(it)) },
+            onCommit = onCommit,
+            readOnly = readOnly,
+            highlight = highlight,
+        )
 
         else -> Box(Modifier.fillMaxWidth().heightIn(min = 96.dp).padding(8.dp), contentAlignment = Alignment.Center) {
             MonoText(stringResource(Res.string.builder_unsupported, valueText(param.value)), style = MonoType.caption, maxLines = 4)

@@ -1,0 +1,30 @@
+{
+  "id": "sort-variants",
+  "title": "Sort an array",
+  "claim": "ARBITRATE",
+  "family": "quadratic-blowup",
+  "tags": ["A06", "arrays", "sorting"],
+  "statement": "Return the values of the array in non-decreasing order, keeping every repeated value, in O(n log n) time.",
+  "schema": { "params": [ { "name": "a", "type": { "type": "ints", "minLength": 0, "maxLength": 512, "min": -1000, "max": 1000 }, "builderMax": 12 } ], "magnitude": 2000 },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Merge sort", "role": "VARIANT", "sealed": false, "truthCorrect": true },
+    { "file": "lane_1.kite", "label": "Insertion sort", "role": "VARIANT", "sealed": false, "truthCorrect": false },
+    { "file": "lane_2.kite", "label": "Bubble sort", "role": "VARIANT", "sealed": false, "truthCorrect": false },
+    { "file": "lane_3.kite", "label": "Quicksort (first pivot)", "role": "VARIANT", "sealed": false, "truthCorrect": false },
+    { "file": "lane_4.kite", "label": "Merge dedup", "role": "VARIANT", "sealed": false, "truthCorrect": false }
+  ],
+  "guards": [ { "type": "complexity", "bound": "N_LOG_N", "sizeParam": "a" }, { "type": "length-preserving", "param": "a" }, { "type": "idempotent" } ],
+  "featuredBrushes": ["all-equal", "sorted-up", "sorted-down", "dup-pairs"],
+  "parProbes": 6,
+  "resilience": 1500,
+  "referenceWitness": { "values": [ { "type": "ints", "values": [0, 0] } ] },
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"05020000","steps":31,"fuel":183,"hashHi":2005662531302886804,"hashLo":277345756155504664},
+      {"lane":1,"resultHex":"05020000","steps":7,"fuel":57,"hashHi":9199906647996207219,"hashLo":-5828396506437128288},
+      {"lane":2,"resultHex":"05020000","steps":7,"fuel":95,"hashHi":1682671164669201792,"hashLo":4610724630237304717},
+      {"lane":3,"resultHex":"05020000","steps":15,"fuel":84,"hashHi":2419348558264303734,"hashLo":9092661991309339684},
+      {"lane":4,"resultHex":"050100","steps":17,"fuel":145,"hashHi":756872125648960309,"hashLo":-232384424023823564}
+    ]
+  }
+}

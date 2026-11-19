@@ -1,0 +1,19 @@
+fun solve(s: String, t: String): Boolean {
+    if (s.length != t.length) {
+        return false
+    }
+    val x = IntArray(s.length)
+    val y = IntArray(t.length)
+    for (i in 0 until s.length) {
+        x[i] = s[i].code
+        y[i] = t[i].code
+    }
+    x.sort()
+    y.sort()
+    for (i in 0 until x.size) {
+        if (x[i] != y[i]) {
+            return false
+        }
+    }
+    return true
+}

@@ -1,0 +1,34 @@
+{
+  "id": "merge-intervals",
+  "title": "Merge intervals",
+  "claim": "ARBITRATE",
+  "family": "spec-ambiguity",
+  "tags": ["A01", "intervals", "sorting"],
+  "statement": "Merge every pair of overlapping closed intervals [start, end] and return the merged intervals in ascending order of start.",
+  "schema": { "params": [ { "name": "intervals", "type": { "type": "intervals", "minCount": 0, "maxCount": 32, "min": -100, "max": 100 }, "builderMax": 8 } ], "magnitude": 100 },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Sort + merge", "role": "VARIANT", "sealed": false, "truthCorrect": true },
+    { "file": "lane_1.kite", "label": "In-place stack", "role": "VARIANT", "sealed": false, "truthCorrect": true },
+    { "file": "lane_2.kite", "label": "No sort", "role": "VARIANT", "sealed": false, "truthCorrect": false },
+    { "file": "lane_3.kite", "label": "Strict overlap", "role": "VARIANT", "sealed": false, "truthCorrect": false },
+    { "file": "lane_4.kite", "label": "Take next end", "role": "VARIANT", "sealed": false, "truthCorrect": false },
+    { "file": "lane_5.kite", "label": "Sort by end", "role": "VARIANT", "sealed": false, "truthCorrect": false },
+    { "file": "lane_6.kite", "label": "Drop points", "role": "VARIANT", "sealed": false, "truthCorrect": false }
+  ],
+  "guards": [ { "type": "idempotent" }, { "type": "order-insensitive", "param": "intervals" } ],
+  "featuredBrushes": ["touching", "nested", "chain-overlap"],
+  "parProbes": 6,
+  "resilience": 1400,
+  "referenceWitness": { "values": [ { "type": "intervals", "items": [ { "start": 0, "end": 1 }, { "start": 1, "end": 1 } ] } ] },
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"1412010002","steps":13,"fuel":106,"hashHi":-5514553718514038829,"hashLo":-7653590354456903955},
+      {"lane":1,"resultHex":"1412010002","steps":10,"fuel":106,"hashHi":8096889867938451412,"hashLo":-2774324790110875369},
+      {"lane":2,"resultHex":"1412010002","steps":12,"fuel":99,"hashHi":-5943496409807178116,"hashLo":-1813077539591765129},
+      {"lane":3,"resultHex":"14120200020202","steps":13,"fuel":87,"hashHi":4750409963334845043,"hashLo":574741160704195786},
+      {"lane":4,"resultHex":"1412010002","steps":11,"fuel":76,"hashHi":2741302676445090948,"hashLo":-8276946201756188169},
+      {"lane":5,"resultHex":"1412010002","steps":11,"fuel":79,"hashHi":2742243858398650339,"hashLo":-2786839778182449686},
+      {"lane":6,"resultHex":"1412010002","steps":10,"fuel":80,"hashHi":-9074183012650087084,"hashLo":5346826908426968093}
+    ]
+  }
+}

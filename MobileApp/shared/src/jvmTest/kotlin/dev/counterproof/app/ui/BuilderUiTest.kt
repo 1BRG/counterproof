@@ -9,8 +9,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasClickAction
@@ -26,6 +31,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.engine.probe.IntervalV
 import dev.counterproof.app.engine.probe.ParamType
 import dev.counterproof.app.engine.probe.ProbeValue
 import dev.counterproof.app.presentation.components.builder.ArrayBarsEditor
@@ -182,5 +188,166 @@ class BuilderUiTest {
 
         assertEquals(listOf(1_234_567L, 9L, 4L), b.values)
         assertEquals(1, b.commits)
+    }
+
+    /** One parameter in a [StructureBuilder] 424 dp wide: an interval line of -100..100 spans 392 dp after 16 dp pads. */
+    private class Built {
+        var params by mutableStateOf(emptyList<ParamUi>())
+        var commits = 0
+        val value: ProbeValue get() = params.single().value
+    }
+
+    private fun ComposeUiTest.built(param: ParamUi, enabled: Boolean = true): Built {
+        val b = Built().apply { params = listOf(param) }
+        setContent {
+            AppTheme(isDarkMode = true) {
+                Box(Modifier.width(424.dp)) {
+                    StructureBuilder(
+                        params = b.params,
+                        selected = 0,
+                        onSelect = {},
+                        onChange = { i, v -> b.params = b.params.mapIndexed { j, p -> if (j == i) p.copy(value = v) else p } },
+                        onCommit = { b.commits++ },
+                        onBrush = { _, _ -> },
+                        enabled = enabled,
+                    )
+                }
+            }
+        }
+        waitForIdle()
+        return b
+    }
+
+    private val intervalsType = ParamType.IntervalsP(minCount = 0, maxCount = 32, min = -100, max = 100)
+
+    private fun intervals(vararg pairs: Pair<Int, Int>) = ProbeValue.IntervalsV(pairs.map { IntervalV(it.first, it.second) })
+
+    private fun TouchInjectionScope.lineX(v: Int): Float {
+        val left = 16.dp.toPx()
+        return left + (v + 100) / 200f * (width - 2 * left)
+    }
+
+    private fun TouchInjectionScope.rowY(row: Int): Float = 32.dp.toPx() + 48.dp.toPx() * row + 24.dp.toPx()
+
+    @Test
+    fun `dragging an interval end near a neighbour snaps it there and makes touching intervals`() = runComposeUiTest {
+        val b = built(ParamUi("intervals", intervalsType, intervals(0 to 10, 20 to 40), builderMax = 8))
+        onNodeWithText("This parameter is set with brushes", substring = true).assertDoesNotExist()
+
+        onNodeWithContentDescription("Structure builder for intervals").performTouchInput {
+            down(Offset(lineX(10), rowY(0)))
+            moveTo(Offset(lineX(10) + 30.dp.toPx(), rowY(0)))
+            moveTo(Offset(lineX(20) + 3.dp.toPx(), rowY(0))) // within the 6 dp snap of interval 1's start
+            up()
+        }
+        waitForIdle()
+
+        assertEquals(intervals(0 to 20, 20 to 40), b.value)
+        assertEquals(1, b.commits, "committed on release")
+        onNodeWithContentDescription("Structure builder for intervals").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2 intervals: [0, 20], [20, 40]"))
+    }
+
+    @Test
+    fun `dragging an interval body moves it without changing its width`() = runComposeUiTest {
+        val b = built(ParamUi("intervals", intervalsType, intervals(-60 to 0), builderMax = 8))
+
+        onNodeWithContentDescription("Structure builder for intervals").performTouchInput {
+            down(Offset(lineX(-30), rowY(0)))
+            moveTo(Offset(lineX(-30) + 30.dp.toPx(), rowY(0)))
+            moveTo(Offset(lineX(10), rowY(0))) // +40 units; no snap target near -20 or 40
+            up()
+        }
+        waitForIdle()
+
+        assertEquals(intervals(-20 to 40), b.value)
+        assertEquals(1, b.commits)
+    }
+
+    @Test
+    fun `a double tap on the empty row adds a touching interval and the long-press menu edits and deletes`() = runComposeUiTest {
+        val b = built(ParamUi("intervals", intervalsType, intervals(0 to 10, 20 to 40), builderMax = 8))
+
+        onNodeWithContentDescription("Structure builder for intervals").performTouchInput { doubleClick(Offset(width / 2f, rowY(2))) }
+        waitForIdle()
+        assertEquals(intervals(0 to 10, 20 to 40, 40 to 60), b.value, "the new interval starts where the last one ends")
+        assertEquals(1, b.commits)
+
+        onNodeWithContentDescription("Structure builder for intervals").performTouchInput { longClick(Offset(lineX(5), rowY(0))) }
+        waitForIdle()
+        onNodeWithText("Edit end…").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("intervals[0].end").assertExists()
+        type("5", "0")
+        assertEquals(intervals(0 to 50, 20 to 40, 40 to 60), b.value)
+
+        onNodeWithContentDescription("Structure builder for intervals").performTouchInput { longClick(Offset(lineX(30), rowY(1))) }
+        waitForIdle()
+        onNodeWithText("Delete").performClick()
+        waitForIdle()
+        assertEquals(intervals(0 to 50, 40 to 60), b.value)
+
+        onNodeWithText("+ Add interval").performClick()
+        waitForIdle()
+        assertEquals(intervals(0 to 50, 40 to 60, 60 to 80), b.value)
+        assertEquals(4, b.commits)
+    }
+
+    @Test
+    fun `a read-only intervals editor shows its state and offers no edits`() = runComposeUiTest {
+        val b = built(ParamUi("intervals", intervalsType, intervals(0 to 1, 1 to 2), builderMax = 8), enabled = false)
+
+        onNodeWithContentDescription("Structure builder for intervals")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2 intervals: [0, 1], [1, 2]"))
+            .performTouchInput { longClick(Offset(lineX(1), rowY(1))) }
+        waitForIdle()
+
+        onNodeWithText("+ Add interval").assertDoesNotExist()
+        onNodeWithText("Delete").assertDoesNotExist()
+        assertEquals(intervals(0 to 1, 1 to 2), b.value)
+        assertEquals(0, b.commits)
+    }
+
+    @Test
+    fun `string cells cycle by vertical drag, grow and shrink at the tail, and pick from the alphabet`() = runComposeUiTest {
+        val b = built(ParamUi("s", ParamType.StrP("abcdefgh", minLength = 0, maxLength = 32), ProbeValue.StrV("ab"), builderMax = 3))
+        onNodeWithText("This parameter is set with brushes", substring = true).assertDoesNotExist()
+
+        onNodeWithContentDescription("Structure builder for s").performTouchInput {
+            val cx = 24.dp.toPx()
+            val cy = 28.dp.toPx()
+            down(Offset(cx, cy))
+            moveTo(Offset(cx, cy - 25.dp.toPx()))
+            moveTo(Offset(cx, cy - 40.dp.toPx()))
+            moveTo(Offset(cx, cy - 54.dp.toPx())) // two 24 dp steps up: a -> c
+            up()
+        }
+        waitForIdle()
+        assertEquals(ProbeValue.StrV("cb"), b.value)
+        assertEquals(1, b.commits)
+
+        onNodeWithContentDescription("Add character").performClick()
+        waitForIdle()
+        assertEquals(ProbeValue.StrV("cbb"), b.value, "appends a copy of the last letter")
+        onNodeWithContentDescription("Add character").assertIsNotEnabled() // builderMax = 3
+        onNodeWithContentDescription("Remove last character").performClick()
+        waitForIdle()
+        assertEquals(ProbeValue.StrV("cb"), b.value)
+
+        onNodeWithContentDescription("Structure builder for s").performTouchInput { click(Offset(72.dp.toPx(), 28.dp.toPx())) }
+        waitForIdle()
+        onNodeWithText("h").performClick()
+        waitForIdle()
+        assertEquals(ProbeValue.StrV("ch"), b.value)
+        assertEquals(4, b.commits)
+        onNodeWithContentDescription("Structure builder for s").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2 characters: \"ch\""))
+    }
+
+    @Test
+    fun `a read-only string shows its letters without tail chips`() = runComposeUiTest {
+        built(ParamUi("s", ParamType.StrP("abcdefgh", 0, 32), ProbeValue.StrV("ad"), builderMax = 10), enabled = false)
+
+        onNodeWithContentDescription("Structure builder for s").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2 characters: \"ad\""))
+        onNodeWithContentDescription("Add character").assertDoesNotExist()
+        onNodeWithContentDescription("Remove last character").assertDoesNotExist()
     }
 }

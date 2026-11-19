@@ -1,0 +1,21 @@
+fun solve(coins: IntArray, amount: Int): Int {
+    val dist = IntArray(amount + 1)
+    dist.fill(-1)
+    dist[0] = 0
+    val queue = IntArray(amount + 1)
+    var head = 0
+    var tail = 1
+    while (head < tail) {
+        val x = queue[head]
+        head++
+        for (c in coins) {
+            val y = x + c
+            if (y <= amount && dist[y] < 0) {
+                dist[y] = dist[x] + 1
+                queue[tail] = y
+                tail++
+            }
+        }
+    }
+    return dist[amount]
+}

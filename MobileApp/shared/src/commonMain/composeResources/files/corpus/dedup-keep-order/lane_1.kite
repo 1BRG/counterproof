@@ -1,0 +1,19 @@
+fun solve(a: IntArray): IntArray {
+    val kept = mutableListOf<Int>()
+    for (x in a) {
+        var found = false
+        for (y in kept) {
+            if (y == x) {
+                found = true
+            }
+        }
+        if (!found) {
+            kept.add(x)
+        }
+    }
+    val out = IntArray(kept.size)
+    for (i in 0 until kept.size) {
+        out[i] = kept[i]
+    }
+    return out
+}

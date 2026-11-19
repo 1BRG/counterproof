@@ -1,0 +1,35 @@
+{
+  "id": "lower-bound",
+  "title": "Lower bound",
+  "claim": "ARBITRATE",
+  "family": "off-by-one",
+  "tags": ["A05", "arrays", "binary-search"],
+  "statement": "In an array sorted non-decreasing, return the first index whose value is at least target, or the array size when there is none.",
+  "schema": {
+    "params": [
+      { "name": "a", "type": { "type": "ints", "minLength": 0, "maxLength": 64, "min": -1000, "max": 1000 }, "builderMax": 12 },
+      { "name": "target", "type": { "type": "int", "min": -1000, "max": 1000 } }
+    ],
+    "magnitude": 2000
+  },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Binary search", "role": "VARIANT", "sealed": false, "truthCorrect": true },
+    { "file": "lane_1.kite", "label": "Linear scan", "role": "VARIANT", "sealed": false, "truthCorrect": true },
+    { "file": "lane_2.kite", "label": "Any match", "role": "VARIANT", "sealed": false, "truthCorrect": false },
+    { "file": "lane_3.kite", "label": "Hi = n - 1", "role": "VARIANT", "sealed": false, "truthCorrect": false },
+    { "file": "lane_4.kite", "label": "Strict >", "role": "VARIANT", "sealed": false, "truthCorrect": false }
+  ],
+  "featuredBrushes": ["all-equal", "sorted-up", "dup-pairs"],
+  "parProbes": 6,
+  "resilience": 1400,
+  "referenceWitness": { "values": [ { "type": "ints", "values": [0] }, { "type": "int", "value": 0 } ] },
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"0100","steps":8,"fuel":34,"hashHi":1502041002357984590,"hashLo":1004705875590267898},
+      {"lane":1,"resultHex":"0100","steps":3,"fuel":26,"hashHi":-894207242392374703,"hashLo":6260520774247736918},
+      {"lane":2,"resultHex":"0100","steps":6,"fuel":27,"hashHi":1194309530259621796,"hashLo":7291913685314483262},
+      {"lane":3,"resultHex":"0100","steps":4,"fuel":14,"hashHi":3129845517305009781,"hashLo":-6086762230771369676},
+      {"lane":4,"resultHex":"0102","steps":3,"fuel":32,"hashHi":8452888251670292302,"hashLo":6007992455684507352}
+    ]
+  }
+}

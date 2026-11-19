@@ -1,0 +1,28 @@
+{
+  "id": "dedup-keep-order",
+  "title": "Remove duplicates, keep order",
+  "claim": "ARBITRATE",
+  "family": "duplicates",
+  "tags": ["A07", "arrays", "hashing"],
+  "statement": "Return the array with every repeated value removed, keeping the first occurrence of each value in its original order.",
+  "schema": { "params": [ { "name": "a", "type": { "type": "ints", "minLength": 0, "maxLength": 64, "min": -1000, "max": 1000 }, "builderMax": 12 } ], "magnitude": 2000 },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Map-based", "role": "VARIANT", "sealed": false, "truthCorrect": true },
+    { "file": "lane_1.kite", "label": "Nested scan", "role": "VARIANT", "sealed": false, "truthCorrect": true },
+    { "file": "lane_2.kite", "label": "Adjacent only", "role": "VARIANT", "sealed": false, "truthCorrect": false },
+    { "file": "lane_3.kite", "label": "Sort then dedup", "role": "VARIANT", "sealed": false, "truthCorrect": false }
+  ],
+  "guards": [ { "type": "idempotent" }, { "type": "length-preserving", "param": "a", "allowShorter": true } ],
+  "featuredBrushes": ["dup-pairs", "two-values", "sorted-down"],
+  "parProbes": 6,
+  "resilience": 1300,
+  "referenceWitness": { "values": [ { "type": "ints", "values": [1, 0] } ] },
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"05020200","steps":24,"fuel":176,"hashHi":5634247982185754856,"hashLo":-9034730683252974023},
+      {"lane":1,"resultHex":"05020200","steps":18,"fuel":158,"hashHi":7901106235515691601,"hashLo":-3765225556491089398},
+      {"lane":2,"resultHex":"05020200","steps":18,"fuel":151,"hashHi":2468211385591207681,"hashLo":-2576633333835081755},
+      {"lane":3,"resultHex":"05020002","steps":20,"fuel":162,"hashHi":-8096563341411787299,"hashLo":5334532348607556692}
+    ]
+  }
+}

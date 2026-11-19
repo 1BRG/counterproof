@@ -1,0 +1,36 @@
+{
+  "id": "kth-smallest",
+  "title": "K-th smallest",
+  "claim": "ARBITRATE",
+  "family": "duplicates",
+  "tags": ["A02", "arrays", "selection"],
+  "statement": "Return the k-th smallest value of the array, counting from 1 and counting repeated values separately.",
+  "schema": {
+    "params": [
+      { "name": "a", "type": { "type": "ints", "minLength": 1, "maxLength": 64, "min": -1000, "max": 1000 }, "builderMax": 12 },
+      { "name": "k", "type": { "type": "int", "min": 1, "max": 64 } }
+    ],
+    "magnitude": 2000
+  },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Sort copy", "role": "VARIANT", "sealed": false, "truthCorrect": true },
+    { "file": "lane_1.kite", "label": "Selection passes", "role": "VARIANT", "sealed": false, "truthCorrect": true },
+    { "file": "lane_2.kite", "label": "Naive quickselect", "role": "VARIANT", "sealed": false, "truthCorrect": false },
+    { "file": "lane_3.kite", "label": "Zero-based k", "role": "VARIANT", "sealed": false, "truthCorrect": false },
+    { "file": "lane_4.kite", "label": "Distinct only", "role": "VARIANT", "sealed": false, "truthCorrect": false }
+  ],
+  "guards": [ { "type": "order-insensitive", "param": "a" } ],
+  "featuredBrushes": ["all-equal", "dup-pairs", "two-values"],
+  "parProbes": 6,
+  "resilience": 1450,
+  "referenceWitness": { "values": [ { "type": "ints", "values": [0, 0] }, { "type": "int", "value": 1 } ] },
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"0100","steps":3,"fuel":18,"hashHi":431604763684632181,"hashLo":8393553829353212324},
+      {"lane":1,"resultHex":"0100","steps":7,"fuel":73,"hashHi":5813346006074118701,"hashLo":5296191675790080191},
+      {"lane":2,"trapKind":"OutOfFuel","steps":210532,"fuel":2000001,"hashHi":-6493015073360078907,"hashLo":110948787727153249},
+      {"lane":3,"resultHex":"0100","steps":3,"fuel":16,"hashHi":433513515870828027,"hashLo":-8272744396263929297},
+      {"lane":4,"resultHex":"0100","steps":10,"fuel":91,"hashHi":6187026289091007192,"hashLo":-7829169674549876077}
+    ]
+  }
+}

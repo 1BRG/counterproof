@@ -1,0 +1,5 @@
+fun solve(a: IntArray, k: Int): Int {
+    val b = a.copyOf()
+    b.sort()
+    return b[k - 1]
+}

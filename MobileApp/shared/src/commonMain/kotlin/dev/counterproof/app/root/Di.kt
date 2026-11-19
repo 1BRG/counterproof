@@ -6,6 +6,7 @@ import dev.counterproof.app.data.repository.BenchSessionHolder
 import dev.counterproof.app.data.repository.CapsuleRepository
 import dev.counterproof.app.data.repository.CaseRepository
 import dev.counterproof.app.data.repository.RatingRepository
+import dev.counterproof.app.data.repository.RulingRepository
 import dev.counterproof.app.data.repository.SessionRepository
 import dev.counterproof.app.data.repository.SettingsRepository
 import dev.counterproof.app.data.repository.SuiteRepository
@@ -14,7 +15,9 @@ import dev.counterproof.app.data.source.preferences.PreferencesDataStoreProvider
 import dev.counterproof.app.data.source.preferences.UserPreferences
 import dev.counterproof.app.data.source.preferences.UserPreferencesImpl
 import dev.counterproof.app.data.source.remote.HttpClientFactory
+import dev.counterproof.app.domain.usecase.ArbitrateUseCase
 import dev.counterproof.app.domain.usecase.ConcludeSessionUseCase
+import dev.counterproof.app.domain.usecase.DistillSuiteUseCase
 import dev.counterproof.app.domain.usecase.InstallCorpusUseCase
 import dev.counterproof.app.domain.usecase.SealWitnessUseCase
 import dev.counterproof.app.domain.usecase.VerifyCapsuleUseCase
@@ -98,6 +101,7 @@ private val dataModule = module {
     single { RatingRepository(get(), get(), get()) }
     singleOf(::CapsuleRepository)
     singleOf(::SuiteRepository)
+    singleOf(::RulingRepository)
 
     // Bundled corpus
     single { CorpusInstaller(engine = get(), cases = get(), settings = get(), capsules = get()) }
@@ -118,6 +122,26 @@ private val useCaseModule = module {
             codec = get(),
             verifier = get(),
             appVersion = get<AppUtil>().getAppVersionInfo(),
+        )
+    }
+    factory {
+        ArbitrateUseCase(
+            engine = get(),
+            cases = get(),
+            rulings = get(),
+            sessions = get(),
+            witnesses = get(),
+            engineDispatcher = Dispatchers.Default, // CPU-bound: fuzz epochs, strikes and reductions
+        )
+    }
+    factory {
+        DistillSuiteUseCase(
+            engine = get(),
+            cases = get(),
+            witnesses = get(),
+            rulings = get(),
+            suites = get(),
+            engineDispatcher = Dispatchers.Default, // CPU-bound: every candidate runs on every lane
         )
     }
     factory {

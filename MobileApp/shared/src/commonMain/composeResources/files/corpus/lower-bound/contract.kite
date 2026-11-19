@@ -1,0 +1,6 @@
+fun contract(a: IntArray, target: Int) {
+    require(a.size in 0..64) { "length must be 0 to 64" }
+    for (x in a) require(x in -1000..1000) { "values must be within -1000..1000" }
+    for (i in 1 until a.size) require(a[i] >= a[i - 1]) { "array must be sorted non-decreasing" }
+    require(target in -1000..1000) { "target must be within -1000..1000" }
+}

@@ -1,0 +1,25 @@
+fun solve(a: IntArray, k: Int): Int {
+    val b = a.copyOf()
+    val target = k - 1
+    var lo = 0
+    var hi = b.size - 1
+    while (lo < hi) {
+        val pivot = b[lo]
+        var i = lo
+        var j = hi
+        while (i < j) {
+            while (i < j && b[j] > pivot) j--
+            while (i < j && b[i] < pivot) i++
+            swap(b, i, j)
+        }
+        if (i == target) {
+            return b[i]
+        }
+        if (i < target) {
+            lo = i + 1
+        } else {
+            hi = i - 1
+        }
+    }
+    return b[lo]
+}
