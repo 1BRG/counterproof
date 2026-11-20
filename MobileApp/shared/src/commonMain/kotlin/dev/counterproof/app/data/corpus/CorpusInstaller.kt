@@ -1,8 +1,10 @@
 package dev.counterproof.app.data.corpus
 
+import dev.counterproof.app.data.repository.AgentRunRepository
 import dev.counterproof.app.data.repository.CapsuleRepository
 import dev.counterproof.app.data.repository.CaseRepository
 import dev.counterproof.app.data.repository.SettingsRepository
+import dev.counterproof.app.domain.model.AgentRun
 import dev.counterproof.app.domain.model.Capsule
 import dev.counterproof.app.domain.model.CapsuleOriginKind
 import dev.counterproof.app.domain.model.CaseSource
@@ -35,6 +37,10 @@ data class CorpusInstallReport(
     val capsulesInstalled: List<String> = emptyList(),
     /** Bundled capsule files not stored, with the reason (already present, unreadable, not a capsule). */
     val capsulesSkipped: Map<String, String> = emptyMap(),
+    /** Bundled agent recordings stored as new runs, in index order. */
+    val agentRunsInstalled: List<String> = emptyList(),
+    /** Bundled agent recordings not stored, with the reason (already present, unreadable, not a recording). */
+    val agentRunsSkipped: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -47,6 +53,11 @@ data class CorpusInstallReport(
  * With [capsules], an install also stores the bundled proof capsules of `files/capsules/index.json` (Section 5.3 step
  * 5): each `.cproof` file is decoded with [CapsuleCodec] and re-run with [CapsuleVerifier] on this device, and stored as
  * [CapsuleOriginKind.BUNDLED] unless its token is already in the Ledger. A missing capsule index means none are bundled.
+ *
+ * With [agentRuns], the bundled agent recordings of `files/agent_runs/index.json` are stored the same way, as bundled
+ * runs with id `bundled:<name>` (see [BundledAgentRuns]). They are also topped up when the corpus is already current
+ * but fewer bundled runs are stored than the index lists, so recordings added later reach existing installs. A missing
+ * or empty index means none are bundled.
  */
 class CorpusInstaller(
     private val engine: BenchEngine,
@@ -55,6 +66,7 @@ class CorpusInstaller(
     private val readBytes: suspend (String) -> ByteArray = { Res.readBytes(it) },
     private val clock: () -> Long = ::nowEpochMillis,
     private val capsules: CapsuleRepository? = null,
+    private val agentRuns: AgentRunRepository? = null,
 ) {
     private val mutex = Mutex()
     private val verifier by lazy { CapsuleVerifier(engine) }
@@ -86,7 +98,13 @@ class CorpusInstaller(
         val version = index.corpusVersion
         val ids = index.cases.distinct()
         if (settings.current().corpusVersion == version && cases.countBundled(version).getOrThrow() == ids.size) {
-            return@withLock CorpusInstallReport(version, upToDate = true)
+            val runReport = agentRuns?.let { topUpAgentRuns(it, clock()) }
+            return@withLock CorpusInstallReport(
+                version,
+                upToDate = true,
+                agentRunsInstalled = runReport?.first.orEmpty(),
+                agentRunsSkipped = runReport?.second.orEmpty(),
+            )
         }
 
         val installed = mutableListOf<String>()
@@ -103,6 +121,7 @@ class CorpusInstaller(
         }
         val removed = cases.deleteOldBundled(version).getOrThrow()
         val capsuleReport = capsules?.let { installCapsules(it, now) }
+        val runReport = agentRuns?.let { installAgentRuns(it, now) }
         settings.update { it.copy(corpusVersion = version) }
         CorpusInstallReport(
             corpusVersion = version,
@@ -112,7 +131,60 @@ class CorpusInstaller(
             removed = removed,
             capsulesInstalled = capsuleReport?.first.orEmpty(),
             capsulesSkipped = capsuleReport?.second.orEmpty(),
+            agentRunsInstalled = runReport?.first.orEmpty(),
+            agentRunsSkipped = runReport?.second.orEmpty(),
         )
+    }
+
+    /** The bundled agent-run index; null when none is bundled (or it cannot be read). */
+    suspend fun readAgentRunIndex(): AgentRunIndex? = try {
+        json.decodeFromString(AgentRunIndex.serializer(), readText(AGENT_RUN_INDEX_FILE))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
+    /** [installAgentRuns] only when fewer bundled runs are stored than the index lists. */
+    private suspend fun topUpAgentRuns(repository: AgentRunRepository, now: Long): Pair<List<String>, Map<String, String>> {
+        val index = readAgentRunIndex() ?: return emptyList<String>() to emptyMap()
+        val listed = index.runs.distinct().size
+        if (listed == 0 || repository.countBundled().getOrThrow() >= listed) return emptyList<String>() to emptyMap()
+        return installAgentRuns(repository, now, index)
+    }
+
+    /** Stores each bundled recording not yet stored. Returns (installed, skipped with reasons). Database failures propagate. */
+    private suspend fun installAgentRuns(
+        repository: AgentRunRepository,
+        now: Long,
+        index: AgentRunIndex? = null,
+    ): Pair<List<String>, Map<String, String>> {
+        val runs = (index ?: readAgentRunIndex())?.runs?.distinct().orEmpty()
+        val installed = mutableListOf<String>()
+        val skipped = linkedMapOf<String, String>()
+        for (file in runs) {
+            if (repository.get(AgentRun.bundledId(file)).getOrThrow() != null) {
+                skipped[file] = "already installed"
+                continue
+            }
+            val text = try {
+                readText("$AGENT_RUN_DIR/$file")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                skipped[file] = "unreadable: ${e.message}"
+                continue
+            }
+            val run = try {
+                BundledAgentRuns.decode(file, text, installedAt = now)
+            } catch (e: IllegalArgumentException) {
+                skipped[file] = e.message ?: "not an agent recording"
+                continue
+            }
+            repository.save(run).getOrThrow()
+            installed += file
+        }
+        return installed to skipped
     }
 
     /** The bundled capsule index; null when none is bundled (or it cannot be read). */
@@ -202,6 +274,8 @@ class CorpusInstaller(
         const val MANIFEST_FILE = "case.json"
         const val CAPSULE_DIR = "files/capsules"
         const val CAPSULE_INDEX_FILE = "$CAPSULE_DIR/index.json"
+        const val AGENT_RUN_DIR = "files/agent_runs"
+        const val AGENT_RUN_INDEX_FILE = "$AGENT_RUN_DIR/index.json"
 
         /** The Ledger row id of bundled capsule [file]: `bundled:<name without extension>`. */
         fun bundledCapsuleId(file: String): String = "bundled:" + file.substringBeforeLast('.')

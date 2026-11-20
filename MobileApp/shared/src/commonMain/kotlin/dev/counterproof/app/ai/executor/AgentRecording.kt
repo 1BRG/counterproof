@@ -1,0 +1,79 @@
+package dev.counterproof.app.ai.executor
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/**
+ * One agent run as recorded (blueprint Section 6.2): every model turn in order and a fingerprint of every tool result,
+ * so a replay feeds the same turns back through the same Koog strategy and checks that each tool reproduced its result.
+ * Stored as `agent_runs.recordingJson` and bundled under `files/agent_runs/`. Never contains an API key.
+ */
+@Serializable
+data class AgentRecording(
+    val format: Int = FORMAT,
+    /** `adversary`, `detective` or `foundry`. */
+    val agent: String,
+    val caseId: String,
+    val provider: String,
+    val model: String,
+    val vmVersion: Int,
+    /** The string passed to `agent.run`. */
+    val input: String,
+    /** One per model call, in order. */
+    val turns: List<RecordedTurn>,
+    /** One per tool call, in order. */
+    val toolResults: List<RecordedToolResult>,
+    val finalOutput: String,
+    /** Whether sources were de-identified when this was recorded (a replay must do the same to reproduce results). */
+    val deidentified: Boolean = false,
+) {
+    /** Summed input tokens over turns that reported them; null when none did. */
+    val inputTokens: Int? get() = turns.mapNotNull { it.inputTokens }.takeIf { it.isNotEmpty() }?.sum()
+
+    /** Summed output tokens over turns that reported them; null when none did. */
+    val outputTokens: Int? get() = turns.mapNotNull { it.outputTokens }.takeIf { it.isNotEmpty() }?.sum()
+
+    companion object {
+        const val FORMAT: Int = 1
+    }
+}
+
+/** One model turn. [assistantJson] is the primary form; the other fields are always filled as the fallback. */
+@Serializable
+data class RecordedTurn(
+    /** The serialised `Message.Assistant` (Level 1). */
+    val assistantJson: String? = null,
+    /** The turn's text, if any (Level 2 fallback). */
+    val text: String? = null,
+    val toolCalls: List<RecordedToolCall> = emptyList(),
+    val inputTokens: Int? = null,
+    val outputTokens: Int? = null,
+)
+
+@Serializable
+data class RecordedToolCall(val id: String, val tool: String, val argsJson: String)
+
+/** A tool call's fingerprint: [StableHash][dev.counterproof.app.engine.util.StableHash] hex of its arguments and result. */
+@Serializable
+data class RecordedToolResult(val tool: String, val argsHash: String, val resultHash: String, val preview: String)
+
+/** The one JSON configuration for recordings, stable across builds. */
+object AgentRecordingJson {
+    val json: Json = Json {
+        encodeDefaults = true
+        ignoreUnknownKeys = true
+    }
+
+    fun encode(recording: AgentRecording): String = json.encodeToString(AgentRecording.serializer(), recording)
+
+    /** Throws [kotlinx.serialization.SerializationException] on malformed input. */
+    fun decode(text: String): AgentRecording = json.decodeFromString(AgentRecording.serializer(), text)
+
+    /** Null when [text] is not a recording. */
+    fun decodeOrNull(text: String): AgentRecording? = try {
+        decode(text)
+    } catch (e: IllegalArgumentException) {
+        // SerializationException is an IllegalArgumentException.
+        null
+    }
+}

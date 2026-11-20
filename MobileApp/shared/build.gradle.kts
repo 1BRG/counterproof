@@ -98,6 +98,9 @@ kotlin {
             implementation(libs.filekit.core)
             implementation(libs.filekit.dialogs)
             implementation(libs.koog.agents)
+            // koog-agents bundles only the OpenAI, Anthropic, Ollama and Bedrock clients; Settings also offers these two.
+            implementation(libs.koog.google.client)
+            implementation(libs.koog.openrouter.client)
             implementation(libs.compose.material3.adaptive)
 
             val subscriptionProvider =

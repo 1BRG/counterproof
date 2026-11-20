@@ -8,5 +8,8 @@ data class LabUiState(
     val providerId: String? = null,
 )
 
-/** The Lab raises no events yet; `OpenRun`, `StartAdversary`, `OpenSettings` and the rest arrive with its content. */
-sealed interface LabUiEvent
+/** Lab events; `OpenRun`, `StartAdversary` and the rest arrive with the agent runs (Epic 11B). */
+sealed interface LabUiEvent {
+    /** Opens Settings (handled by the screen shell, which pushes the route). */
+    data object OpenSettings : LabUiEvent
+}

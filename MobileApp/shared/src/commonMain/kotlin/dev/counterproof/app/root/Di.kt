@@ -1,7 +1,9 @@
 package dev.counterproof.app.root
 
+import dev.counterproof.app.ai.provider.ExecutorFactory
 import dev.counterproof.app.data.BackgroundExecutor
 import dev.counterproof.app.data.corpus.CorpusInstaller
+import dev.counterproof.app.data.repository.AgentRunRepository
 import dev.counterproof.app.data.repository.BenchSessionHolder
 import dev.counterproof.app.data.repository.CapsuleRepository
 import dev.counterproof.app.data.repository.CaseRepository
@@ -11,12 +13,14 @@ import dev.counterproof.app.data.repository.SessionRepository
 import dev.counterproof.app.data.repository.SettingsRepository
 import dev.counterproof.app.data.repository.SuiteRepository
 import dev.counterproof.app.data.repository.TunnelRepository
+import dev.counterproof.app.data.repository.UserDataRepository
 import dev.counterproof.app.data.repository.WitnessRepository
 import dev.counterproof.app.data.source.preferences.PreferencesDataStoreProvider
 import dev.counterproof.app.data.source.preferences.UserPreferences
 import dev.counterproof.app.data.source.preferences.UserPreferencesImpl
 import dev.counterproof.app.data.source.remote.HttpClientFactory
 import dev.counterproof.app.domain.usecase.ArbitrateUseCase
+import dev.counterproof.app.domain.usecase.ClearUserDataUseCase
 import dev.counterproof.app.domain.usecase.ConcludeSessionUseCase
 import dev.counterproof.app.domain.usecase.DistillResultCache
 import dev.counterproof.app.domain.usecase.DistillSuiteUseCase
@@ -45,6 +49,7 @@ import dev.counterproof.app.presentation.screens.ledger.LedgerViewModel
 import dev.counterproof.app.presentation.screens.lineage.LineageViewModel
 import dev.counterproof.app.presentation.screens.replay.ReplayViewModel
 import dev.counterproof.app.presentation.screens.rulings.RulingsViewModel
+import dev.counterproof.app.presentation.screens.settings.SettingsViewModel
 import dev.counterproof.app.presentation.screens.tunnel.TunnelViewModel
 import dev.counterproof.app.util.AppUtil
 import dev.counterproof.app.util.ApplicationScope
@@ -69,7 +74,7 @@ import kotlin.coroutines.CoroutineContext
  * Layered by concern: [domainModule] (pure, empty), [engineModule] (the pure verification engine),
  * [dataModule] (infra + repositories), [useCaseModule] (multi-repository use cases),
  * [presentationModule] (ViewModels), plus the per-target expect/actual `platformModule`
- * (which includes the Room `databaseModule`). Epic 6 adds `aiModule` (blueprint Section 2.2).
+ * (which includes the Room `databaseModule`), and [aiModule] (Koog executors, blueprint Section 2.2).
  */
 
 // Empty by design — the domain layer is pure (models), nothing to inject.
@@ -89,6 +94,11 @@ private val engineModule = module {
     // The four local probers (blueprint Section 6.1); the Wind Tunnel runs the roster's Saboteur.
     single<List<Prober>> { BotRoster.default() }
     single { get<List<Prober>>().filterIsInstance<SaboteurProber>().first() }
+}
+
+// The AI layer: Koog executors built from the provider settings (agents and the runner arrive in Epic 11B).
+private val aiModule = module {
+    single { ExecutorFactory() }
 }
 
 // Infrastructure + repositories: scopes/dispatchers, preferences, network and loggers.
@@ -120,14 +130,17 @@ private val dataModule = module {
     singleOf(::SuiteRepository)
     singleOf(::RulingRepository)
     singleOf(::TunnelRepository)
+    singleOf(::AgentRunRepository)
+    singleOf(::UserDataRepository)
 
     // Bundled corpus
-    single { CorpusInstaller(engine = get(), cases = get(), settings = get(), capsules = get()) }
+    single { CorpusInstaller(engine = get(), cases = get(), settings = get(), capsules = get(), agentRuns = get()) }
 }
 
 // Use cases that coordinate two or more repositories with the engine. No pass-through use cases.
 private val useCaseModule = module {
     factoryOf(::InstallCorpusUseCase)
+    factoryOf(::ClearUserDataUseCase)
     // Single: its mutex serialises concurrent conclusions of the same session.
     single { ConcludeSessionUseCase(get(), get(), get(), get(), get(), get()) }
     factory {
@@ -313,9 +326,12 @@ private val presentationModule = module {
         )
     }
 
+    // Settings: provider, keys (masked), the Ollama test (Koko's Ktor client), Bench preferences, Delete all data.
+    viewModel { SettingsViewModel(settings = get(), clearUserData = get(), httpClient = get()) }
+
     // Add new view models below — generate_screen.sh inserts here.
 }
 
 // All Koin modules loaded at startup. platformModule is the expect/actual per-target module.
 internal val appModules: List<Module>
-    get() = platformModule + domainModule + engineModule + dataModule + useCaseModule + presentationModule
+    get() = platformModule + domainModule + engineModule + aiModule + dataModule + useCaseModule + presentationModule

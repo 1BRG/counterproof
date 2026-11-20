@@ -28,6 +28,8 @@ kmpauth = "3.0.5"
 kmpnotifier = "2.0.1"
 koin = "4.2.2"
 koog = "1.3.0"
+# Koog publishes its Gemini client for the 1.3.0 line only as a beta (it pins the exact 1.3.0 core modules).
+koog-google = "1.3.0-beta"
 kotlin = "2.4.10"
 kotlinx-coroutines = "1.11.0"
 kotlinx-datetime = "0.8.0"
@@ -98,6 +100,8 @@ koin-compose-navigation3 = { module = "io.insert-koin:koin-compose-navigation3",
 koin-compose-viewmodel = { module = "io.insert-koin:koin-compose-viewmodel", version.ref = "koin" }
 koin-core = { module = "io.insert-koin:koin-core", version.ref = "koin" }
 koog-agents = { module = "ai.koog:koog-agents", version.ref = "koog" }
+koog-google-client = { module = "ai.koog:prompt-executor-google-client", version.ref = "koog-google" }
+koog-openrouter-client = { module = "ai.koog:prompt-executor-openrouter-client", version.ref = "koog" }
 kotlin-gradlePlugin = { group = "org.jetbrains.kotlin", name = "kotlin-gradle-plugin", version.ref = "kotlin" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "kotlinx-coroutines" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }

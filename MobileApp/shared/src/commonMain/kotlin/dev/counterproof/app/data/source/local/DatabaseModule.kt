@@ -27,5 +27,6 @@ val databaseModule = module {
     single { get<AppDatabase>().capsuleDao() }
     single { get<AppDatabase>().agentRunDao() }
     single { get<AppDatabase>().telemetryEventDao() }
+    single { get<AppDatabase>().userDataDao() }
     // Add new DAO accessors above — make_local.sh inserts here.
 }

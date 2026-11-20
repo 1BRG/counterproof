@@ -80,4 +80,9 @@ data class BoutScreenRoute(val caseId: String, val proberId: String) : ScreenRou
 @SerialName("Lineage")
 data class LineageScreenRoute(val caseId: String) : ScreenRoute
 
+/** Settings: AI provider and keys, Bench and engine preferences, Delete all data (pushed from the Lab). */
+@Serializable
+@SerialName("Settings")
+data object SettingsScreenRoute : ScreenRoute
+
 // Add new routes below — generate_screen.sh inserts here.

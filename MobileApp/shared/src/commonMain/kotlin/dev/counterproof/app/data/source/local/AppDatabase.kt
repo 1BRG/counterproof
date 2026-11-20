@@ -15,6 +15,7 @@ import dev.counterproof.app.data.source.local.dao.RulingDao
 import dev.counterproof.app.data.source.local.dao.SessionDao
 import dev.counterproof.app.data.source.local.dao.TelemetryEventDao
 import dev.counterproof.app.data.source.local.dao.TunnelRunDao
+import dev.counterproof.app.data.source.local.dao.UserDataDao
 import dev.counterproof.app.data.source.local.dao.WitnessDao
 import dev.counterproof.app.data.source.local.entity.AgentRunEntity
 import dev.counterproof.app.data.source.local.entity.CapsuleEntity
@@ -63,6 +64,9 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun capsuleDao(): CapsuleDao
     abstract fun agentRunDao(): AgentRunDao
     abstract fun telemetryEventDao(): TelemetryEventDao
+
+    /** Bulk deletes across tables for Settings' "Delete all data" (no table of its own). */
+    abstract fun userDataDao(): UserDataDao
 
     // Add new DAOs above — make_local.sh inserts here.
 }

@@ -37,6 +37,8 @@ import dev.counterproof.app.presentation.screens.replay.ReplayScreen
 import dev.counterproof.app.presentation.screens.replay.ReplayViewModel
 import dev.counterproof.app.presentation.screens.rulings.RulingsScreen
 import dev.counterproof.app.presentation.screens.rulings.RulingsViewModel
+import dev.counterproof.app.presentation.screens.settings.SettingsScreen
+import dev.counterproof.app.presentation.screens.settings.SettingsViewModel
 import dev.counterproof.app.presentation.screens.tunnel.TunnelScreen
 import dev.counterproof.app.presentation.screens.tunnel.TunnelViewModel
 import dev.counterproof.app.root.AppGlobalUiState
@@ -137,7 +139,7 @@ private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
     }
 
     entry<LabScreenRoute>(metadata = noAnimationMetadata) {
-        LabScreen(viewModel = koinViewModel<LabViewModel>())
+        LabScreen(viewModel = koinViewModel<LabViewModel>(), onOpenSettings = { navigator.navigate(SettingsScreenRoute) })
     }
 
     // ── Pushed destinations ─────────────────────────────────────────────────────
@@ -185,6 +187,10 @@ private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
         val viewModel = koinViewModel<LineageViewModel>(parameters = { parametersOf(key.caseId) })
         val router = rememberInspectorRouter()
         LineageScreen(viewModel = viewModel, onBack = { navigator.goBack() }, onShowBench = { router.showBench() })
+    }
+
+    entry<SettingsScreenRoute> {
+        SettingsScreen(viewModel = koinViewModel<SettingsViewModel>(), onBack = { navigator.goBack() })
     }
 
     // Add new screen entries below — generate_screen.sh inserts here.

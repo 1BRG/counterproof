@@ -1,0 +1,200 @@
+package dev.counterproof.app.ai
+
+import ai.koog.prompt.executor.clients.anthropic.AnthropicModels
+import ai.koog.prompt.executor.clients.google.GoogleModels
+import ai.koog.prompt.executor.clients.openai.OpenAIModels
+import ai.koog.prompt.executor.ollama.client.OllamaModels
+import ai.koog.prompt.llm.LLMCapability
+import ai.koog.prompt.llm.LLMProvider
+import dev.counterproof.app.ai.provider.AiProviderConfig
+import dev.counterproof.app.ai.provider.ExecutorFactory
+import dev.counterproof.app.ai.provider.ModelCatalog
+import dev.counterproof.app.ai.provider.OllamaClientProbe
+import dev.counterproof.app.ai.provider.normalizeBaseUrl
+import dev.counterproof.app.ai.provider.toProviderConfig
+import dev.counterproof.app.domain.model.AiProviderKind
+import dev.counterproof.app.domain.model.AiSettings
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockEngineConfig
+import io.ktor.client.engine.mock.MockRequestHandler
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import kotlinx.io.IOException
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Provider configs from settings, the model catalog, the executor factory, and the Ollama connection test. */
+class ModelCatalogAndProviderTest {
+    private val key = "sk-secret-key-1234"
+
+    /** A Ktor client over a [MockEngine] on the test's dispatcher (deterministic, no network), optionally with HttpTimeout. */
+    private fun TestScope.mockClient(withTimeout: Boolean = false, handler: MockRequestHandler): HttpClient {
+        val engine = MockEngine(
+            MockEngineConfig().apply {
+                dispatcher = StandardTestDispatcher(testScheduler)
+                addHandler(handler)
+            },
+        )
+        return HttpClient(engine) { if (withTimeout) install(HttpTimeout) }
+    }
+
+    @Test
+    fun `settings without a usable provider fall back to replay`() {
+        assertEquals(AiProviderConfig.ReplayOnly, AiSettings().toProviderConfig(isDesktop = true))
+        assertEquals(AiProviderConfig.ReplayOnly, AiSettings(provider = AiProviderKind.OPENAI).toProviderConfig(isDesktop = true))
+        assertEquals(
+            AiProviderConfig.ReplayOnly,
+            AiSettings(provider = AiProviderKind.ANTHROPIC, keys = mapOf(AiProviderKind.ANTHROPIC to "   ")).toProviderConfig(isDesktop = false),
+        )
+        // A key for another provider does not count.
+        assertEquals(
+            AiProviderConfig.ReplayOnly,
+            AiSettings(provider = AiProviderKind.GOOGLE, keys = mapOf(AiProviderKind.OPENAI to key)).toProviderConfig(isDesktop = true),
+        )
+        assertEquals(AiProviderConfig.ReplayOnly, AiSettings(provider = AiProviderKind.OLLAMA).toProviderConfig(isDesktop = false))
+    }
+
+    @Test
+    fun `cloud and ollama configs carry the key, model and address`() {
+        val cloud = AiSettings(provider = AiProviderKind.OPENAI, keys = mapOf(AiProviderKind.OPENAI to " $key "))
+            .toProviderConfig(isDesktop = false)
+        assertIs<AiProviderConfig.Cloud>(cloud)
+        assertEquals(key, cloud.apiKey)
+        assertEquals(OpenAIModels.Chat.GPT4o.id, cloud.modelId)
+        assertEquals("openai", cloud.providerId)
+
+        val custom = AiSettings(provider = AiProviderKind.ANTHROPIC, model = "claude-custom", keys = mapOf(AiProviderKind.ANTHROPIC to key))
+            .toProviderConfig(isDesktop = true)
+        assertEquals(AiProviderConfig.Cloud(AiProviderKind.ANTHROPIC, key, "claude-custom"), custom)
+
+        val ollama = AiSettings(provider = AiProviderKind.OLLAMA, baseUrl = "localhost:11434/").toProviderConfig(isDesktop = true)
+        assertEquals(AiProviderConfig.Ollama("http://localhost:11434", OllamaModels.Meta.LLAMA_3_2.id), ollama)
+    }
+
+    @Test
+    fun `no config or settings string ever shows an api key`() {
+        val settings = AiSettings(provider = AiProviderKind.OPENROUTER, keys = mapOf(AiProviderKind.OPENROUTER to key))
+        val config = settings.toProviderConfig(isDesktop = true)
+
+        assertFalse(key in config.toString(), config.toString())
+        assertFalse(key in settings.toString(), settings.toString())
+        val live = assertNotNull(ExecutorFactory().create(config))
+        assertFalse(key in live.toString(), live.toString())
+    }
+
+    @Test
+    fun `known model ids resolve to koog constants and others to tool-calling custom models`() {
+        assertEquals(OpenAIModels.Chat.GPT4o, ModelCatalog.resolve(AiProviderConfig.Cloud(AiProviderKind.OPENAI, key, "gpt-4o")))
+        assertEquals(AnthropicModels.Sonnet_4_5, ModelCatalog.resolve(AiProviderKind.ANTHROPIC, ""))
+        assertEquals(GoogleModels.Gemini2_5Pro, ModelCatalog.resolve(AiProviderKind.GOOGLE, GoogleModels.Gemini2_5Pro.id))
+        assertEquals(OllamaModels.Meta.LLAMA_3_2, ModelCatalog.resolve(AiProviderConfig.Ollama("http://localhost:11434", OllamaModels.Meta.LLAMA_3_2.id)))
+        assertEquals(ModelCatalog.REPLAY_MODEL, ModelCatalog.resolve(AiProviderConfig.ReplayOnly))
+
+        val custom = ModelCatalog.resolve(AiProviderConfig.Ollama("http://localhost:11434", "my-model:7b"))
+        assertEquals("my-model:7b", custom.id)
+        assertEquals(LLMProvider.Ollama, custom.provider)
+        assertTrue(LLMCapability.Tools in custom.capabilities.orEmpty())
+        assertTrue(LLMCapability.Completion in custom.capabilities.orEmpty())
+
+        val routed = ModelCatalog.resolve(AiProviderKind.OPENROUTER, "vendor/some-model")
+        assertEquals(LLMProvider.OpenRouter, routed.provider)
+        assertTrue(LLMCapability.Tools in routed.capabilities.orEmpty())
+    }
+
+    @Test
+    fun `every provider has a default among its suggestions`() {
+        for (kind in AiProviderKind.entries - AiProviderKind.NONE) {
+            val default = ModelCatalog.defaultModelId(kind)
+            assertTrue(default.isNotEmpty(), "$kind")
+            assertEquals(default, ModelCatalog.suggestions(kind).first(), "$kind")
+            assertTrue(LLMCapability.Tools in ModelCatalog.resolve(kind, default).capabilities.orEmpty(), "$kind default calls tools")
+        }
+        assertEquals("", ModelCatalog.defaultModelId(AiProviderKind.NONE))
+        assertTrue(ModelCatalog.suggestions(AiProviderKind.NONE).isEmpty())
+    }
+
+    @Test
+    fun `the executor factory builds one live executor per configured provider`() {
+        val factory = ExecutorFactory()
+        assertNull(factory.create(AiProviderConfig.ReplayOnly))
+        for (kind in AiProviderKind.cloud) {
+            val live = assertNotNull(factory.create(AiProviderConfig.Cloud(kind, key, ModelCatalog.defaultModelId(kind))), "$kind")
+            assertEquals(ModelCatalog.defaultModelId(kind), live.model.id)
+            live.executor.close()
+        }
+        val ollama = assertNotNull(factory.create(AiProviderConfig.Ollama("http://localhost:11434", "llama3.2")))
+        assertEquals("llama3.2", ollama.model.id)
+        ollama.executor.close()
+    }
+
+    @Test
+    fun `base urls are normalised`() {
+        assertEquals("http://localhost:11434", normalizeBaseUrl(" localhost:11434// "))
+        assertEquals("https://ollama.lan", normalizeBaseUrl("https://ollama.lan/"))
+        assertEquals("", normalizeBaseUrl("  "))
+    }
+
+    @Test
+    fun `the ollama tag list parses model names`() {
+        val body = """{"models":[{"name":"llama3.2:latest","model":"llama3.2:latest","size":2019393189},""" +
+            """{"name":"","model":"qwen2.5-coder:32b"},{"name":"llama3.2:latest"}],"extra":true}"""
+        assertEquals(listOf("llama3.2:latest", "qwen2.5-coder:32b"), OllamaClientProbe.parseTags(body))
+        assertEquals(emptyList(), OllamaClientProbe.parseTags("""{"models":[]}"""))
+    }
+
+    @Test
+    fun `the connection test lists installed models from api tags`() = runTest {
+        var requested: String? = null
+        val client = mockClient { request ->
+            requested = request.url.toString()
+            respond("""{"models":[{"name":"llama3.2:latest"}]}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+
+        val result = OllamaClientProbe.fetchInstalledModels(client, "localhost:11434/")
+
+        assertEquals("http://localhost:11434/api/tags", requested)
+        assertEquals(listOf("llama3.2:latest"), result.getOrThrow())
+    }
+
+    @Test
+    fun `connection failures become readable results instead of exceptions`() = runTest {
+        fun client(handler: suspend () -> Unit) = mockClient {
+            handler()
+            respond("not json", HttpStatusCode.OK)
+        }
+
+        val refused = OllamaClientProbe.fetchInstalledModels(client { throw IOException("Connection refused") }, "http://localhost:11434")
+        assertTrue(refused.exceptionOrNull()?.message.orEmpty().contains("Connection refused"), "$refused")
+
+        val malformed = OllamaClientProbe.fetchInstalledModels(client {}, "http://localhost:11434")
+        assertTrue(malformed.exceptionOrNull()?.message.orEmpty().contains("not an Ollama model list"), "$malformed")
+
+        val notFound = OllamaClientProbe.fetchInstalledModels(mockClient { respond("", HttpStatusCode.NotFound) }, "http://localhost:11434")
+        assertTrue(notFound.exceptionOrNull()?.message.orEmpty().contains("HTTP 404"), "$notFound")
+
+        val slow = OllamaClientProbe.fetchInstalledModels(
+            mockClient(withTimeout = true) {
+                awaitCancellation()
+            },
+            "http://localhost:11434",
+            timeoutMs = 1_000,
+        )
+        assertTrue(slow.exceptionOrNull()?.message.orEmpty().contains("No answer"), "$slow")
+
+        val blank = OllamaClientProbe.fetchInstalledModels(client {}, "  ")
+        assertTrue(blank.isFailure)
+    }
+}

@@ -9,8 +9,8 @@ import ai.koog.prompt.dsl.ModerationResult
 import ai.koog.prompt.dsl.prompt
 import ai.koog.prompt.executor.model.PromptExecutor
 import ai.koog.prompt.llm.LLMCapability
+import ai.koog.prompt.llm.LLMProvider
 import ai.koog.prompt.llm.LLModel
-import ai.koog.prompt.llm.OllamaLLMProvider
 import ai.koog.prompt.message.Message
 import ai.koog.prompt.message.MessagePart
 import ai.koog.prompt.message.ResponseMetaInfo
@@ -80,7 +80,7 @@ class KoogSpikeTest {
     fun `a custom prompt executor returns the recorded assistant message`() = runTest {
         val reply = Message.Assistant("ok", fixedMeta)
         val executor = FixedPromptExecutor(reply)
-        val model = LLModel(OllamaLLMProvider, "spike-model", listOf(LLMCapability.Completion, LLMCapability.Tools))
+        val model = LLModel(LLMProvider.Ollama, "spike-model", listOf(LLMCapability.Completion, LLMCapability.Tools))
 
         val result = executor.execute(prompt("spike") { user("probe the lane") }, model, emptyList())
 

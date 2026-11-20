@@ -21,6 +21,7 @@ fun PlaceholderPane(
     description: String,
     modifier: Modifier = Modifier,
     status: String? = null,
+    actions: (@Composable () -> Unit)? = null,
 ) {
     ScreenWithToolbar(modifier = modifier, title = title) {
         Column(
@@ -31,6 +32,7 @@ fun PlaceholderPane(
             Text(text = heading, style = AppTheme.typography.h5, color = AppTheme.colors.text.primary, textAlign = TextAlign.Center)
             Text(text = description, style = AppTheme.typography.bodyMedium, color = AppTheme.colors.text.secondary, textAlign = TextAlign.Center)
             if (status != null) Text(text = status, style = MonoType.value)
+            actions?.invoke()
         }
     }
 }

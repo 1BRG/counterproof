@@ -13,8 +13,12 @@ class LabViewModel(settingsRepository: SettingsRepository) : ViewModel() {
         .map { LabUiState(providerId = it.provider.id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), LabUiState())
 
-    @Suppress("UNUSED_PARAMETER")
-    fun onUiEvent(event: LabUiEvent) = Unit
+    /** Navigation events are handled by the screen shell; the Lab has no state to change yet. */
+    fun onUiEvent(event: LabUiEvent) {
+        when (event) {
+            LabUiEvent.OpenSettings -> Unit
+        }
+    }
 
     private companion object {
         const val STOP_TIMEOUT_MS = 5_000L
