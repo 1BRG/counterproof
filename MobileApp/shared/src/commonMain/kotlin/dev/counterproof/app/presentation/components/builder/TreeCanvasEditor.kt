@@ -401,15 +401,20 @@ fun TreeCanvasEditor(
 
                                             CanvasPress.Pinch -> trackPinch(zoom)
 
+                                            CanvasPress.Cancel -> Unit
+
                                             CanvasPress.Drag -> {
                                                 if (hit < 0) return@awaitEachGesture
                                                 dragFrom.intValue = hit
                                                 dragX.floatValue = ax
                                                 dragY.floatValue = ay
                                                 var released = false
+                                                var target = -1
                                                 try {
                                                     while (true) {
                                                         val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                                        // A torn-down gesture is no drop: nothing is re-parented or added.
+                                                        if (c.isCancelUp()) break
                                                         c.consume()
                                                         val px = CanvasZoom.toContent(c.position.x, w / 2f, z)
                                                         val py = CanvasZoom.toContent(c.position.y, h / 2f, z)
@@ -428,10 +433,12 @@ fun TreeCanvasEditor(
                                                         }
                                                     }
                                                 } finally {
+                                                    // Also when the gesture is torn down mid-drag (read-only, left the screen): no
+                                                    // band or drop ring may stay drawn.
+                                                    target = dropTarget.intValue
                                                     dragFrom.intValue = -1
+                                                    dropTarget.intValue = -1
                                                 }
-                                                val target = dropTarget.intValue
-                                                dropTarget.intValue = -1
                                                 if (!released) return@awaitEachGesture
                                                 when {
                                                     target >= 0 -> apply(TreeEditorMath.reparent(snapshot, hit, target))

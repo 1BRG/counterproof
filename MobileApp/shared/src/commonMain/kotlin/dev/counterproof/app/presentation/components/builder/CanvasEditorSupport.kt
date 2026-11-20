@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -59,8 +60,18 @@ internal object CanvasZoom {
     fun isZoomed(zoom: Float): Boolean = kotlin.math.abs(zoom - 1f) > 0.01f
 }
 
-/** How a press on a canvas editor ended its slop phase (a still press is a long press: the caller's timeout). */
-internal enum class CanvasPress { Tap, Drag, Pinch }
+/**
+ * How a press on a canvas editor ended its slop phase (a still press is a long press: the caller's timeout). [Cancel]:
+ * the gesture was torn down (see [isCancelUp]), which must not act like a tap.
+ */
+internal enum class CanvasPress { Tap, Drag, Pinch, Cancel }
+
+/**
+ * An up that arrives already consumed: the synthetic release Compose sends when the pointer input is cancelled (the
+ * editor turned read-only or left the composition mid-gesture), or one an ancestor claimed. Like Compose's own tap and
+ * drag detectors, the editors treat it as a cancellation, never as a drop.
+ */
+internal fun PointerInputChange.isCancelUp(): Boolean = !pressed && isConsumed
 
 /**
  * After a down: a tap, a drag past the touch slop in any direction, or a second finger (a pinch). With [claimDrag] the
@@ -77,6 +88,7 @@ internal suspend fun AwaitPointerEventScope.awaitCanvasPress(id: PointerId, star
             return CanvasPress.Pinch
         }
         val change = event.changes.firstOrNull { it.id == id } ?: return CanvasPress.Tap
+        if (change.isCancelUp()) return CanvasPress.Cancel
         if (!change.pressed) return CanvasPress.Tap
         if ((change.position - start).getDistance() > viewConfiguration.touchSlop) {
             if (claimDrag) change.consume()

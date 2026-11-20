@@ -2,6 +2,7 @@
 
 package dev.counterproof.app.presentation
 
+import androidx.lifecycle.ViewModelStore
 import dev.counterproof.app.domain.model.BenchSession
 import dev.counterproof.app.domain.model.BoutWinner
 import dev.counterproof.app.domain.model.RatingSnapshot
@@ -22,6 +23,7 @@ import dev.counterproof.app.presentation.screens.bout.BoutEffect
 import dev.counterproof.app.presentation.screens.bout.BoutUiEvent
 import dev.counterproof.app.presentation.screens.bout.BoutUiState
 import dev.counterproof.app.presentation.screens.bout.BoutViewModel
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
@@ -95,7 +97,7 @@ class BoutViewModelTest {
         fun send(vararg events: BenchUiEvent) = events.forEach { vm.onUiEvent(BoutUiEvent.Bench(it)) }
     }
 
-    private suspend fun TestScope.env(proberProbes: List<Probe>, proberId: String = ScriptedProber.ID): Env {
+    private suspend fun TestScope.env(proberProbes: List<Probe>, proberId: String = ScriptedProber.ID, leaveScope: CoroutineScope? = null): Env {
         val app = BenchAppEnv(main, freshSettings())
         app.installLongestRun()
         val runBout = RunBoutUseCase(
@@ -123,6 +125,7 @@ class BoutViewModelTest {
             clock = { app.now++ },
             timeSource = TestTimeSource(),
             platform = "desktop",
+            leaveScope = leaveScope,
         )
         val effects = mutableListOf<BoutEffect>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.effects.toList(effects) }
@@ -246,6 +249,63 @@ class BoutViewModelTest {
         assertEquals(BoutEffect.Close, busy.effects.last())
         assertEquals(BoutWinner.Prober, busy.state.result?.winner, "left mid-race against a prober that splits: a loss")
         assertTrue(busy.state.forfeited)
+    }
+
+    /**
+     * Audit of Epic 10: Back while a probe was still running skipped the forfeit (and, on the first probe, did not see a
+     * session yet), so the Bout closed with its session open and unrated. The probe now resolves first, then forfeits.
+     */
+    @Test
+    fun backWhileAProbeRunsForfeitsOnceItResolves() = runTest {
+        // The first probe still running: no session is open yet.
+        val first = env(listOf(ints(1), ints(1, 2), MINIMAL))
+        first.send(BenchUiEvent.ProbeChanged(0, ints(1, 2).values.single()), BenchUiEvent.ProbeCommitted)
+        first.vm.onUiEvent(BoutUiEvent.Back)
+        runCurrent()
+        assertEquals(BoutEffect.Close, first.effects.last())
+        assertEquals(BoutWinner.Prober, first.state.result?.winner, "a probe was released: leaving forfeits")
+        assertTrue(first.state.forfeited)
+        assertEquals(SessionOutcome.ABANDONED, first.app.sessions.get("s1").getOrThrow()?.outcome)
+        assertEquals(listOf("s1", "s1#bout"), first.history().map { it.sessionId })
+
+        // A later probe still running.
+        val later = env(listOf(ints(1), ints(1, 2), MINIMAL))
+        later.send(BenchUiEvent.ProbeChanged(0, ints(1, 2).values.single()), BenchUiEvent.ProbeCommitted)
+        runCurrent()
+        later.send(BenchUiEvent.ProbeChanged(0, ints(3, 9, 4).values.single()), BenchUiEvent.ProbeCommitted)
+        later.vm.onUiEvent(BoutUiEvent.Forfeit)
+        assertNull(later.state.result, "the probe in flight decides first")
+        runCurrent()
+        assertEquals(BoutWinner.Prober, later.state.result?.winner)
+        assertEquals(2, later.state.result?.humanProbes)
+        assertEquals(SessionOutcome.ABANDONED, later.app.sessions.get("s1").getOrThrow()?.outcome)
+
+        // A probe in flight that splits still wins: the person released it before giving up.
+        val split = env(listOf(ints(1), ints(1, 2), MINIMAL))
+        split.send(BenchUiEvent.ProbeChanged(0, RAW.values.single()), BenchUiEvent.ProbeCommitted)
+        split.vm.onUiEvent(BoutUiEvent.Back)
+        runCurrent()
+        assertEquals(BoutWinner.Human, split.state.result?.winner)
+        assertEquals(SessionOutcome.WITNESS, split.app.sessions.get("s1").getOrThrow()?.outcome)
+    }
+
+    /**
+     * Audit of Epic 10: a ViewModel cleared while a probe ran cancelled that probe and skipped the forfeit, leaving the
+     * Bout unrated. The probe now finishes and the Bout is forfeited on the application scope.
+     */
+    @Test
+    fun aViewModelClearedWhileAProbeRunsStillForfeitsTheBout() = runTest {
+        val e = env(listOf(ints(1), ints(1, 2), MINIMAL), leaveScope = backgroundScope)
+        val store = ViewModelStore()
+        store.put("bout", e.vm)
+        e.send(BenchUiEvent.ProbeChanged(0, ints(3, 9, 4).values.single()), BenchUiEvent.ProbeCommitted)
+        store.clear()
+        runCurrent()
+
+        assertEquals(1, e.app.sessions.attempts("s1").getOrThrow().size, "the released probe was stored")
+        assertEquals(SessionOutcome.ABANDONED, e.app.sessions.get("s1").getOrThrow()?.outcome)
+        assertEquals(listOf("s1", "s1#bout"), e.history().map { it.sessionId })
+        assertTrue(e.history().last().rating.rating < RatingSnapshot.Default.rating, "a forfeit against a prober that splits")
     }
 
     @Test

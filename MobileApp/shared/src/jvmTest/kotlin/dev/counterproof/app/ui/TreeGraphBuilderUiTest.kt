@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -391,6 +392,86 @@ class TreeGraphBuilderUiTest {
     }
 
     // --- Tiny canvases ---
+
+    /**
+     * Audit of Epic 10: a Move-mode drag torn down mid-gesture (the editor turned read-only, as when a Bout ends under
+     * the person's finger) ends with Compose's synthetic, already consumed up, which the editor took for a drop on empty
+     * space: the node stayed where the pointer left it, pinned. It now goes back, unpinned, and nothing is committed.
+     */
+    @Test
+    fun `a node drag torn down mid-gesture puts the node back unpinned`() = runComposeUiTest {
+        val g = GraphHost(ProbeValue.GraphV(2, emptyList(), false))
+        var readOnly by mutableStateOf(false)
+        setContent {
+            AppTheme(isDarkMode = true) {
+                Box(Modifier.width(300.dp)) {
+                    GraphCanvasEditor(g.graph, unweighted, maxNodes = 16, label = "g", onChange = { g.graph = it }, onCommit = { g.commits++ }, readOnly = readOnly, reduceMotion = true)
+                }
+            }
+        }
+        waitForIdle()
+        var start = Offset.Zero
+        onNodeWithContentDescription("Structure builder for g").performTouchInput {
+            start = settled(g.graph).at(0)
+            val centre = Offset(width / 2f, height / 2f)
+            down(start)
+            moveTo((start + centre) / 2f)
+            moveTo(centre)
+        }
+        waitForIdle()
+        readOnly = true
+        waitForIdle()
+        readOnly = false
+        waitForIdle()
+        onNodeWithContentDescription("Structure builder for g").performTouchInput { up() }
+        waitForIdle()
+
+        onNodeWithContentDescription("Structure builder for g").performTouchInput { longClick(start) }
+        waitForIdle()
+        onNodeWithText("Delete node").assertExists()
+        onNodeWithText("Unpin").assertDoesNotExist()
+        assertEquals(0, g.commits, "nothing was dropped")
+    }
+
+    /**
+     * Audit of Epic 10: Compose tears a gesture down with a synthetic, already consumed up; the tree editor took it for a
+     * drop, so a drag over a valid parent re-parented the node on an editor that had just turned read-only. Now nothing
+     * is edited and the canvas (no band, no drop ring) draws exactly as before the drag.
+     */
+    @Test
+    fun `a tree drag torn down mid-gesture leaves no drop ring behind`() = runComposeUiTest {
+        val t = TreeHost(listOf(-1, 0, 0))
+        var readOnly by mutableStateOf(false)
+        setContent {
+            AppTheme(isDarkMode = true) {
+                Box(Modifier.width(320.dp)) {
+                    TreeCanvasEditor(t.parent, minNodes = 1, maxNodes = 12, label = "parent", onChange = { t.parent = it }, onCommit = { t.commits++ }, readOnly = readOnly, reduceMotion = true)
+                }
+            }
+        }
+        waitForIdle()
+        val canvas = onNodeWithContentDescription("Structure builder for parent")
+        val before = canvas.captureToImage().toPixelMap().buffer.copyOf()
+        canvas.performTouchInput {
+            val from = treeNode(t.parent, 2)
+            val over = treeNode(t.parent, 1)
+            down(from)
+            moveTo((from + over) / 2f)
+            moveTo(over) // a valid new parent: the drop ring is on node 1
+        }
+        waitForIdle()
+        readOnly = true
+        waitForIdle()
+        readOnly = false
+        waitForIdle()
+        canvas.performTouchInput { up() }
+        waitForIdle()
+
+        val after = canvas.captureToImage().toPixelMap().buffer
+        assertEquals(listOf(-1, 0, 0), t.parent, "a torn-down drag is not a drop")
+        assertEquals(0, t.commits)
+        assertTrue(before.contentEquals(after), "the canvas draws as it did before the drag")
+    }
 
     @Test
     fun `both editors survive 0 x 0 and 48 x 48 dp canvases`() = runComposeUiTest {

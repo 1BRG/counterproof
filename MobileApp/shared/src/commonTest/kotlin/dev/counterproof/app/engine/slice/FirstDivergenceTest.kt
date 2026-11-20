@@ -4,9 +4,11 @@ import dev.counterproof.app.engine.KiteTestSupport.int
 import dev.counterproof.app.engine.KiteTestSupport.ints
 import dev.counterproof.app.engine.casefile.CompiledCase
 import dev.counterproof.app.engine.probe.InputSchema
+import dev.counterproof.app.engine.probe.IntervalV
 import dev.counterproof.app.engine.probe.ParamSpec
 import dev.counterproof.app.engine.probe.ParamType
 import dev.counterproof.app.engine.probe.Probe
+import dev.counterproof.app.engine.probe.ProbeValue
 import dev.counterproof.app.engine.run.BehaviourSignature
 import dev.counterproof.app.engine.run.Split
 import dev.counterproof.app.fixtures.CaseFixtures
@@ -226,5 +228,32 @@ class FirstDivergenceTest {
         assertNull(recorded.firstDivergence)
         assertNull(recorded.split)
         assertNotNull(recorded.lane(0)!!.defaultSlice)
+    }
+
+    /**
+     * Audit of Epic 10: on L01 `[1, 2], [0, 3]` separates `(S1, S2)` (no sort: `[1, 3]` against `[0, 2]`) and
+     * `(S3, S4)` (`[0, 2]` against `[0, 3]`), both aligned. Recorded for a Bench focused on `(S3, S4)`, the split and the
+     * marked divergence are that pair's, not the first pair's (whose lanes the focused Bench hides).
+     */
+    @Test
+    fun aFocusedLineagePairMarksItsOwnSplitAndDivergence() = runTest {
+        val case = CaseFixtures.compile(CaseFixtures.loadSpec("lineage-merge-intervals"))
+        val probe = Probe(ProbeValue.IntervalsV(listOf(IntervalV(1, 2), IntervalV(0, 3))))
+
+        val unfocused = engine.record(case, probe)
+        assertEquals(listOf(0, 1), assertIs<Split.Output>(unfocused.split).partition.lanes, "no focus: the first pair that separates")
+        val first = assertNotNull(unfocused.firstDivergence)
+        assertEquals(0 to 1, first.laneA to first.laneB)
+
+        val focused = engine.record(case, probe, preferredPair = 2 to 3)
+        assertEquals(listOf(2, 3), assertIs<Split.Output>(focused.split).partition.lanes)
+        val d = assertNotNull(focused.firstDivergence)
+        assertEquals(2 to 3, d.laneA to d.laneB)
+        // Recording only observes: every lane ran exactly as without a focus.
+        assertEquals(unfocused.lanes.map { it.run.fuel to it.run.steps }, focused.lanes.map { it.run.fuel to it.run.steps })
+
+        // A preferred pair that was not recorded falls back to the claim's own choice.
+        val partial = engine.record(case, probe, lanes = listOf(0, 1), preferredPair = 2 to 3)
+        assertEquals(0 to 1, partial.firstDivergence?.let { it.laneA to it.laneB })
     }
 }

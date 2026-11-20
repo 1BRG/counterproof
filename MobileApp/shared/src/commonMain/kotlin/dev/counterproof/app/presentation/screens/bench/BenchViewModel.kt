@@ -555,7 +555,10 @@ class BenchViewModel(
     private fun recordTrace(o: OpenCase, probe: Probe) {
         o.recordJob?.cancel()
         o.recordJob = o.scope.launch {
-            val run = withContext(engineDispatcher) { engine.record(o.controller.case, probe) }
+            // A Lineage case focused on pair p marks the divergence (and the split) of (S_p, S_p+1), the lanes on show.
+            val case = o.controller.case
+            val focused = o.controller.lineagePair?.let { p -> (case.claim as? Claim.Lineage)?.pairs?.getOrNull(p) }
+            val run = withContext(engineDispatcher) { engine.record(case, probe, preferredPair = focused) }
             if (open !== o || o.editor.committed != probe) return@launch
             val model = o.trace.load(run, o.laneSpecs, selectedLane = _uiState.value.selectedLane)
             if (open !== o || o.editor.committed != probe) return@launch

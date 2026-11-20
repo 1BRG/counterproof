@@ -189,8 +189,12 @@ class BenchEngine(val parallelism: Int = 1, private val guardCheck: GuardCheck =
      * graph and default slice, line heat, the aligned pairs, the first state divergence of the claim's pair and the
      * split. Each lane's result, fuel, steps and trace hash equal those of [run] with [RunConfig.Forensic] (same fuel
      * as [RunConfig.Standard]); recording only observes. A probe the contract rejects records no lane.
+     *
+     * [preferredPair] is the pair of lanes the caller is focused on (a Lineage session on pair `(S_i, S_i+1)`): when
+     * both are recorded and aligned its first divergence is the one marked, and when it is one of a Lineage claim's
+     * pairs the split is that pair's (as [SplitContext.lineagePair]). Null keeps the claim's own choice.
      */
-    fun record(case: CompiledCase, probe: Probe, lanes: List<Int> = case.lanes.map { it.index }): RecordedRun {
+    fun record(case: CompiledCase, probe: Probe, lanes: List<Int> = case.lanes.map { it.index }, preferredPair: Pair<Int, Int>? = null): RecordedRun {
         val contract = admit(case, probe, VmState(), null)
         if (contract is ContractResult.Violation) return RecordedRun(case, probe, contract, emptyList(), emptySet(), null, null)
         val base = lanes.distinct().map { index ->
@@ -198,7 +202,8 @@ class BenchEngine(val parallelism: Int = 1, private val guardCheck: GuardCheck =
             RecordedLane.of(index, TraceRecorder.record(lane.vm, probe, RunConfig.Forensic), case.spec.laneSources[index].lines().size)
         }
         val runs = base.map { it.run }
-        val context = SplitContext.Default.copy(guardViolations = guardViolations(case, probe, null))
+        val focusedPair = preferredPair?.let { p -> (case.claim as? Claim.Lineage)?.pairs?.indexOf(p)?.takeIf { it >= 0 } }
+        val context = SplitContext.Default.copy(lineagePair = focusedPair, guardViolations = guardViolations(case, probe, null))
         val split = SplitDetector.detect(case.claim, probe, runs, context)
         val aligned = LinkedHashSet<Pair<Int, Int>>()
         val ordered = base.sortedBy { it.lane }
@@ -207,7 +212,7 @@ class BenchEngine(val parallelism: Int = 1, private val guardCheck: GuardCheck =
                 if (TraceAlignment.areAligned(ordered[i], ordered[j])) aligned += ordered[i].lane to ordered[j].lane
             }
         }
-        val divergence = divergencePair(case.claim, base, aligned)?.let { (a, b) -> FirstDivergence.find(base.first { it.lane == a }, base.first { it.lane == b }) }
+        val divergence = divergencePair(case.claim, base, aligned, preferredPair)?.let { (a, b) -> FirstDivergence.find(base.first { it.lane == a }, base.first { it.lane == b }) }
         // A trapped lane keeps its trapping step as the slice criterion; the others start from the divergence.
         val recorded = if (divergence == null) {
             base
@@ -232,17 +237,19 @@ class BenchEngine(val parallelism: Int = 1, private val guardCheck: GuardCheck =
 
     /**
      * The pair whose first divergence the Replay marks: Refute's Suspect and Reference; for Lineage and Arbitrate the
-     * first aligned pair (claim order) whose outputs differ, else the first aligned pair. Both lanes must be recorded and
-     * aligned; Stress has no pair.
+     * first aligned pair (claim order) whose outputs differ, else the first aligned pair. A usable [preferred] pair wins
+     * over all of them. Both lanes must be recorded and aligned; Stress has no pair.
      */
-    private fun divergencePair(claim: Claim, lanes: List<RecordedLane>, aligned: Set<Pair<Int, Int>>): Pair<Int, Int>? {
+    private fun divergencePair(claim: Claim, lanes: List<RecordedLane>, aligned: Set<Pair<Int, Int>>, preferred: Pair<Int, Int>? = null): Pair<Int, Int>? {
         val candidates: List<Pair<Int, Int>> = when (claim) {
             is Claim.Refute -> listOf(claim.suspect to claim.reference)
             is Claim.Lineage -> claim.pairs
             is Claim.Arbitrate -> claim.variants.flatMapIndexed { i, a -> claim.variants.drop(i + 1).map { b -> a to b } }
             is Claim.Stress -> emptyList()
         }
-        val usable = candidates.filter { (a, b) -> (minOf(a, b) to maxOf(a, b)) in aligned && lanes.any { it.lane == a } && lanes.any { it.lane == b } }
+        fun usable(a: Int, b: Int) = a != b && (minOf(a, b) to maxOf(a, b)) in aligned && lanes.any { it.lane == a } && lanes.any { it.lane == b }
+        if (preferred != null && claim !is Claim.Stress && usable(preferred.first, preferred.second)) return preferred
+        val usable = candidates.filter { (a, b) -> usable(a, b) }
         fun run(lane: Int) = lanes.first { it.lane == lane }.run
         return usable.firstOrNull { (a, b) -> !BehaviourSignature.same(run(a), run(b)) } ?: usable.firstOrNull()
     }

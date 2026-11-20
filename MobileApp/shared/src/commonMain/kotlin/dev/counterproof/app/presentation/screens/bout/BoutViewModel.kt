@@ -13,6 +13,7 @@ import dev.counterproof.app.domain.model.SessionOutcome
 import dev.counterproof.app.domain.usecase.ConcludeSessionUseCase
 import dev.counterproof.app.domain.usecase.RunBoutUseCase
 import dev.counterproof.app.engine.debrief.AttemptGrade
+import dev.counterproof.app.engine.probe.Probe
 import dev.counterproof.app.engine.probe.ProbeSize
 import dev.counterproof.app.engine.run.BenchEngine
 import dev.counterproof.app.engine.shrink.ShrinkFrame
@@ -33,7 +34,9 @@ import dev.counterproof.app.presentation.screens.bench.state.RunController
 import dev.counterproof.app.util.extensions.nowEpochMillis
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -44,6 +47,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -61,7 +65,9 @@ import kotlin.time.TimeSource
  *
  * **Leaving.** Back during a live Bout with committed probes forfeits it; without a probe it simply leaves (nothing is
  * rated). The conclusion runs on [leaveScope] (the application scope) when given, so it completes after the screen is
- * gone; a ViewModel cleared mid-Bout forfeits the same way.
+ * gone; a ViewModel cleared mid-Bout forfeits the same way. A probe still running when the person forfeits, goes Back or
+ * the ViewModel is cleared counts as committed: it always resolves (it is not cancelled), wins if it splits, and the
+ * forfeit is settled right after it otherwise.
  */
 class BoutViewModel(
     private val caseId: String,
@@ -95,6 +101,7 @@ class BoutViewModel(
     private var proberSplitRevealed = false
     private var commitInFlight = false
     private var pendingCommit = false
+    private var forfeitRequested = false
     private var currentOrdinal: Int? = null
     private var lastCommitAt = 0L
     private var settled = false
@@ -117,7 +124,7 @@ class BoutViewModel(
             BoutUiEvent.OpenDebrief -> _uiState.value.sessionId?.takeIf { _uiState.value.canOpenDebrief }?.let { _effects.trySend(BoutEffect.OpenDebrief(it)) }
 
             BoutUiEvent.Back -> {
-                if (_uiState.value.live && controller?.currentSessionId != null) forfeit()
+                if (_uiState.value.live && hasCommitted()) forfeit()
                 _effects.trySend(BoutEffect.Close)
             }
         }
@@ -125,9 +132,12 @@ class BoutViewModel(
 
     override fun onCleared() {
         // viewModelScope is already cancelled: only the application scope can still settle a Bout left mid-race.
-        if (leaveScope != null && _uiState.value.live && controller?.currentSessionId != null) forfeit()
+        if (leaveScope != null && _uiState.value.live && hasCommitted()) forfeit()
         super.onCleared()
     }
+
+    /** A probe was committed (a session is open) or is running now (its session opens when it is stored). */
+    private fun hasCommitted(): Boolean = controller?.currentSessionId != null || commitInFlight
 
     // ── Loading ─────────────────────────────────────────────────────────────────
 
@@ -321,31 +331,38 @@ class BoutViewModel(
         val releasedFirst = !proberSplitRevealed
         commitInFlight = true
         updateBench { it.copy(busy = BenchBusy.Running, canUndo = e.canUndo, canRedo = e.canRedo) }
-        viewModelScope.launch {
-            val commit = try {
-                run.commit(probe, viaBrush, think)
-            } finally {
-                commitInFlight = false
-            }
-            val ordinal = commit.attempt.ordinal
-            currentOrdinal = ordinal
-            val onBuilder = e.probe.value == probe
-            updateBench {
-                (if (onBuilder) it.withReading(commit.outcome.reading, ::displayLine) else it).copy(
-                    busy = BenchBusy.Idle,
-                    history = history(),
-                    split = BenchViewModel.splitUi(run.case, commit.outcome),
-                )
-            }
-            _uiState.update { it.copy(sessionId = run.currentSessionId) }
-            val pending = pendingCommit
-            pendingCommit = false
-            when {
-                settled -> Unit
-                commit.outcome.split != null && releasedFirst -> settle(BoutWinner.Human, humanSplit = ordinal)
-                proberSplitRevealed -> settle(BoutWinner.Prober)
-                pending && e.commit() -> runCommit(viaBrush = null)
-            }
+        // A released probe always resolves, even once the screen is gone (Back, a cleared ViewModel): undispatched, so
+        // it is past this point before a cancellation can land, and non-cancellable, so a forfeit asked meanwhile is
+        // settled after it rather than leaving its session open.
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable) { finishCommit(run, e, probe, viaBrush, think, releasedFirst) } }
+    }
+
+    /** Runs and stores the released [probe], then settles what it decides ([releasedFirst]: before the prober split showed). */
+    private suspend fun finishCommit(run: RunController, e: ProbeEditorState, probe: Probe, viaBrush: String?, think: Long, releasedFirst: Boolean) {
+        val commit = try {
+            run.commit(probe, viaBrush, think)
+        } finally {
+            commitInFlight = false
+        }
+        val ordinal = commit.attempt.ordinal
+        currentOrdinal = ordinal
+        val onBuilder = e.probe.value == probe
+        updateBench {
+            (if (onBuilder) it.withReading(commit.outcome.reading, ::displayLine) else it).copy(
+                busy = BenchBusy.Idle,
+                history = history(),
+                split = BenchViewModel.splitUi(run.case, commit.outcome),
+            )
+        }
+        _uiState.update { it.copy(sessionId = run.currentSessionId) }
+        val pending = pendingCommit
+        pendingCommit = false
+        when {
+            settled -> Unit
+            commit.outcome.split != null && releasedFirst -> settle(BoutWinner.Human, humanSplit = ordinal)
+            proberSplitRevealed -> settle(BoutWinner.Prober)
+            forfeitRequested -> forfeit()
+            pending && e.commit() -> runCommit(viaBrush = null)
         }
     }
 
@@ -354,7 +371,12 @@ class BoutViewModel(
     /** Gives up: the prober's remaining steps are revealed and decide between a loss and a draw. */
     private fun forfeit() {
         val prepared = bout ?: return
-        if (!_uiState.value.live || commitInFlight) return
+        if (!_uiState.value.live) return
+        // The probe in flight decides first (it wins if it splits); the forfeit is settled once it resolves.
+        if (commitInFlight) {
+            forfeitRequested = true
+            return
+        }
         revealJob?.cancel()
         prepared.steps.drop(revealed).forEach { showStep(it, prepared.steps.size) }
         _uiState.update { it.copy(forfeited = true) }

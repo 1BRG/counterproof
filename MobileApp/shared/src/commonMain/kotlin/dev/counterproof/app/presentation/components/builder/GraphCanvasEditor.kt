@@ -422,6 +422,8 @@ fun GraphCanvasEditor(
 
                                             CanvasPress.Pinch -> trackPinch(zoom)
 
+                                            CanvasPress.Cancel -> Unit
+
                                             CanvasPress.Drag -> {
                                                 if (hitNode < 0) return@awaitEachGesture
                                                 val link = linkMode
@@ -433,9 +435,18 @@ fun GraphCanvasEditor(
                                                 pointerY.floatValue = ay
                                                 var released = false
                                                 var target = -1
+                                                var ended = false
+
+                                                /** The dragged node goes back where it was, pinned only if it was. */
+                                                fun putBack() {
+                                                    layout.moveTo(hitNode, origX, origY)
+                                                    if (!origPinned) layout.unpin(hitNode)
+                                                }
                                                 try {
                                                     while (true) {
                                                         val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                                        // A torn-down gesture ends like an unfinished drag: put back, nothing added.
+                                                        if (c.isCancelUp()) break
                                                         c.consume()
                                                         val px = CanvasZoom.toContent(c.position.x, w / 2f, z)
                                                         val py = CanvasZoom.toContent(c.position.y, h / 2f, z)
@@ -452,15 +463,21 @@ fun GraphCanvasEditor(
                                                             break
                                                         }
                                                     }
+                                                    ended = true
                                                 } finally {
                                                     linkFrom.intValue = -1
                                                     linkTarget.intValue = -1
+                                                    // The gesture was torn down mid-drag (the editor turned read-only or left): nothing
+                                                    // follows this block, so the held node must not stay where the pointer left it.
+                                                    if (!ended && !link && hitNode < layout.n) {
+                                                        putBack()
+                                                        relax()
+                                                    }
                                                 }
                                                 if (!link && hitNode < layout.n) {
                                                     if (target >= 0 || !released) {
                                                         // Dropped on a node (an edge) or cancelled: the dragged node goes back.
-                                                        layout.moveTo(hitNode, origX, origY)
-                                                        if (!origPinned) layout.unpin(hitNode)
+                                                        putBack()
                                                     } else {
                                                         // Dropped on empty space: it stays there, pinned, and the rest relaxes around it.
                                                         layout.pin(hitNode, pointerX.floatValue, pointerY.floatValue)

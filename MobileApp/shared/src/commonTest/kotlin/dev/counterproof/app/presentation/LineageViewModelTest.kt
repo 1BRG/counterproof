@@ -3,9 +3,11 @@
 package dev.counterproof.app.presentation
 
 import dev.counterproof.app.data.repository.BenchFocus
+import dev.counterproof.app.domain.model.BenchSession
 import dev.counterproof.app.domain.model.CaseSource
 import dev.counterproof.app.domain.model.SplitKind
 import dev.counterproof.app.domain.model.Witness
+import dev.counterproof.app.engine.probe.IntervalV
 import dev.counterproof.app.engine.probe.Probe
 import dev.counterproof.app.engine.probe.ProbeValue
 import dev.counterproof.app.fixtures.CaseFixtures
@@ -16,6 +18,7 @@ import dev.counterproof.app.presentation.screens.lineage.LineageEffect
 import dev.counterproof.app.presentation.screens.lineage.LineageUiEvent
 import dev.counterproof.app.presentation.screens.lineage.LineageViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -164,6 +167,64 @@ class LineageViewModelTest {
         assertTrue(BenchEffect.OpenLineage(L03) in effects)
     }
 
+    /**
+     * Audit of Epic 10: solving pair 0 closes the case; picking pair 1 on the Lineage screen refocuses the Bench on
+     * `(S2, S3)`, whose split marker names those two (shown) revisions, its witness is stored, and the ladder reads 2 of 2.
+     */
+    @Test
+    fun aSecondPairSolvedAfterTheFirstMarksItsOwnLanesAndCompletesTheLadder() = runTest {
+        val app = app()
+        val bench = app.newBench(reductionFrameMillis = 0)
+        val ladder = app.lineage()
+        app.holder.open(L03, lineagePair = 0)
+        advanceUntilIdle()
+        bench.onUiEvent(BenchUiEvent.ProbeChanged(0, ProbeValue.IntArrV(listOf(-1))))
+        bench.onUiEvent(BenchUiEvent.ProbeCommitted)
+        advanceUntilIdle()
+        assertTrue(bench.uiState.value.case!!.closed)
+        assertEquals(1, ladder.uiState.value.separatedCount)
+
+        ladder.onUiEvent(LineageUiEvent.PairSelected(1))
+        advanceUntilIdle()
+        assertEquals(1, bench.uiState.value.lineagePair)
+        assertNull(bench.uiState.value.split, "a fresh focus")
+        bench.onUiEvent(BenchUiEvent.ProbeChanged(0, ProbeValue.IntArrV(listOf(-1, 2))))
+        bench.onUiEvent(BenchUiEvent.ProbeCommitted)
+        advanceUntilIdle()
+
+        val split = assertNotNull(bench.uiState.value.split)
+        assertEquals(1 to 2, split.laneA to split.laneB, "the divergence of the pair on show, not of (S1, S2)")
+        assertNotNull(bench.uiState.value.witness)
+        assertEquals(listOf(true, true), ladder.uiState.value.pairs.map { it.witnessFound })
+        assertEquals(2, ladder.uiState.value.separatedCount)
+        // Each pair's session is its own game: one Rigor row per session, none written twice.
+        val rows = app.ratings.observeHistory(BenchSession.ACTOR_ME).first().map { it.sessionId }
+        assertEquals(rows.distinct(), rows)
+        assertEquals(2, rows.size)
+    }
+
+    /**
+     * Audit of Epic 10: on L01 `[1, 2], [0, 3]` separates both `(S1, S2)` and `(S3, S4)`, and both pairs are aligned.
+     * Focused on `(S3, S4)` the Bench marked the first divergence of `(S1, S2)`, two revisions it hides.
+     */
+    @Test
+    fun theFocusedBenchMarksTheDivergenceOfItsOwnPair() = runTest {
+        val app = app()
+        app.cases.install(CaseFixtures.loadSpec(L01), CaseSource.BUNDLED, corpusVersion = 5, sortOrder = 2, createdAt = 0).getOrThrow()
+        val bench = app.newBench(reductionFrameMillis = 0, autoReduce = false)
+        app.holder.open(L01, lineagePair = 2)
+        advanceUntilIdle()
+        assertEquals(listOf(false, false, true, true), bench.uiState.value.lanes.map { it.visible })
+
+        bench.onUiEvent(BenchUiEvent.ProbeChanged(0, ProbeValue.IntervalsV(listOf(IntervalV(1, 2), IntervalV(0, 3)))))
+        bench.onUiEvent(BenchUiEvent.ProbeCommitted)
+        advanceUntilIdle()
+
+        val split = assertNotNull(bench.uiState.value.split)
+        assertEquals(2 to 3, split.laneA to split.laneB)
+        assertNotNull(split.step)
+    }
+
     @Test
     fun withoutAPairTheBenchSplitsOnTheFirstPairThatSeparates() = runTest {
         val app = app()
@@ -181,6 +242,7 @@ class LineageViewModelTest {
 
     private companion object {
         const val L03 = "lineage-max-subarray"
+        const val L01 = "lineage-merge-intervals"
 
         fun ints(vararg xs: Int) = Probe(ProbeValue.IntArrV(xs.toList()))
     }

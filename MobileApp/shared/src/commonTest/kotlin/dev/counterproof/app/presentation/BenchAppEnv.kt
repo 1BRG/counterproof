@@ -54,7 +54,7 @@ class BenchAppEnv(val dispatcher: CoroutineDispatcher, val settings: SettingsRep
         cases.install(CaseFixtures.loadSpec("longest-run"), CaseSource.BUNDLED, corpusVersion = 2, sortOrder = 0, createdAt = 0).getOrThrow()
     }
 
-    fun newBench(reductionFrameMillis: Long = 220L, sealPlatform: String = "desktop-jvm"): BenchViewModel = BenchViewModel(
+    fun newBench(reductionFrameMillis: Long = 220L, sealPlatform: String = "desktop-jvm", autoReduce: Boolean = true): BenchViewModel = BenchViewModel(
         sessionHolder = holder,
         cases = cases,
         engine = engine,
@@ -67,6 +67,7 @@ class BenchAppEnv(val dispatcher: CoroutineDispatcher, val settings: SettingsRep
         clock = { now++ },
         timeSource = TestTimeSource(),
         reductionFrameMillis = reductionFrameMillis,
+        autoReduce = autoReduce,
         readBytes = ::readBundledBytes,
     )
 
