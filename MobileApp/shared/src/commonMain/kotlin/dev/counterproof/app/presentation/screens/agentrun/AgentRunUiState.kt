@@ -3,6 +3,7 @@ package dev.counterproof.app.presentation.screens.agentrun
 import dev.counterproof.app.domain.model.AgentDetectiveReport
 import dev.counterproof.app.domain.model.AgentKind
 import dev.counterproof.app.domain.model.AgentOutcome
+import dev.counterproof.app.domain.model.AgentSubmittedVariant
 
 /**
  * Who ran what: [runId] is null until a fresh live run is stored. [isReplay] is true while (or after) the run is
@@ -53,7 +54,8 @@ data class AgentProbeUi(
 /**
  * The agent run screen (blueprint Section 7.1): the header, the live Koog strategy graph ([activeNode] and
  * [visitedNodes]), the transcript, the probes tried, the reproduction check of a replay ([reproduced] of
- * [replayChecks] tool results) and, for the Detective, its verified [report] (lines as the Bench shows them).
+ * [replayChecks] tool results), for the Detective its verified [report] (lines as the Bench shows them) and, for the
+ * Foundry, its accepted [variants] in lane order.
  * [witnessId] is the witness the run stored (Adversary) or examined (Detective), when it is stored on this device.
  */
 data class AgentRunUiState(
@@ -73,6 +75,7 @@ data class AgentRunUiState(
     val canRunLive: Boolean = false,
     val witnessId: String? = null,
     val report: AgentDetectiveReport? = null,
+    val variants: List<AgentSubmittedVariant> = emptyList(),
     val isDesktop: Boolean = false,
     val reduceMotion: Boolean = false,
     val message: String? = null,

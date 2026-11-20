@@ -57,6 +57,7 @@ import dev.counterproof.app.designsystem.generated.resources.ic_back
 import dev.counterproof.app.designsystem.theme.AppTheme
 import dev.counterproof.app.domain.model.AgentDetectiveReport
 import dev.counterproof.app.domain.model.AgentEvidenceItem
+import dev.counterproof.app.domain.model.AgentSubmittedVariant
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.agent_run_bundled
 import dev.counterproof.app.generated.resources.agent_run_calls
@@ -92,8 +93,10 @@ import dev.counterproof.app.generated.resources.agent_run_tool_reproduced
 import dev.counterproof.app.generated.resources.agent_run_transcript_empty
 import dev.counterproof.app.generated.resources.agent_run_transcript_title
 import dev.counterproof.app.generated.resources.agent_run_turn
+import dev.counterproof.app.generated.resources.agent_run_variants_title
 import dev.counterproof.app.generated.resources.agent_run_verified_last
 import dev.counterproof.app.generated.resources.title_screen_agent_run
+import dev.counterproof.app.presentation.components.agent.FoundryVariantCard
 import dev.counterproof.app.presentation.components.agent.StrategyGraphView
 import dev.counterproof.app.presentation.components.common.MonoText
 import dev.counterproof.app.presentation.navigation.AppWindowClass
@@ -124,6 +127,7 @@ object AgentRunTags {
     const val EXPORT = "agent_run_export"
     const val OPEN_WITNESS = "agent_run_open_witness"
     const val REPORT = "agent_run_report"
+    const val VARIANTS = "agent_run_variants"
 
     /** The evidence row citing [step]. */
     fun evidence(step: Long): String = "agent_run_evidence_$step"
@@ -276,6 +280,7 @@ private fun ColumnScope.OverviewColumn(state: AgentRunUiState, header: AgentRunH
     HeaderCard(state, header)
     ActionBar(state, onUiEvent)
     state.report?.let { DetectiveReportCard(it, onUiEvent) }
+    if (state.variants.isNotEmpty()) FoundryVariantsCard(state.variants)
     SectionTitle(stringResource(Res.string.agent_run_graph_title))
     StrategyGraphView(
         activeNode = state.activeNode,
@@ -424,6 +429,34 @@ private fun DetectiveReportCard(report: AgentDetectiveReport, onUiEvent: (AgentR
         Text(report.suggestedFix, style = MonoType.value.copy(color = BenchTokens.TextPrimary))
         MonoText(stringResource(Res.string.agent_run_report_evidence), style = MonoType.caption, maxLines = 1)
         report.evidence.forEach { item -> EvidenceRow(item, onUiEvent) }
+    }
+}
+
+/** A Foundry run's accepted variants, each with its source behind a show / hide toggle. */
+@Composable
+private fun FoundryVariantsCard(variants: List<AgentSubmittedVariant>) {
+    var expanded by remember { mutableStateOf(emptySet<Int>()) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .semantics {
+                contentDescription = "Foundry variants"
+                stateDescription = "${variants.size} variants"
+            }
+            .testTag(AgentRunTags.VARIANTS),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        SectionTitle(stringResource(Res.string.agent_run_variants_title, variants.size))
+        variants.forEach { v ->
+            FoundryVariantCard(
+                lane = v.lane,
+                label = v.label,
+                rationale = v.rationale,
+                source = v.source,
+                expanded = v.lane in expanded,
+                onToggle = { expanded = if (v.lane in expanded) expanded - v.lane else expanded + v.lane },
+            )
+        }
     }
 }
 
@@ -635,6 +668,14 @@ private fun AgentRunScreenDesktopPreview() {
 private fun AgentRunScreenDetectivePreview() {
     AppTheme(isDarkMode = true) {
         AgentRunScreen(uiState = AgentRunPreviewData.detectiveReport, onUiEvent = {}, windowClass = AppWindowClass.Compact)
+    }
+}
+
+@Preview
+@Composable
+private fun AgentRunScreenFoundryPreview() {
+    AppTheme(isDarkMode = true) {
+        AgentRunScreen(uiState = AgentRunPreviewData.foundryRun, onUiEvent = {}, windowClass = AppWindowClass.Expanded)
     }
 }
 

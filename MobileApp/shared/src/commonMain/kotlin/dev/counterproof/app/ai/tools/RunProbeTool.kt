@@ -11,6 +11,10 @@ import kotlinx.serialization.Serializable
  * `run_probe` (blueprint Section 6.2): commits one probe exactly like the Bench does. The run joins the workspace's
  * [AgentWorkspace.gaugeSession] (so its coverage frontier grows across probes), counts towards the attempt counters,
  * becomes [AgentWorkspace.lastProbe] and is reported as [AgentEvent.ProbeTried].
+ *
+ * In a Foundry run with a staged candidate ([AgentWorkspace.stagedVariant], set by `compile_kite`), the probe runs on
+ * the draft case instead: every submitted variant plus the candidate as the last lane, labelled `draft`, so the model
+ * sees the candidate's output beside the earlier variants before it submits.
  */
 class RunProbeTool(private val workspace: AgentWorkspace) :
     SimpleTool<RunProbeTool.Args>(
@@ -32,10 +36,15 @@ class RunProbeTool(private val workspace: AgentWorkspace) :
             is ProbeArg.Ok -> {
                 val probe = parsed.probe
                 workspace.lastProbe = probe
-                val outcome = workspace.engine.run(workspace.case, probe, session = workspace.gaugeSession)
+                val draft = workspace.stagedVariant?.compiled
+                val outcome = if (draft != null) {
+                    workspace.engine.run(draft, probe)
+                } else {
+                    workspace.engine.run(workspace.case, probe, session = workspace.gaugeSession)
+                }
                 workspace.recordProbe(outcome)
                 workspace.emitEvent(AgentEvent.ProbeTried(probe, outcome.split != null, outcome.reading.proximity))
-                ToolJson.describe(outcome, workspace)
+                ToolJson.describe(outcome, workspace, draft ?: workspace.case)
             }
         }
     }

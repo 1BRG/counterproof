@@ -31,6 +31,7 @@ import dev.counterproof.app.engine.fuzz.FuzzEvent
 import dev.counterproof.app.engine.fuzz.guards.GuardCheck
 import dev.counterproof.app.engine.fuzz.guards.GuardChecker
 import dev.counterproof.app.engine.fuzz.guards.GuardViolation
+import dev.counterproof.app.engine.kite.CompileResult
 import dev.counterproof.app.engine.kite.Kite
 import dev.counterproof.app.engine.probe.ContractResult
 import dev.counterproof.app.engine.probe.InputSchema
@@ -98,6 +99,18 @@ class BenchEngine(val parallelism: Int = 1, private val guardCheck: GuardCheck =
     }
 
     fun compile(spec: CaseSpec): CompileOutcome = CaseCompiler.compile(spec)
+
+    /**
+     * Compiles one Kite source on its own (the Foundry's `compile_kite`): the checked program and its chunk, or every
+     * front-end diagnostic. Read-only; nothing runs.
+     */
+    fun compileKite(source: String): CompileResult = Kite.compile(source)
+
+    /**
+     * Compiles a Foundry draft (see [CaseCompiler.compileDraft]): an Arbitrate case with zero to seven `VARIANT` lanes.
+     * [run] handles any lane count: with none it admits the probe and reports an empty, unanimous run with no split.
+     */
+    fun compileFoundryDraft(spec: CaseSpec): CompileOutcome = CaseCompiler.compileDraft(spec)
 
     companion object {
         /** The pass name of the single frame [reduce] emits for a probe that does not fail. */

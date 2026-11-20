@@ -1,6 +1,9 @@
 package dev.counterproof.app.ai.agents
 
+import ai.koog.agents.core.agent.GraphAIAgent
+import dev.counterproof.app.ai.executor.AgentRecording
 import dev.counterproof.app.ai.executor.AgentRecordingJson
+import dev.counterproof.app.ai.executor.RecordedFoundrySeed
 import dev.counterproof.app.ai.executor.RecordingPromptExecutor
 import dev.counterproof.app.ai.executor.ReplayPromptExecutor
 import dev.counterproof.app.ai.provider.AiProviderConfig
@@ -27,6 +30,7 @@ import dev.counterproof.app.domain.model.RatingSnapshot
 import dev.counterproof.app.domain.model.SessionOutcome
 import dev.counterproof.app.domain.model.SplitKind
 import dev.counterproof.app.domain.model.Witness
+import dev.counterproof.app.engine.casefile.CaseCompiler
 import dev.counterproof.app.engine.casefile.CaseSpec
 import dev.counterproof.app.engine.casefile.CompileOutcome
 import dev.counterproof.app.engine.casefile.CompiledCase
@@ -68,7 +72,12 @@ import kotlin.uuid.Uuid
  * - [AgentRequest.Detective]: the witness's minimal probe is recorded forensically, then the Detective runs live like
  *   the Adversary (or, with no provider, the newest stored Detective run of the case is replayed). The stored run embeds
  *   the probe and the accepted report; nothing is rated and no session or witness is written.
- * - Foundry requests report "not available yet" until they are wired.
+ * - [AgentRequest.Foundry]: the statement, schema and contract become a 0-lane Arbitrate draft
+ *   ([BenchEngine.compileFoundryDraft]); the Foundry writes variants into it live (or, with no provider, the newest
+ *   stored Foundry run is replayed, preferring one of the same statement). Sources are never de-identified: the agent
+ *   authors code against the person's own contract, so its parameter names must stay. The run is stored with the seed
+ *   and the accepted variants in its recording, so it replays with no case installed; nothing is rated and no case is
+ *   created (the Foundry screen saves the variants as a case).
  *
  * Nothing reaches the collector as an exception except cancellation: failures become [AgentEvent.Failed] with any API
  * key stripped from the message. The flow is cold; events are buffered without limit so tools never wait for the UI.
@@ -97,7 +106,7 @@ class AgentRunner(
                 is AgentRequest.Adversary -> adversary(request.caseId, sink)
                 is AgentRequest.Replay -> replay(request.runId, sink)
                 is AgentRequest.Detective -> detective(request.caseId, request.witnessId, sink)
-                is AgentRequest.Foundry -> sink(AgentEvent.Failed(FOUNDRY_UNAVAILABLE))
+                is AgentRequest.Foundry -> foundry(request, sink)
             }
         } catch (e: CancellationException) {
             throw e
@@ -112,8 +121,9 @@ class AgentRunner(
         val run = runs.get(runId).getOrThrow() ?: return sink(AgentEvent.Failed("There is no agent run $runId"))
         val recording = AgentRecordingJson.decodeOrNull(run.recordingJson)
             ?: return sink(AgentEvent.Failed("The recording of run $runId cannot be read"))
-        val kind = AgentKind.fromId(recording.agent)?.takeIf { it == AgentKind.ADVERSARY || it == AgentKind.DETECTIVE }
-            ?: return sink(AgentEvent.Failed("Replaying the ${recording.agent} is not available yet"))
+        val kind = AgentKind.fromId(recording.agent)
+            ?: return sink(AgentEvent.Failed("Replaying the ${recording.agent} is not available"))
+        if (kind == AgentKind.FOUNDRY) return replayFoundry(run, recording, sink)
         val spec = cases.loadSpec(recording.caseId).getOrThrow()
             ?: return sink(AgentEvent.Failed("Case ${recording.caseId} of this run is not installed"))
         val case = compile(spec) ?: return sink(AgentEvent.Failed("Case ${recording.caseId} does not compile"))
@@ -140,6 +150,39 @@ class AgentRunner(
             AdversaryAgent.build(executor, ModelCatalog.REPLAY_MODEL, ws)
         }
         val done = { if (kind == AgentKind.DETECTIVE) ws.report != null else ws.acceptedWitness != null }
+        playReplay(run, recording, kind, ws, executor, agent, done, sink)
+    }
+
+    /**
+     * Replays a Foundry run with no case installed: the recording's seed rebuilds the 0-lane draft, and every
+     * `submit_variant` adds its lane again live, so `run_probe` reproduces the same outputs.
+     */
+    private suspend fun replayFoundry(run: AgentRun, recording: AgentRecording, sink: (AgentEvent) -> Unit) {
+        val seed = recording.foundrySeed ?: return sink(AgentEvent.Failed("The recording of run ${run.id} has no Foundry request to rebuild"))
+        val case = when (val draft = compileFoundry(seed)) {
+            is CompileOutcome.Failure -> return sink(AgentEvent.Failed(contractFailure(draft)))
+            is CompileOutcome.Success -> draft.case
+        }
+        val ws = AgentWorkspace(engine, case, budgetFactory(), deidentifier = null, mode = WorkspaceMode.Replay(recording), emit = sink)
+        ws.requestedVariants = seed.count
+        ws.expectedReturnType = seed.returnType
+        sink(AgentEvent.Started(FoundryAgent.NAME, recording.provider, recording.model, replay = true))
+        val executor = ReplayPromptExecutor(recording, ws, replayPaceMs)
+        val agent = FoundryAgent.build(executor, ModelCatalog.REPLAY_MODEL, ws)
+        playReplay(run, recording, AgentKind.FOUNDRY, ws, executor, agent, { ws.variants.size >= seed.count }, sink)
+    }
+
+    /** Runs a replay [agent] to its end, stores the verdict on [run] and reports [AgentEvent.Finished]. */
+    private suspend fun playReplay(
+        run: AgentRun,
+        recording: AgentRecording,
+        kind: AgentKind,
+        ws: AgentWorkspace,
+        executor: ReplayPromptExecutor,
+        agent: GraphAIAgent<String, String>,
+        done: () -> Boolean,
+        sink: (AgentEvent) -> Unit,
+    ) {
         val outcome = try {
             withContext(engineDispatcher) { agent.run(recording.input) }
             if (done()) AgentOutcome.successOf(kind) else AgentOutcome.FAILED
@@ -330,6 +373,107 @@ class AgentRunner(
     }
 
     /**
+     * The Foundry on a statement, schema and contract: a 0-lane draft the agent fills with [AgentRequest.Foundry.count]
+     * variants. Sources are never de-identified (the variants are written against the person's own contract). The run is
+     * stored with its seed and accepted variants; nothing is rated and no case, session or witness is written. Without a
+     * provider the newest stored Foundry run (preferring one of the same statement) is replayed instead.
+     */
+    private suspend fun foundry(request: AgentRequest.Foundry, sink: (AgentEvent) -> Unit) {
+        if (request.count !in MIN_FOUNDRY_VARIANTS..CaseCompiler.MAX_LANES) return sink(AgentEvent.Failed(FOUNDRY_COUNT))
+        val seed = RecordedFoundrySeed(
+            title = request.title.trim().ifEmpty { AgentRequest.Foundry.DEFAULT_TITLE },
+            statement = request.statement.trim(),
+            schema = request.schema,
+            contractSource = request.contractSource,
+            count = request.count,
+            returnType = request.returnType,
+        )
+        val case = when (val draft = compileFoundry(seed)) {
+            is CompileOutcome.Failure -> return sink(AgentEvent.Failed(contractFailure(draft)))
+            is CompileOutcome.Success -> draft.case
+        }
+        val app = settings.current()
+        val config = app.ai.toProviderConfig(isDesktop)
+        if (config is AiProviderConfig.ReplayOnly) {
+            val stored = runs.observeAll().first().filter { it.agentKind == AgentKind.FOUNDRY }
+            val sameStatement = stored.firstOrNull { AgentRecordingJson.decodeOrNull(it.recordingJson)?.foundrySeed?.statement == seed.statement }
+            val chosen = sameStatement ?: stored.firstOrNull() ?: return sink(AgentEvent.Failed(NO_PROVIDER_FOUNDRY))
+            return replay(chosen.id, sink)
+        }
+        val keys = storedKeys(app) + listOfNotNull((config as? AiProviderConfig.Cloud)?.apiKey?.takeIf { it.isNotBlank() })
+        val live = try {
+            executors.create(config)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return sink(AgentEvent.Failed(safeMessage(e, keys)))
+        } ?: return sink(AgentEvent.Failed(NO_PROVIDER_FOUNDRY))
+
+        try {
+            val ws = AgentWorkspace(engine, case, budgetFactory(), deidentifier = null, mode = WorkspaceMode.Live, emit = sink)
+            ws.requestedVariants = seed.count
+            ws.expectedReturnType = seed.returnType
+            val startedAt = clock()
+            val input = FoundryAgent.input(seed.count)
+            sink(AgentEvent.Started(FoundryAgent.NAME, config.providerId, live.model.id, replay = false))
+            val agent = FoundryAgent.build(RecordingPromptExecutor(live.executor, ws), live.model, ws)
+
+            var finalOutput = ""
+            var failure: String? = null
+            val outcome = try {
+                finalOutput = withContext(engineDispatcher) { agent.run(input) }
+                if (ws.variants.size >= seed.count) AgentOutcome.VARIANTS else AgentOutcome.FAILED
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                when {
+                    ws.variants.size >= seed.count -> AgentOutcome.VARIANTS
+
+                    e.causeOf<AgentBudgetExceeded>() != null -> AgentOutcome.BUDGET
+
+                    else -> {
+                        failure = safeMessage(e, keys)
+                        AgentOutcome.FAILED
+                    }
+                }
+            }
+
+            if (failure != null && ws.recordedTurns.isEmpty()) return sink(AgentEvent.Failed(failure))
+
+            val recording = ws.buildRecording(FoundryAgent.NAME, config.providerId, live.model.id, input, finalOutput, foundrySeed = seed)
+            val run = AgentRun(
+                id = newId(),
+                caseId = case.id,
+                agentKind = AgentKind.FOUNDRY,
+                provider = config.providerId,
+                model = live.model.id,
+                recordingJson = AgentRecordingJson.encode(recording),
+                outcome = outcome,
+                llmCalls = recording.turns.size,
+                toolCalls = ws.toolOrdinal,
+                inputTokens = recording.inputTokens,
+                outputTokens = recording.outputTokens,
+                durationMs = (clock() - startedAt).coerceAtLeast(0L),
+                bundled = false,
+                deidentified = false,
+                replayVerified = null,
+                startedAt = startedAt,
+            )
+            runs.save(run).getOrThrow()
+
+            if (failure != null) sink(AgentEvent.Failed(failure)) else sink(AgentEvent.Finished(outcome.name, run.id, 0, ws.toolOrdinal))
+        } finally {
+            // Each live executor owns an HTTP client: close it on every path, cancellation included.
+            live.executor.close()
+        }
+    }
+
+    /** The seed's 0-lane draft, compiled on the engine dispatcher. */
+    private suspend fun compileFoundry(seed: RecordedFoundrySeed): CompileOutcome = withContext(engineDispatcher) {
+        engine.compileFoundryDraft(FoundryAgent.draftSpec(seed.title, seed.statement, seed.schema, seed.contractSource))
+    }
+
+    /**
      * Plays the run as an [ActorKind.AGENT] session: probe counts, the witness, and one Glicko-2 period for
      * `adversary:<model>` against the case's Resilience (the case itself is not rated, closed or changed).
      */
@@ -418,7 +562,14 @@ class AgentRunner(
         const val WITNESS_OUT_OF_CONTRACT = "The witness is Out of Contract; there is nothing to explain."
         const val NO_PROVIDER_DETECTIVE = "No AI provider is set up and this case has no recorded Detective run to replay. " +
             "Add an API key or an Ollama model in Settings."
-        const val FOUNDRY_UNAVAILABLE = "The Foundry is not available yet"
+        const val MIN_FOUNDRY_VARIANTS = 2
+        const val FOUNDRY_COUNT = "The Foundry writes 2 to ${CaseCompiler.MAX_LANES} variants"
+        const val NO_PROVIDER_FOUNDRY = "No AI provider is set up and there is no recorded Foundry run to replay. " +
+            "Add an API key or an Ollama model in Settings."
+        private const val MAX_CONTRACT_DIAGNOSTICS = 3
+
+        /** `The contract does not compile: contract.kite:1:5: ...` with at most three diagnostics. */
+        fun contractFailure(failure: CompileOutcome.Failure): String = "The contract does not compile: " + failure.diagnostics.take(MAX_CONTRACT_DIAGNOSTICS).joinToString("; ")
         const val NO_PROVIDER = "No AI provider is set up and this case has no recorded Adversary run to replay. " +
             "Add an API key or an Ollama model in Settings."
 

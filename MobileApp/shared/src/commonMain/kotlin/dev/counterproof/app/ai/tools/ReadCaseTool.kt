@@ -8,7 +8,8 @@ import kotlinx.serialization.Serializable
 /**
  * `read_case` (blueprint Section 6.2): the statement, the entry signature, the schema with its bounds and an example
  * ProbeJson, the brushes each parameter accepts (featured first), the contract and every visible lane's source with
- * 1-based line numbers. A sealed lane is listed as `<sealed>` with no source; `//@target` lines never appear.
+ * 1-based line numbers. A sealed lane is listed as `<sealed>` with no source; `//@target` lines never appear. A Foundry
+ * draft with no lanes yet shows the `solve` signature its variants must have and says no variant is submitted.
  */
 class ReadCaseTool(private val workspace: AgentWorkspace) :
     SimpleTool<ReadCaseTool.Args>(
@@ -27,6 +28,7 @@ class ReadCaseTool(private val workspace: AgentWorkspace) :
 
     companion object {
         const val NAME = "read_case"
+        const val NO_LANES = "lanes: no variants submitted yet"
 
         /** The full `read_case` text (before the workspace's output cap). */
         fun describe(ws: AgentWorkspace): String = buildString {
@@ -43,6 +45,8 @@ class ReadCaseTool(private val workspace: AgentWorkspace) :
             }
             appendLine("contract:")
             appendLine(ws.contractSource.numbered())
+            if (ws.isFoundry) appendLine("variants: ${ws.variants.size} of ${ws.requestedVariants} submitted")
+            if (case.lanes.isEmpty()) appendLine(NO_LANES)
             for (lane in case.lanes) {
                 if (lane.sealed) {
                     appendLine("lane ${lane.index} (${lane.label}): <sealed>")

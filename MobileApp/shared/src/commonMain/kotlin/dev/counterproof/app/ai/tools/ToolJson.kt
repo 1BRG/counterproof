@@ -1,8 +1,11 @@
 package dev.counterproof.app.ai.tools
 
+import dev.counterproof.app.ai.workspace.AgentSource
 import dev.counterproof.app.ai.workspace.AgentWorkspace
 import dev.counterproof.app.engine.casefile.CaseCompiler
+import dev.counterproof.app.engine.casefile.CompiledCase
 import dev.counterproof.app.engine.kite.parse.Parser
+import dev.counterproof.app.engine.kite.sema.Purity
 import dev.counterproof.app.engine.probe.ContractResult
 import dev.counterproof.app.engine.probe.ParamType
 import dev.counterproof.app.engine.probe.Probe
@@ -73,8 +76,13 @@ object ToolJson {
     /** The probe every parameter's default makes, as ProbeJson: the canonical example of the input shape. */
     fun example(ws: AgentWorkspace): String = ProbeJson.encode(ws.engine.initialProbe(ws.case))
 
-    /** `fun solve(p1: IntArray): Int`: the lanes' shared entry signature in agent-facing names. */
+    /**
+     * `fun solve(p1: IntArray): Int`: the lanes' shared entry signature in agent-facing names. A case with no lanes yet
+     * (a Foundry draft) shows the signature its variants must have: the contract's parameters and the expected return
+     * type, or `<return type>` while none is fixed.
+     */
     fun signature(ws: AgentWorkspace): String {
+        if (ws.case.spec.laneSources.isEmpty()) return expectedSignature(ws)
         val solve = ws.case.spec.laneSources.firstNotNullOfOrNull { source ->
             Parser.parse(source).program?.functions?.firstOrNull { it.name == CaseCompiler.SOLVE }
         }
@@ -84,6 +92,17 @@ object ToolJson {
         val params = solve.params.joinToString(", ") { "${ws.agentName(it.name)}: ${it.type}" }
         return "fun ${CaseCompiler.SOLVE}($params): ${solve.returnType}"
     }
+
+    /** The `solve` signature variants must have: the contract's parameters, then the expected return type if fixed. */
+    fun expectedSignature(ws: AgentWorkspace): String {
+        val contract = Parser.parse(ws.case.spec.contractSource).program?.functions?.firstOrNull { it.name == Purity.CONTRACT }
+        val params = contract?.params?.joinToString(", ") { "${ws.agentName(it.name)}: ${it.type}" }
+            ?: ws.case.schema.params.joinToString(", ") { ws.agentName(it.name) }
+        return "fun ${CaseCompiler.SOLVE}($params): ${ws.expectedReturnType?.toString() ?: RETURN_TYPE_PLACEHOLDER}"
+    }
+
+    /** Shown in place of a return type no variant has fixed yet. */
+    const val RETURN_TYPE_PLACEHOLDER = "<return type>"
 
     /** The schema, one parameter per line, in agent-facing names. */
     fun schema(ws: AgentWorkspace): String = ws.case.schema.params.joinToString("\n") { "  ${ws.agentName(it.name)}: ${describeType(it.type)}" }
@@ -138,26 +157,27 @@ object ToolJson {
 
     /**
      * What a committed probe shows a person: validity, each lane's output or trap with steps and fuel, the split,
-     * proximity and the gate. A sealed lane's gate text is hidden.
+     * proximity and the gate. A sealed lane's gate text is hidden. [case] is the case [outcome] ran on: the workspace
+     * case, or a Foundry draft that adds the staged candidate as one more lane. A case with no lanes says so.
      */
-    fun describe(outcome: RunOutcome, ws: AgentWorkspace): String = buildString {
-        val case = ws.case
+    fun describe(outcome: RunOutcome, ws: AgentWorkspace, case: CompiledCase = ws.case): String = buildString {
         val reading = outcome.reading
         val violation = outcome.contract as? ContractResult.Violation
         if (violation != null) {
             appendLine("valid: no, ${rule(violation, ws)}")
         } else {
             appendLine("valid: yes")
+            if (case.lanes.isEmpty()) appendLine("lanes: none yet, no variants submitted")
             for (run in outcome.lanes) {
                 val lane = case.lanes[run.lane]
                 val sealed = if (lane.sealed) ", sealed" else ""
                 appendLine("lane ${run.lane} (${lane.label}$sealed): ${result(run, ws)}, steps ${run.steps}, fuel ${run.fuel}")
             }
-            appendLine("split: ${split(outcome.split, ws)}")
+            appendLine("split: ${split(outcome.split, ws, case)}")
         }
         appendLine("proximity: ${fixed2(reading.proximity)}")
         append("gates met: ${reading.gateIndex.coerceAtMost(reading.gateCount)} of ${reading.gateCount}")
-        val gate = gate(outcome, ws)
+        val gate = gate(outcome, ws, case)
         if (gate != null) append("\nnext gate: $gate")
     }
 
@@ -168,13 +188,13 @@ object ToolJson {
         return "trap ${trap.kind}" + trap.message?.let { ": " + ws.agentText(it) }.orEmpty()
     }
 
-    private fun split(split: Split?, ws: AgentWorkspace): String = when (split) {
+    private fun split(split: Split?, ws: AgentWorkspace, case: CompiledCase): String = when (split) {
         null -> "no, the lanes agree"
 
         is Split.Output -> "yes, lanes " + split.partition.blocks.joinToString(" vs ") { block -> block.joinToString(",") } + " disagree"
 
         is Split.State -> {
-            val line = ws.laneSource(split.laneA).displayLine(split.line)
+            val line = laneSource(ws, case, split.laneA).displayLine(split.line)
             "yes, lanes ${split.laneA} and ${split.laneB} reach different states" + line?.let { " at line $it" }.orEmpty()
         }
 
@@ -183,7 +203,7 @@ object ToolJson {
         is Split.Guarded -> "yes, lane ${split.violation.lane} broke a guard: ${ws.agentText(split.violation.detail)}"
     }
 
-    private fun gate(outcome: RunOutcome, ws: AgentWorkspace): String? {
+    private fun gate(outcome: RunOutcome, ws: AgentWorkspace, case: CompiledCase): String? {
         val reading = outcome.reading
         val laneIndex = reading.gateLane
         if (!reading.valid) {
@@ -192,11 +212,14 @@ object ToolJson {
             return reading.gateText?.let { ws.agentText(it) + if (line != null) " (contract line $line)" else " (contract)" }
         }
         if (laneIndex == null) return reading.gateText?.let { ws.agentText(it) }
-        val lane = ws.case.lanes.getOrNull(laneIndex) ?: return null
+        val lane = case.lanes.getOrNull(laneIndex) ?: return null
         val text = reading.gateText ?: return if (lane.sealed) "hidden (lane $laneIndex is sealed)" else null
-        val line = reading.gateLine?.let { ws.laneSource(laneIndex).displayLine(it) }
+        val line = reading.gateLine?.let { laneSource(ws, case, laneIndex).displayLine(it) }
         return ws.agentText(text) + " (lane $laneIndex" + line?.let { ", line $it" }.orEmpty() + ")"
     }
+
+    /** Lane [index] of [case] as the agent sees it (the workspace's cached view when [case] is the workspace case). */
+    private fun laneSource(ws: AgentWorkspace, case: CompiledCase, index: Int): AgentSource = if (case === ws.case) ws.laneSource(index) else AgentSource.of(case.spec.laneSources[index], ws.deidentifier)
 
     /** [x] in 0..1 with two decimals, without platform formatting. */
     fun fixed2(x: Float): String {

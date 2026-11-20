@@ -62,10 +62,10 @@ import dev.counterproof.app.generated.resources.lab_case_label
 import dev.counterproof.app.generated.resources.lab_case_none
 import dev.counterproof.app.generated.resources.lab_deidentify_off
 import dev.counterproof.app.generated.resources.lab_deidentify_on
-import dev.counterproof.app.generated.resources.lab_foundry_soon
 import dev.counterproof.app.generated.resources.lab_loading
 import dev.counterproof.app.generated.resources.lab_my_runs_empty
 import dev.counterproof.app.generated.resources.lab_my_runs_title
+import dev.counterproof.app.generated.resources.lab_open_foundry
 import dev.counterproof.app.generated.resources.lab_open_settings
 import dev.counterproof.app.generated.resources.lab_outcome_budget
 import dev.counterproof.app.generated.resources.lab_outcome_failed
@@ -111,8 +111,8 @@ object LabTags {
 }
 
 /**
- * The Lab tab. [onOpenRun] and [onStartAdversary] push the agent run screen; [onOpenSettings] pushes Settings. Tools
- * that are not wired yet answer with a snackbar.
+ * The Lab tab. [onOpenRun] and [onStartAdversary] push the agent run screen; [onOpenSettings] pushes Settings and
+ * [onOpenFoundry] the Foundry. Tools that are not wired yet answer with a snackbar.
  */
 @Composable
 fun LabScreen(
@@ -120,9 +120,11 @@ fun LabScreen(
     onOpenRun: (runId: String) -> Unit,
     onStartAdversary: (caseId: String) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenFoundry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val openFoundry by rememberUpdatedState(onOpenFoundry)
     val openRun by rememberUpdatedState(onOpenRun)
     val startAdversary by rememberUpdatedState(onStartAdversary)
     val openSettings by rememberUpdatedState(onOpenSettings)
@@ -132,6 +134,7 @@ fun LabScreen(
                 is LabEffect.OpenRun -> openRun(effect.runId)
                 is LabEffect.StartAdversary -> startAdversary(effect.caseId)
                 LabEffect.OpenSettings -> openSettings()
+                LabEffect.OpenFoundry -> openFoundry()
                 is LabEffect.Message -> AppGlobalUiState.showUiMessage(UiMessage.Message(effect.text))
             }
         }
@@ -319,7 +322,7 @@ private fun AdversaryCard(state: LabUiState, onUiEvent: (LabUiEvent) -> Unit) {
                 onClick = { onUiEvent(LabUiEvent.OpenFoundry) },
                 modifier = Modifier.heightIn(min = BenchTokens.MinTouch).testTag(LabTags.FOUNDRY),
             ) {
-                Text(stringResource(Res.string.lab_foundry_soon), style = MonoType.value, color = BenchTokens.TextMuted)
+                Text(stringResource(Res.string.lab_open_foundry), style = MonoType.value, color = BenchTokens.TextPrimary)
             }
         }
     }

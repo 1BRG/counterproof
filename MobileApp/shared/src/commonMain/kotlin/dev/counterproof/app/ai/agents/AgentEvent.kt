@@ -1,6 +1,7 @@
 package dev.counterproof.app.ai.agents
 
 import dev.counterproof.app.domain.model.AgentDetectiveReport
+import dev.counterproof.app.engine.kite.ast.KiteType
 import dev.counterproof.app.engine.probe.InputSchema
 import dev.counterproof.app.engine.probe.Probe
 
@@ -10,7 +11,23 @@ sealed interface AgentRequest {
 
     data class Detective(val caseId: String, val witnessId: String) : AgentRequest
 
-    data class Foundry(val statement: String, val schema: InputSchema, val contractSource: String, val count: Int) : AgentRequest
+    /**
+     * The Foundry: write [count] (2 to 7) distinct `solve` variants for [statement] over [schema] and [contractSource].
+     * [returnType] fixes the variants' return type when set (otherwise the first accepted variant fixes it); [title]
+     * names the draft.
+     */
+    data class Foundry(
+        val statement: String,
+        val schema: InputSchema,
+        val contractSource: String,
+        val count: Int,
+        val title: String = DEFAULT_TITLE,
+        val returnType: KiteType? = null,
+    ) : AgentRequest {
+        companion object {
+            const val DEFAULT_TITLE = "Foundry case"
+        }
+    }
 
     /** Replays the stored run [runId] (bundled or the user's own). */
     data class Replay(val runId: String) : AgentRequest
@@ -36,6 +53,9 @@ sealed interface AgentEvent {
 
     /** `submit_report` accepted [report] (lines as the Bench shows them), live or in replay. */
     data class ReportSubmitted(val report: AgentDetectiveReport) : AgentEvent
+
+    /** `submit_variant` accepted a Foundry variant as lane [lane], live or in replay. */
+    data class VariantSubmitted(val lane: Int, val label: String, val rationale: String, val source: String) : AgentEvent
 
     data class Finished(val outcome: String, val runId: String, val reproduced: Int, val toolCalls: Int) : AgentEvent
 

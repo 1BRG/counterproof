@@ -4,9 +4,11 @@ import dev.counterproof.app.domain.model.AgentDetectiveReport
 import dev.counterproof.app.domain.model.AgentEvidenceItem
 import dev.counterproof.app.domain.model.AgentKind
 import dev.counterproof.app.domain.model.AgentOutcome
+import dev.counterproof.app.domain.model.AgentSubmittedVariant
 import dev.counterproof.app.presentation.components.agent.StrategyGraphNodes
 import dev.counterproof.app.presentation.screens.agentrun.AgentTranscriptItemUi.ModelTurn
 import dev.counterproof.app.presentation.screens.agentrun.AgentTranscriptItemUi.ToolCall
+import dev.counterproof.app.presentation.screens.foundry.FoundryPreviewData
 
 /** Agent run fixtures for previews, the `10-agent` store screenshot and headless UI tests. */
 object AgentRunPreviewData {
@@ -141,5 +143,34 @@ object AgentRunPreviewData {
         outcome = AgentOutcome.REPORT,
         witnessId = "w-1",
         report = report,
+    )
+
+    /** A stored Foundry run on the merge-intervals statement with its three accepted variants. */
+    val foundryRun = verifiedReplay.copy(
+        header = header.copy(
+            runId = "run-f1",
+            agentKind = AgentKind.FOUNDRY,
+            caseId = "foundry-draft",
+            caseTitle = "Merge intervals",
+            bundled = false,
+            isReplay = false,
+            deidentified = false,
+            llmCalls = 9,
+            toolCalls = 12,
+        ),
+        transcript = listOf(
+            ModelTurn(1, "Reading the contract, then writing the plain variant."),
+            ToolCall(1, "read_case", "{}", "case: Merge intervals (ARBITRATE) · signature: fun solve(intervals: List<Interval>): List<Interval>", null, pending = false),
+            ToolCall(2, "compile_kite", "{\"source\":\"fun solve(intervals: List<Interval>)…\"}", "OK: fun solve(intervals: List<Interval>): List<Interval>", null, pending = false),
+            ToolCall(3, "submit_variant", "{\"label\":\"Sort + merge\"}", "ACCEPTED as lane 0", null, pending = false),
+        ),
+        probes = emptyList(),
+        reproduced = 0,
+        replayChecks = 0,
+        toolCalls = 12,
+        replayVerified = null,
+        outcome = AgentOutcome.VARIANTS,
+        witnessId = null,
+        variants = FoundryPreviewData.variants.map { AgentSubmittedVariant(it.lane, it.label, it.source, it.rationale) },
     )
 }

@@ -258,13 +258,17 @@ class AgentRunnerTest {
     }
 
     @Test
-    fun `unknown runs, unknown cases, unknown witnesses and the Foundry fail cleanly`() = runTest {
+    fun `unknown runs, unknown cases, unknown witnesses and bad Foundry requests fail cleanly`() = runTest {
         val e = env()
         assertIs<AgentEvent.Failed>(e.run(AgentRequest.Replay("nope")).single())
         e.useProvider(AiProviderKind.GOOGLE)
         assertIs<AgentEvent.Failed>(e.run(AgentRequest.Adversary("no-such-case")).single())
         assertEquals(AgentEvent.Failed("Witness w1 of case $CASE was not found"), e.run(AgentRequest.Detective(CASE, "w1")).single())
-        val foundry = AgentRequest.Foundry("Sum.", CaseFixtures.intArraySchema(), CaseFixtures.INT_ARRAY_CONTRACT, 2)
-        assertEquals(AgentEvent.Failed(AgentRunner.FOUNDRY_UNAVAILABLE), e.run(foundry).single())
+        val tooMany = AgentRequest.Foundry("Sum.", CaseFixtures.intArraySchema(), CaseFixtures.INT_ARRAY_CONTRACT, 8)
+        assertEquals(AgentEvent.Failed(AgentRunner.FOUNDRY_COUNT), e.run(tooMany).single())
+        val badContract = AgentRequest.Foundry("Sum.", CaseFixtures.intArraySchema(), "fun contract(b: IntArray) {\n}", 2)
+        val failed = assertIs<AgentEvent.Failed>(e.run(badContract).single())
+        assertTrue(failed.message.startsWith("The contract does not compile: contract.kite:"), failed.message)
+        assertTrue(e.factory.created.isEmpty(), "no executor is created for a request that cannot start")
     }
 }

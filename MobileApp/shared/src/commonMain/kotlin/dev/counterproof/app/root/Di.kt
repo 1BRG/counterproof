@@ -47,6 +47,7 @@ import dev.counterproof.app.presentation.screens.capsule.CapsuleViewModel
 import dev.counterproof.app.presentation.screens.debrief.DebriefViewModel
 import dev.counterproof.app.presentation.screens.distill.DistillViewModel
 import dev.counterproof.app.presentation.screens.docket.DocketViewModel
+import dev.counterproof.app.presentation.screens.foundry.FoundryViewModel
 import dev.counterproof.app.presentation.screens.lab.LabViewModel
 import dev.counterproof.app.presentation.screens.ledger.LedgerViewModel
 import dev.counterproof.app.presentation.screens.lineage.LineageViewModel
@@ -362,6 +363,17 @@ private val presentationModule = module {
             cases = get(),
             witnesses = get(),
             settings = get(),
+            benchSession = get(),
+        )
+    }
+
+    // The Foundry: a statement and contract in, AI-written variants out, saved as a FOUNDRY Arbitrate case.
+    viewModel {
+        FoundryViewModel(
+            runAgent = get(),
+            cases = get(),
+            settings = get(),
+            engine = get(),
             benchSession = get(),
         )
     }

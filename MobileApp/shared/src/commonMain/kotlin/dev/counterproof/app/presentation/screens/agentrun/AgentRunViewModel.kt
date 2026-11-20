@@ -15,6 +15,7 @@ import dev.counterproof.app.domain.model.AgentKind
 import dev.counterproof.app.domain.model.AgentOutcome
 import dev.counterproof.app.domain.model.AgentRun
 import dev.counterproof.app.domain.model.AgentRunDetail
+import dev.counterproof.app.domain.model.AgentSubmittedVariant
 import dev.counterproof.app.domain.usecase.RunAgentUseCase
 import dev.counterproof.app.presentation.components.agent.StrategyGraphNodes
 import dev.counterproof.app.presentation.components.builder.valueText
@@ -146,6 +147,7 @@ class AgentRunViewModel(
                             replayVerified = detail.run.replayVerified,
                             witnessId = detail.witnessId,
                             report = detail.report,
+                            variants = detail.variants,
                         )
                     }
                 }
@@ -226,6 +228,7 @@ class AgentRunViewModel(
                 replayChecks = 0,
                 toolCalls = 0,
                 outcome = null,
+                variants = emptyList(),
                 header = it.header?.copy(isReplay = !live),
             )
         }
@@ -290,6 +293,11 @@ class AgentRunViewModel(
 
             is AgentEvent.ReportSubmitted -> _uiState.update { it.copy(report = event.report) }
 
+            is AgentEvent.VariantSubmitted -> _uiState.update { s ->
+                val variant = AgentSubmittedVariant(event.lane, event.label, event.source, event.rationale)
+                s.copy(variants = s.variants.filterNot { it.lane == event.lane } + variant)
+            }
+
             is AgentEvent.ProbeTried -> _uiState.update {
                 val text = event.probe.values.joinToString(", ") { value -> valueText(value) }
                 it.copy(probes = it.probes + AgentProbeUi(it.probes.size + 1, text, event.split, event.proximity.coerceIn(0f, 1f)))
@@ -320,11 +328,15 @@ class AgentRunViewModel(
         }
     }
 
-    /** Re-reads the stored run after it finished: metadata, the replay verdict, its witness and a Detective's report. */
+    /**
+     * Re-reads the stored run after it finished: metadata, the replay verdict, its witness, a Detective's report and a
+     * Foundry's variants.
+     */
     private suspend fun refresh(id: String) {
         val run = runs.get(id).getOrNull() ?: return
         val witnessId = runAgent.witnessIdOf(run)
-        val report = runAgent.loadRunDetail(id).getOrNull()?.report
+        val detail = runAgent.loadRunDetail(id).getOrNull()
+        val report = detail?.report
         val title = caseTitle(run.caseId)
         _uiState.update { s ->
             s.copy(
@@ -332,6 +344,7 @@ class AgentRunViewModel(
                 replayVerified = run.replayVerified,
                 witnessId = witnessId ?: s.witnessId,
                 report = report ?: s.report,
+                variants = detail?.variants?.takeIf { it.isNotEmpty() } ?: s.variants,
             )
         }
     }

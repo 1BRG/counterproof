@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.presentation.components.agent.FoundryVariantTags
 import dev.counterproof.app.presentation.components.agent.StrategyGraphNodes
 import dev.counterproof.app.presentation.components.agent.StrategyGraphView
 import dev.counterproof.app.presentation.components.agent.strategyGraphStateDescription
@@ -102,7 +104,7 @@ class LabAndAgentRunScreenUiTest {
         onNodeWithTag(LabTags.START_ADVERSARY).performScrollTo().performClick()
         onNodeWithTag(LabTags.run(LabPreviewData.bundledRun.id)).performScrollTo().performClick()
         onNodeWithTag(LabTags.OPEN_SETTINGS).performScrollTo().performClick()
-        onNodeWithTag(LabTags.FOUNDRY).performScrollTo().performClick()
+        onNodeWithTag(LabTags.FOUNDRY).performScrollTo().assert(hasText("Open Foundry")).performClick()
         onNodeWithTag(LabTags.CASE_SELECTOR).performScrollTo().performClick()
         onNodeWithTag(LabTags.case("coins-greedy")).performClick()
 
@@ -227,6 +229,27 @@ class LabAndAgentRunScreenUiTest {
         onNodeWithText("Agent run missing was not found.").assertIsDisplayed()
         assertEquals(0, onAllNodesWithTag(AgentRunTags.REPLAY).fetchSemanticsNodes().size)
         assertTrue(onAllNodesWithContentDescription("Agent transcript").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun `a Foundry run shows its variants card with expandable sources`() = runComposeUiTest {
+        agentRun(AgentRunPreviewData.foundryRun, AppWindowClass.Expanded)
+
+        onNodeWithContentDescription("Agent run status").assert(state("Stored run · Variants"))
+        onNodeWithTag(AgentRunTags.VARIANTS).performScrollTo().assert(state("3 variants"))
+        onNodeWithContentDescription("Variant Sort + merge").performScrollTo().assert(state("Lane 0 · source hidden"))
+        assertTrue(onAllNodesWithText("sortedByStart(intervals)", substring = true).fetchSemanticsNodes().isEmpty())
+        onNodeWithTag(FoundryVariantTags.toggle(0)).performScrollTo().performClick()
+        onNodeWithContentDescription("Variant Sort + merge").assert(state("Lane 0 · source shown"))
+        onNodeWithText("val sorted = sortedByStart(intervals)", substring = true).performScrollTo().assertIsDisplayed()
+        onNodeWithTag(FoundryVariantTags.toggle(0)).performClick()
+        onNodeWithContentDescription("Variant Sort + merge").assert(state("Lane 0 · source hidden"))
+    }
+
+    @Test
+    fun `runs of other agents show no Foundry variants card`() = runComposeUiTest {
+        agentRun(AgentRunPreviewData.verifiedReplay, AppWindowClass.Compact)
+        assertEquals(0, onAllNodesWithTag(AgentRunTags.VARIANTS).fetchSemanticsNodes().size)
     }
 
     // endregion

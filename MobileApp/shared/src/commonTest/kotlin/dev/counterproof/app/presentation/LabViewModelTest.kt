@@ -188,7 +188,7 @@ class LabViewModelTest {
                 LabEffect.OpenRun("bundled:a"),
                 LabEffect.StartAdversary("longest-run"),
                 LabEffect.OpenSettings,
-                LabEffect.Message(LabViewModel.FOUNDRY_NEXT),
+                LabEffect.OpenFoundry,
                 LabEffect.Message(LabViewModel.TELEMETRY_NEXT),
                 LabEffect.Message(LabViewModel.IMPORT_NEXT),
             ),

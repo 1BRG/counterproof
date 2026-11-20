@@ -11,10 +11,12 @@ import dev.counterproof.app.data.repository.WitnessRepository
 import dev.counterproof.app.domain.model.ActorKind
 import dev.counterproof.app.domain.model.AgentDetectiveReport
 import dev.counterproof.app.domain.model.AgentEvidenceItem
+import dev.counterproof.app.domain.model.AgentFoundrySeed
 import dev.counterproof.app.domain.model.AgentKind
 import dev.counterproof.app.domain.model.AgentOutcome
 import dev.counterproof.app.domain.model.AgentRun
 import dev.counterproof.app.domain.model.AgentRunDetail
+import dev.counterproof.app.domain.model.AgentSubmittedVariant
 import dev.counterproof.app.domain.model.AgentToolCallSummary
 import dev.counterproof.app.domain.model.AgentToolResultSummary
 import dev.counterproof.app.domain.model.AgentTurnSummary
@@ -66,6 +68,8 @@ class RunAgentUseCase(
                     suggestedFix = r.suggestedFix,
                 )
             },
+            variants = recording.variants.orEmpty().map { AgentSubmittedVariant(it.lane, it.label, it.source, it.rationale) },
+            foundrySeed = recording.foundrySeed?.let { AgentFoundrySeed(it.title, it.statement, it.schema, it.contractSource, it.count, it.returnType) },
         )
     }
 

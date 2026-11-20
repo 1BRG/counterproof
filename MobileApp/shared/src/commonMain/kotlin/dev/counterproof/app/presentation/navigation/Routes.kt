@@ -103,4 +103,9 @@ data class AgentRunScreenRoute(
     val agentKind: String? = null,
 ) : ScreenRoute
 
+/** The Foundry: describe a function and let the Foundry agent write variants of it, then save them as a case (pushed from the Lab). */
+@Serializable
+@SerialName("Foundry")
+data object FoundryScreenRoute : ScreenRoute
+
 // Add new routes below — generate_screen.sh inserts here.

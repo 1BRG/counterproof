@@ -6,12 +6,15 @@ import dev.counterproof.app.ai.executor.AgentRecording
 import dev.counterproof.app.ai.executor.AssistantCodec
 import dev.counterproof.app.ai.executor.RecordedDetectiveReport
 import dev.counterproof.app.ai.executor.RecordedEvidenceItem
+import dev.counterproof.app.ai.executor.RecordedFoundrySeed
 import dev.counterproof.app.ai.executor.RecordedToolResult
 import dev.counterproof.app.ai.executor.RecordedTurn
+import dev.counterproof.app.ai.executor.RecordedVariant
 import dev.counterproof.app.domain.model.AgentDetectiveReport
 import dev.counterproof.app.domain.model.AgentEvidenceItem
 import dev.counterproof.app.engine.casefile.CompiledCase
 import dev.counterproof.app.engine.kite.Kite
+import dev.counterproof.app.engine.kite.ast.KiteType
 import dev.counterproof.app.engine.probe.Probe
 import dev.counterproof.app.engine.proximity.GaugeSession
 import dev.counterproof.app.engine.run.BenchEngine
@@ -64,6 +67,17 @@ fun DetectiveReport.toAgentReport(): AgentDetectiveReport = AgentDetectiveReport
 
 /** A Foundry variant accepted by `submit_variant`, compiled into the workspace case as lane [lane]. */
 data class SubmittedVariant(val label: String, val source: String, val rationale: String, val lane: Int)
+
+/**
+ * A Foundry candidate `compile_kite` reported OK but that is not submitted yet. [signature] is its `solve` signature as
+ * printed; [compiled] is the draft case of every submitted lane plus this one (labelled [DRAFT_LABEL]) that `run_probe`
+ * runs until the candidate is submitted, or null when no lane is left for it (seven already submitted).
+ */
+data class StagedVariant(val source: String, val signature: String, val returnType: KiteType, val compiled: CompiledCase?) {
+    companion object {
+        const val DRAFT_LABEL = "draft"
+    }
+}
 
 /**
  * The state one agent run works on (blueprint Section 6.2): the case, the budget, the optional [deidentifier], what the
@@ -125,6 +139,18 @@ class AgentWorkspace(
     /** Set by `submit_report`. */
     var report: DetectiveReport? = null
     val variants: MutableList<SubmittedVariant> = mutableListOf()
+
+    /** Foundry: the variant count the run was asked for (0 for other agents). */
+    var requestedVariants: Int = 0
+
+    /** Foundry: the return type every variant must share (requested up front, or fixed by the first accepted one). */
+    var expectedReturnType: KiteType? = null
+
+    /** Foundry: the last candidate `compile_kite` reported OK, until `submit_variant` accepts a variant. */
+    var stagedVariant: StagedVariant? = null
+
+    /** Whether this workspace runs the Foundry (it authors lanes rather than probing given ones). */
+    val isFoundry: Boolean get() = requestedVariants > 0
 
     /** Detective: the witness, recorded at Forensic level before the agent starts. */
     var forensic: RecordedRun? = null
@@ -260,9 +286,18 @@ class AgentWorkspace(
 
     /**
      * The recording of this (live) run so far. A Detective passes the [witnessProbe] it examined; its accepted [report]
-     * is embedded as well, so the recording replays and renders on its own.
+     * is embedded as well, so the recording replays and renders on its own. A Foundry passes its [foundrySeed]; the
+     * accepted [variants] are embedded with it.
      */
-    fun buildRecording(agent: String, provider: String, model: String, input: String, finalOutput: String, witnessProbe: Probe? = null): AgentRecording = AgentRecording(
+    fun buildRecording(
+        agent: String,
+        provider: String,
+        model: String,
+        input: String,
+        finalOutput: String,
+        witnessProbe: Probe? = null,
+        foundrySeed: RecordedFoundrySeed? = null,
+    ): AgentRecording = AgentRecording(
         agent = agent,
         caseId = case.id,
         provider = provider,
@@ -275,6 +310,8 @@ class AgentWorkspace(
         deidentified = deidentifier != null,
         witnessProbe = witnessProbe,
         report = report?.toRecorded(),
+        foundrySeed = foundrySeed,
+        variants = foundrySeed?.let { variants.map { RecordedVariant(it.lane, it.label, it.source, it.rationale) } },
     )
 
     companion object {

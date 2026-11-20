@@ -1,5 +1,7 @@
 package dev.counterproof.app.ai.executor
 
+import dev.counterproof.app.engine.kite.ast.KiteType
+import dev.counterproof.app.engine.probe.InputSchema
 import dev.counterproof.app.engine.probe.Probe
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -34,6 +36,13 @@ data class AgentRecording(
     val witnessProbe: Probe? = null,
     /** Detective: the accepted report (lines as the Bench shows them), or null. */
     val report: RecordedDetectiveReport? = null,
+    /**
+     * Foundry: what the run was asked to build (title, statement, schema, contract, variant count, return type), so a
+     * replay rebuilds the 0-lane draft without any case installed (bundled recordings). Null for other agents.
+     */
+    val foundrySeed: RecordedFoundrySeed? = null,
+    /** Foundry: the variants `submit_variant` accepted, in lane order. Null for other agents. */
+    val variants: List<RecordedVariant>? = null,
 ) {
     /** Summed input tokens over turns that reported them; null when none did. */
     val inputTokens: Int? get() = turns.mapNotNull { it.inputTokens }.takeIf { it.isNotEmpty() }?.sum()
@@ -67,6 +76,21 @@ data class RecordedDetectiveReport(
     val evidence: List<RecordedEvidenceItem>,
     val suggestedFix: String,
 )
+
+/** The Foundry request a recording was made from: everything needed to rebuild its 0-lane Arbitrate draft. */
+@Serializable
+data class RecordedFoundrySeed(
+    val title: String,
+    val statement: String,
+    val schema: InputSchema,
+    val contractSource: String,
+    val count: Int,
+    val returnType: KiteType? = null,
+)
+
+/** One Foundry variant accepted as lane [lane]. */
+@Serializable
+data class RecordedVariant(val lane: Int, val label: String, val source: String, val rationale: String)
 
 /** One evidence item of a [RecordedDetectiveReport]. */
 @Serializable

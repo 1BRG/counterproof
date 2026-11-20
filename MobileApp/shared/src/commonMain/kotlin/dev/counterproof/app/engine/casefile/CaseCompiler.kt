@@ -30,15 +30,30 @@ object CaseCompiler {
     const val SOLVE = "solve"
     const val MAX_LANES = 7
 
-    fun compile(spec: CaseSpec): CompileOutcome {
+    fun compile(spec: CaseSpec): CompileOutcome = compile(spec, draft = false)
+
+    /**
+     * Compiles a Foundry draft: an Arbitrate case with `0..`[MAX_LANES] `VARIANT` lanes while variants are still being
+     * written. Every other rule of [compile] holds (the contract against the schema, each present lane's `solve` against
+     * the contract and one shared non-`Unit` return type). Only [compile] admits a case into the Docket, so a draft with
+     * fewer than two lanes is never persisted.
+     */
+    fun compileDraft(spec: CaseSpec): CompileOutcome {
+        if (spec.manifest.claim != ClaimKind.ARBITRATE) {
+            return CompileOutcome.Failure(listOf(CaseDiagnostic(MANIFEST_FILE, Diagnostic(NO_SPAN, "A Foundry draft is an Arbitrate case"))))
+        }
+        return compile(spec, draft = true)
+    }
+
+    private fun compile(spec: CaseSpec, draft: Boolean): CompileOutcome {
         val errors = ArrayList<CaseDiagnostic>()
         val manifest = spec.manifest
         fun manifestError(message: String) {
             errors += CaseDiagnostic(MANIFEST_FILE, Diagnostic(NO_SPAN, message))
         }
 
-        checkManifest(spec, ::manifestError)
-        val claim = resolveClaim(manifest, ::manifestError)
+        checkManifest(spec, draft, ::manifestError)
+        val claim = resolveClaim(manifest, draft, ::manifestError)
 
         // Contract
         val contract = Kite.compile(spec.contractSource)
@@ -125,10 +140,11 @@ object CaseCompiler {
         is ParamType.GraphP -> type == KiteType.Graph
     }
 
-    private fun checkManifest(spec: CaseSpec, error: (String) -> Unit) {
+    private fun checkManifest(spec: CaseSpec, draft: Boolean, error: (String) -> Unit) {
         val m = spec.manifest
         if (m.id.isBlank()) error("Case id must not be blank")
-        if (m.lanes.isEmpty() || m.lanes.size > MAX_LANES) error("A case has 1 to $MAX_LANES lanes, found ${m.lanes.size}")
+        val minLanes = if (draft) 0 else 1
+        if (m.lanes.size < minLanes || m.lanes.size > MAX_LANES) error("A case has $minLanes to $MAX_LANES lanes, found ${m.lanes.size}")
         if (spec.laneSources.size != m.lanes.size) error("${m.lanes.size} lanes declared but ${spec.laneSources.size} sources given")
         val files = m.lanes.map { it.file }
         if (files.toSet().size != files.size) error("Lane files must be distinct")
@@ -145,7 +161,7 @@ object CaseCompiler {
         if (m.parProbes < 1) error("parProbes must be at least 1")
     }
 
-    private fun resolveClaim(m: CaseManifest, error: (String) -> Unit): Claim? {
+    private fun resolveClaim(m: CaseManifest, draft: Boolean, error: (String) -> Unit): Claim? {
         fun lanesWith(role: LaneRole) = m.lanes.indices.filter { m.lanes[it].role == role }
         fun onlyRoles(vararg roles: LaneRole): Boolean {
             val bad = m.lanes.filter { it.role !in roles }
@@ -169,8 +185,9 @@ object CaseCompiler {
 
             ClaimKind.ARBITRATE -> {
                 val ok = onlyRoles(LaneRole.VARIANT)
-                if (m.lanes.size < 2) error("An Arbitrate case needs at least two VARIANT lanes")
-                if (ok && m.lanes.size >= 2) Claim.Arbitrate(m.lanes.indices.toList()) else null
+                val minLanes = if (draft) 0 else 2
+                if (m.lanes.size < minLanes) error("An Arbitrate case needs at least two VARIANT lanes")
+                if (ok && m.lanes.size >= minLanes) Claim.Arbitrate(m.lanes.indices.toList()) else null
             }
 
             ClaimKind.STRESS -> {

@@ -30,6 +30,8 @@ import dev.counterproof.app.presentation.screens.distill.DistillScreen
 import dev.counterproof.app.presentation.screens.distill.DistillViewModel
 import dev.counterproof.app.presentation.screens.docket.DocketScreen
 import dev.counterproof.app.presentation.screens.docket.DocketViewModel
+import dev.counterproof.app.presentation.screens.foundry.FoundryScreen
+import dev.counterproof.app.presentation.screens.foundry.FoundryViewModel
 import dev.counterproof.app.presentation.screens.lab.LabScreen
 import dev.counterproof.app.presentation.screens.lab.LabViewModel
 import dev.counterproof.app.presentation.screens.ledger.LedgerScreen
@@ -150,6 +152,7 @@ private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
             onOpenRun = { navigator.navigate(AgentRunScreenRoute(runId = it)) },
             onStartAdversary = { navigator.navigate(AgentRunScreenRoute(runId = "", caseId = it)) },
             onOpenSettings = { navigator.navigate(SettingsScreenRoute) },
+            onOpenFoundry = { navigator.navigate(FoundryScreenRoute) },
         )
     }
 
@@ -222,6 +225,16 @@ private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
             onBack = { navigator.goBack() },
             onOpenReplay = { witnessId, step -> router.open(ReplayScreenRoute(witnessId, step)) },
             onShowBench = { router.showBench() },
+        )
+    }
+
+    entry<FoundryScreenRoute> {
+        val router = rememberInspectorRouter()
+        FoundryScreen(
+            viewModel = koinViewModel<FoundryViewModel>(),
+            onBack = { navigator.goBack() },
+            onOpenRulings = { router.open(RulingsScreenRoute(it)) },
+            onOpenAgentRun = { navigator.navigate(AgentRunScreenRoute(runId = it)) },
         )
     }
 
