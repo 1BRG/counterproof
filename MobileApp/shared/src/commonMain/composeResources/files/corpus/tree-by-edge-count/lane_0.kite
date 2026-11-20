@@ -1,0 +1,14 @@
+fun isolatedNodes(g: Graph): Int {
+    var count = 0
+    for (u in 0 until g.n) {
+        if (g.degree(u) == 0) {
+            count++
+        }
+    }
+    return count
+}
+
+fun solve(g: Graph): Boolean {
+    //@target g.m == g.n - 1 && g.n > 1 && isolatedNodes(g) > 0
+    return g.m == g.n - 1
+}

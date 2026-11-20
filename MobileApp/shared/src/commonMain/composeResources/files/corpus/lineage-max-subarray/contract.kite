@@ -1,0 +1,4 @@
+fun contract(a: IntArray) {
+    require(a.size in 1..64) { "length must be 1 to 64" }
+    for (x in a) require(x in -1000..1000) { "values must be within -1000..1000" }
+}

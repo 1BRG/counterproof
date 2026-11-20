@@ -1,0 +1,25 @@
+fun find(parent: IntArray, x: Int): Int {
+    var r = x
+    while (parent[r] != r) {
+        r = parent[r]
+    }
+    return r
+}
+
+fun solve(g: Graph): Int {
+    val parent = IntArray(g.n)
+    for (i in 0 until g.n) {
+        parent[i] = i
+    }
+    var components = g.n
+    for (i in 0 until g.m) {
+        val e = g.edge(i)
+        val a = find(parent, e.u)
+        val b = find(parent, e.v)
+        if (a != b) {
+            parent[a] = b
+            components--
+        }
+    }
+    return components
+}

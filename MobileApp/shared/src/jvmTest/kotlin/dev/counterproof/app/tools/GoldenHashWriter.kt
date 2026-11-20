@@ -10,6 +10,7 @@ import dev.counterproof.app.engine.casefile.CaseJson
 import dev.counterproof.app.engine.casefile.CaseSpec
 import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.engine.casefile.CompileOutcome
+import dev.counterproof.app.engine.probe.Probe
 import dev.counterproof.app.engine.run.BenchEngine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -19,8 +20,8 @@ import java.io.File
  * Refreshes the corpus's desktop golden hashes (blueprint Section 4.5, "Cross-device proof without a second device"):
  *
  * - `referenceSeals["desktop-jvm"]` of every bundled `case.json`: the lane seals of a [BenchEngine.seal] of the case's
- *   `referenceWitness` (Stress cases: its expanded `referenceRecipe`). Seals of other platforms (`"android"`, exported
- *   from a device) are kept as they are.
+ *   `referenceWitness` (Stress cases: its expanded `referenceRecipe`; Lineage cases: their first pair witness, see
+ *   [sealedWitness]). Seals of other platforms (`"android"`, exported from a device) are kept as they are.
  * - The bundled capsules of [BUNDLED_CAPSULE_CASES]: `files/capsules/<case>.cproof` (a [CapsuleCodec] token sealed with
  *   the fixed [ORIGIN], so a refresh is byte-for-byte reproducible) and `files/capsules/index.json`.
  *
@@ -67,9 +68,15 @@ object GoldenHashWriter {
             val probe = engine.expand(case, recipe) ?: error("${spec.id}: the referenceRecipe does not expand")
             return engine.seal(case, probe, ORIGIN, note = "The reference recipe of ${spec.manifest.title}, bundled with the corpus.", recipe = recipe)
         }
-        val witness = spec.manifest.referenceWitness ?: error("${spec.id} has no referenceWitness")
+        val witness = sealedWitness(spec) ?: error("${spec.id} has no referenceWitness")
         return engine.seal(case, witness, ORIGIN, note = "The reference witness of ${spec.manifest.title}, bundled with the corpus.")
     }
+
+    /**
+     * The probe a non-Stress case's desktop seals are made from: its `referenceWitness`, or for a Lineage case without
+     * one, its first pair witness (the split of `(S1, S2)`, which `SplitDetector` picks first when no pair is chosen).
+     */
+    fun sealedWitness(spec: CaseSpec): Probe? = spec.manifest.referenceWitness ?: if (spec.manifest.claim == ClaimKind.LINEAGE) spec.manifest.pairWitnesses.firstOrNull() else null
 
     /** The desktop seals of [spec] computed now. */
     fun freshSeals(spec: CaseSpec): List<LaneSeal> = seal(spec).expected

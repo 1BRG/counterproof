@@ -1,0 +1,3 @@
+fun solve(g: Graph): Boolean {
+    return g.m == g.n - 1
+}

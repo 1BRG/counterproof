@@ -1,0 +1,6 @@
+fun contract(intervals: List<Interval>) {
+    require(intervals.size in 1..32) { "1 to 32 intervals" }
+    for (iv in intervals) require(iv.start in -100..100) { "starts must be within -100..100" }
+    for (iv in intervals) require(iv.end in -100..100) { "ends must be within -100..100" }
+    for (iv in intervals) require(iv.start <= iv.end) { "each interval must have start <= end" }
+}

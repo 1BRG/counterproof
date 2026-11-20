@@ -1,0 +1,9 @@
+fun solve(g: Graph): Int {
+    var isolated = 0
+    for (u in 0 until g.n) {
+        if (g.degree(u) == 0) {
+            isolated++
+        }
+    }
+    return isolated + (if (isolated < g.n) 1 else 0)
+}

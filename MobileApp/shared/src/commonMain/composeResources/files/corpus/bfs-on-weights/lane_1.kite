@@ -1,0 +1,30 @@
+fun solve(g: Graph): Int {
+    val n = g.n
+    val dist = IntArray(n)
+    dist.fill(Int.MAX_VALUE)
+    val done = BooleanArray(n)
+    dist[0] = 0
+    for (round in 0 until n) {
+        var u = -1
+        for (x in 0 until n) {
+            if (!done[x] && dist[x] != Int.MAX_VALUE && (u == -1 || dist[x] < dist[u])) {
+                u = x
+            }
+        }
+        if (u == -1) {
+            break
+        }
+        done[u] = true
+        for (k in 0 until g.degree(u)) {
+            val v = g.neighbor(u, k)
+            val nd = dist[u] + g.weight(u, k)
+            if (nd < dist[v]) {
+                dist[v] = nd
+            }
+        }
+    }
+    if (dist[n - 1] == Int.MAX_VALUE) {
+        return -1
+    }
+    return dist[n - 1]
+}

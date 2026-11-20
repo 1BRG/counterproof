@@ -23,7 +23,10 @@ import dev.counterproof.app.engine.probe.SchemaValidator
 import dev.counterproof.app.engine.probe.brush.ThueMorseBrush
 import dev.counterproof.app.engine.probe.extremeProbes
 import dev.counterproof.app.engine.proximity.TargetKind
+import dev.counterproof.app.engine.run.BehaviourSignature
 import dev.counterproof.app.engine.run.Split
+import dev.counterproof.app.engine.run.SplitContext
+import dev.counterproof.app.engine.run.SplitDetector
 import dev.counterproof.app.engine.shrink.FailureSignature
 import dev.counterproof.app.engine.tunnel.BudgetChecker
 import dev.counterproof.app.engine.tunnel.ComplexityClass
@@ -55,6 +58,10 @@ import kotlin.time.Duration.Companion.minutes
  *
  * Stress cases (S01-S06) have no witness data: their reference recipe expands to a probe that breaks the budget and
  * is the smallest failing size of its family's sweep, and their best-case families stay within the budget.
+ *
+ * Lineage cases (L01-L04) have one pair witness per adjacent revision pair: `pairWitnesses[i]` separates revisions
+ * `(i, i + 1)` under both Standard and Fuzz fuel, and every pair witness seals and verifies. Their desktop seals are
+ * of `pairWitnesses[0]` (they have no reference witness).
  */
 class CorpusIntegrityTest {
     private val engine = CaseFixtures.engine
@@ -66,6 +73,11 @@ class CorpusIntegrityTest {
     private suspend fun arbitrate(): List<Pair<CaseSpec, CompiledCase>> = corpus().filter { it.first.manifest.claim == ClaimKind.ARBITRATE }
 
     private suspend fun stress(): List<Pair<CaseSpec, CompiledCase>> = corpus().filter { it.first.manifest.claim == ClaimKind.STRESS }
+
+    private suspend fun lineage(): List<Pair<CaseSpec, CompiledCase>> = corpus().filter { it.first.manifest.claim == ClaimKind.LINEAGE }
+
+    /** The probe a case's desktop seals are made from: its reference witness, else (Lineage) its first pair witness. */
+    private fun sealedWitness(spec: CaseSpec): Probe? = spec.manifest.referenceWitness ?: spec.manifest.pairWitnesses.firstOrNull()
 
     private fun truthLanes(spec: CaseSpec): Set<Int> = spec.manifest.lanes.indices.filter { spec.manifest.lanes[it].truthCorrect == true }.toSet()
 
@@ -94,16 +106,20 @@ class CorpusIntegrityTest {
     @Test
     fun indexListsEachBundledCaseOnceAndIdsMatchFolders() = runTest {
         val ids = CaseFixtures.corpusIds()
-        assertEquals(4, CaseFixtures.corpusVersion())
+        assertEquals(5, CaseFixtures.corpusVersion())
+        assertEquals(40, ids.size)
         assertEquals(ids.distinct(), ids, "duplicate ids in index.json")
         assertEquals(
             listOf(
                 "max-zero-seed", "mean-empty", "second-largest-equal", "window-last", "midpoint-overflow", "sum-int", // R01-R06
                 "fraction-compare", "distance-abs", "floor-midpoint", "longest-run", "distinct-sorted", // R07-R11
                 "first-occurrence", "two-sum-self", "coins-greedy", "activities-by-start", "knapsack-density", // R12-R16
+                "connected-by-degree", "tree-by-edge-count", "bipartite-from-zero", "bfs-on-weights", // R17-R20
                 "hash-overflow-64", "hash-small-mod", // R21, R22
                 "merge-intervals", "kth-smallest", "min-coins", "anagrams", "lower-bound", "sort-variants", "dedup-keep-order", // A01-A07
+                "count-components", // A08
                 "quicksort-first-pivot", "ancestor-walk", "tree-height-recursive", "range-sum-recompute", "string-build", "distinct-nested-scan", // S01-S06
+                "lineage-merge-intervals", "lineage-first-bad", "lineage-max-subarray", "lineage-is-tree", // L01-L04
             ),
             ids,
         )
@@ -142,6 +158,19 @@ class CorpusIntegrityTest {
                 assertEquals(STRESS_SEED, recipe.seed, spec.id)
                 continue
             }
+            if (spec.manifest.claim == ClaimKind.LINEAGE) {
+                val claim = assertIs<Claim.Lineage>(case.claim, spec.id)
+                assertEquals(spec.manifest.lanes.indices.toList(), claim.revisions, spec.id)
+                for (lane in spec.manifest.lanes) {
+                    assertEquals(LaneRole.REVISION, lane.role, "${spec.id} ${lane.label}")
+                    assertFalse(lane.sealed, "${spec.id} ${lane.label}: Lineage revisions are open")
+                }
+                assertEquals(spec.manifest.lanes.size - 1, spec.manifest.pairWitnesses.size, "${spec.id}: one pair witness per adjacent pair")
+                assertNull(spec.manifest.rawWitness, spec.id)
+                assertNull(spec.manifest.referenceWitness, "${spec.id}: Lineage witnesses are pair witnesses")
+                continue
+            }
+            assertTrue(spec.manifest.pairWitnesses.isEmpty(), "${spec.id}: pair witnesses are for Lineage cases only")
             val claim = assertIs<Claim.Refute>(case.claim, spec.id)
             assertEquals(0, claim.suspect, spec.id)
             assertEquals(1, claim.reference, spec.id)
@@ -205,7 +234,7 @@ class CorpusIntegrityTest {
     @Test
     fun referenceWitnessRunsHashDeterministically() = runTest {
         for ((spec, case) in corpus()) {
-            val probe: Probe = spec.manifest.referenceWitness ?: assertNotNull(engine.expand(case, spec.manifest.referenceRecipe!!), "${spec.id}: the recipe expands")
+            val probe: Probe = sealedWitness(spec) ?: assertNotNull(engine.expand(case, spec.manifest.referenceRecipe!!), "${spec.id}: the recipe expands")
             val a = engine.run(case, probe, RunConfig.Standard)
             val b = engine.run(CaseFixtures.compile(spec), probe, RunConfig.Standard)
             assertEquals(a.lanes.size, b.lanes.size)
@@ -228,11 +257,11 @@ class CorpusIntegrityTest {
         }
     }
 
-    /** A01-A07: the reference witness splits the lanes, keeps the truth lanes together and is 1-minimal for its partition. */
+    /** A01-A08: the reference witness splits the lanes, keeps the truth lanes together and is 1-minimal for its partition. */
     @Test
     fun arbitrateReferenceWitnessesSplitAndAreMinimal() = runTest(timeout = 5.minutes) {
         val cases = arbitrate()
-        assertEquals(7, cases.size)
+        assertEquals(8, cases.size)
         for ((spec, case) in cases) {
             val probe = spec.manifest.referenceWitness ?: fail("${spec.id}: referenceWitness missing")
             val outcome = engine.run(case, probe)
@@ -251,7 +280,7 @@ class CorpusIntegrityTest {
         }
     }
 
-    /** A01-A07: the correct lanes never disagree under the real fuzzer and keep every per-probe guard on its probes. */
+    /** A01-A08: the correct lanes never disagree under the real fuzzer and keep every per-probe guard on its probes. */
     @Test
     fun arbitrateTruthLanesAgreeAndKeepTheirGuards() = runTest(timeout = 5.minutes) {
         for ((spec, case) in arbitrate()) {
@@ -288,7 +317,7 @@ class CorpusIntegrityTest {
     }
 
     /**
-     * A01-A07: the real fuzzer separates every lane with `truthCorrect = false` from the truth lanes, or flags its block
+     * A01-A08: the real fuzzer separates every lane with `truthCorrect = false` from the truth lanes, or flags its block
      * with a per-probe guard. The insertion, bubble and first-pivot quick sorts of `sort-variants` return correct
      * output; only the complexity guard exposes them (see [sortVariantsComplexityGuardStrikesTheThreeQuadraticSorts]),
      * so here they must agree with merge sort.
@@ -436,5 +465,92 @@ class CorpusIntegrityTest {
         val (s, t) = brushed!!.values.map { (it as ProbeValue.StrV).value }
         assertEquals(8, s.length)
         assertFalse(s == t)
+    }
+
+    /**
+     * L01-L04: `pairWitnesses[i]` is schema valid, passes the contract and separates revisions `(i, i + 1)` under both
+     * Standard and Fuzz fuel; with `lineagePair = i` the split detector reports exactly that pair. L02's first pair is
+     * separated by fuel alone: the linear scan runs out of fuel at n = 1,000,000 under both configurations.
+     */
+    @Test
+    fun lineagePairWitnessesSeparateTheirAdjacentPair() = runTest(timeout = 5.minutes) {
+        val cases = lineage()
+        assertEquals(listOf("lineage-merge-intervals", "lineage-first-bad", "lineage-max-subarray", "lineage-is-tree"), cases.map { it.first.id })
+        for ((spec, case) in cases) {
+            val claim = assertIs<Claim.Lineage>(case.claim)
+            assertEquals(claim.pairs.size, spec.manifest.pairWitnesses.size, spec.id)
+            for ((i, witness) in spec.manifest.pairWitnesses.withIndex()) {
+                assertTrue(SchemaValidator.isValid(witness, case.schema), "${spec.id} pair $i: schema")
+                assertIs<ContractResult.Ok>(case.contractRunner.run(witness), "${spec.id} pair $i: contract")
+                val (a, b) = claim.pairs[i]
+                assertEquals(i to i + 1, a to b)
+                for (config in listOf(RunConfig.Standard, RunConfig.Fuzz)) {
+                    val outcome = engine.run(case, witness, config)
+                    assertTrue(outcome.valid, "${spec.id} pair $i")
+                    assertNotNull(SplitDetector.pair(outcome.lanes, a, b), "${spec.id} pair $i does not separate ($a, $b): ${outcome.lanes.map { it.valueText }}")
+                    val chosen = SplitDetector.detect(case.claim, witness, outcome.lanes, SplitContext(lineagePair = i))
+                    assertEquals(setOf(a, b), assertIs<Split.Output>(chosen, spec.id).partition.lanes.toSet(), spec.id)
+                }
+            }
+        }
+        val (firstBadSpec, firstBad) = cases.first { it.first.id == "lineage-first-bad" }
+        for (config in listOf(RunConfig.Standard, RunConfig.Fuzz)) {
+            val runs = engine.run(firstBad, firstBadSpec.manifest.pairWitnesses[0], config).lanes
+            assertEquals(TrapKind.OutOfFuel, runs[0].trap?.kind, "S1 scans a million versions")
+            assertEquals(listOf("1000000", "1000000"), runs.drop(1).map { it.valueText })
+        }
+        val overflow = engine.run(firstBad, firstBadSpec.manifest.pairWitnesses[1]).lanes
+        assertEquals("2147483647", overflow[2].valueText, "S3's safe midpoint finds the last version")
+        assertFalse(BehaviourSignature.same(overflow[1], overflow[2]), "S2's (lo + hi) / 2 overflows")
+    }
+
+    /**
+     * L01-L04: every pair witness seals into a capsule that verifies here (commonTest runs on the JVM and on the Android
+     * host); the first pair's seals are the stored desktop reference seals.
+     */
+    @Test
+    fun lineagePairWitnessesSealAndVerify() = runTest(timeout = 5.minutes) {
+        val origin = CapsuleOrigin(ProofCapsule.PLATFORM_DESKTOP, "test", 0L)
+        for ((spec, case) in lineage()) {
+            for ((i, witness) in spec.manifest.pairWitnesses.withIndex()) {
+                val capsule = engine.seal(case, witness, origin)
+                assertEquals(CapsuleSplitKind.OUTPUT, capsule.split.kind, spec.id)
+                assertEquals(spec.manifest.lanes.size, capsule.expected.size)
+                assertIs<VerifyOutcome.Verified>(engine.verify(capsule), "${spec.id} pair $i")
+                if (i == 0) assertEquals(spec.manifest.referenceSeals[ProofCapsule.PLATFORM_DESKTOP], capsule.expected, spec.id)
+            }
+        }
+    }
+
+    /**
+     * R17-R20 and A08: the featured graph brushes land on the faults at the blueprint sizes: `two-components` (4 nodes)
+     * on R17 and A08, `triangle-plus-isolated` (4 nodes) on R18 and R19, `heavy-direct-edge` (3 nodes) on R20. The stored
+     * reference witnesses are blueprint 5.3's minimal witnesses as the shrinker canonicalises them.
+     */
+    @Test
+    fun featuredGraphBrushesExposeTheGraphFaults() = runTest {
+        val expected = mapOf(
+            "connected-by-degree" to ("two-components" to 4),
+            "tree-by-edge-count" to ("triangle-plus-isolated" to 4),
+            "bipartite-from-zero" to ("triangle-plus-isolated" to 4),
+            "bfs-on-weights" to ("heavy-direct-edge" to 3),
+            "count-components" to ("two-components" to 4),
+        )
+        for ((id, brushAndSize) in expected) {
+            val (brush, n) = brushAndSize
+            val spec = CaseFixtures.loadSpec(id)
+            val case = CaseFixtures.compile(spec)
+            assertTrue(brush in spec.manifest.featuredBrushes, "$id features $brush")
+            val probe = assertNotNull(engine.applyBrush(case, engine.initialProbe(case), 0, brush, n, Rng(FUZZ_SEED)), "$id $brush")
+            val outcome = engine.run(case, probe)
+            assertTrue(outcome.valid, "$id $brush: ${outcome.contract}")
+            assertNotNull(outcome.split, "$id: $brush at n = $n does not split (${outcome.lanes.map { it.valueText }})")
+        }
+        suspend fun edges(id: String) = (CaseFixtures.loadSpec(id).manifest.referenceWitness!!.values[0] as ProbeValue.GraphV).edges.map { it.u to it.v }
+        assertEquals(listOf(0 to 1, 2 to 3), edges("connected-by-degree"))
+        assertEquals(listOf(0 to 1, 1 to 2, 0 to 2), edges("tree-by-edge-count"))
+        assertEquals(listOf(1 to 2, 2 to 3, 1 to 3), edges("bipartite-from-zero"))
+        assertEquals(listOf(0 to 2, 0 to 1, 1 to 2), edges("bfs-on-weights"))
+        assertEquals(listOf(0 to 1, 2 to 3), edges("count-components"))
     }
 }

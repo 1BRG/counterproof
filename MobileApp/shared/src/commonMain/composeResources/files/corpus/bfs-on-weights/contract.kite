@@ -1,0 +1,5 @@
+fun contract(g: Graph) {
+    require(g.n in 2..64) { "the graph must have 2 to 64 nodes" }
+    require(g.m <= 256) { "at most 256 edges" }
+    for (i in 0 until g.m) require(g.edge(i).w in 1..5) { "weights must be 1 to 5" }
+}

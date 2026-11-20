@@ -1,0 +1,28 @@
+{
+  "id": "lineage-is-tree",
+  "title": "Is the graph a tree, three revisions",
+  "claim": "LINEAGE",
+  "family": "partial-fix",
+  "tags": ["L04", "graphs"],
+  "statement": "Return true when the simple undirected graph is a tree: connected and without a cycle. Each revision fixes one fault of the one before.",
+  "schema": {"params": [{"name": "g", "type": {"type": "graph", "minNodes": 1, "maxNodes": 64, "maxEdges": 256, "directed": false, "weightMin": 1, "weightMax": 1, "simple": true}, "builderMax": 16}], "magnitude": 64},
+  "lanes": [
+    {"file": "lane_0.kite", "label": "S1 edge count", "role": "REVISION", "sealed": false},
+    {"file": "lane_1.kite", "label": "S2 no isolated node", "role": "REVISION", "sealed": false},
+    {"file": "lane_2.kite", "label": "S3 connected", "role": "REVISION", "sealed": false}
+  ],
+  "featuredBrushes": ["triangle-plus-isolated", "two-components", "cycle"],
+  "parProbes": 6,
+  "resilience": 1500,
+  "pairWitnesses": [
+    {"values": [{"type": "graph", "n": 4, "edges": [{"u": 0, "v": 1, "w": 1}, {"u": 1, "v": 2, "w": 1}, {"u": 2, "v": 0, "w": 1}], "directed": false}]},
+    {"values": [{"type": "graph", "n": 5, "edges": [{"u": 0, "v": 1, "w": 1}, {"u": 1, "v": 2, "w": 1}, {"u": 2, "v": 0, "w": 1}, {"u": 3, "v": 4, "w": 1}], "directed": false}]}
+  ],
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"0301","steps":1,"fuel":10,"hashHi":-1409826692235400822,"hashLo":8508911226082803513},
+      {"lane":1,"resultHex":"0300","steps":11,"fuel":90,"hashHi":4540583692504136095,"hashLo":2252270938037796442},
+      {"lane":2,"resultHex":"0300","steps":43,"fuel":296,"hashHi":31771269071457367,"hashLo":-7963640422495596366}
+    ]
+  }
+}

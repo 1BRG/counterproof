@@ -1,0 +1,29 @@
+fun solve(g: Graph): Boolean {
+    val color = IntArray(g.n)
+    color.fill(-1)
+    val queue = IntArray(g.n)
+    for (s in 0 until g.n) {
+        if (color[s] != -1) {
+            continue
+        }
+        var head = 0
+        var tail = 1
+        color[s] = 0
+        queue[0] = s
+        while (head < tail) {
+            val u = queue[head]
+            head++
+            for (k in 0 until g.degree(u)) {
+                val v = g.neighbor(u, k)
+                if (color[v] == -1) {
+                    color[v] = 1 - color[u]
+                    queue[tail] = v
+                    tail++
+                } else if (color[v] == color[u]) {
+                    return false
+                }
+            }
+        }
+    }
+    return true
+}

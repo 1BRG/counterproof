@@ -69,7 +69,7 @@ class JudgePathMilestone2Test {
         // Launch: the corpus and its capsules install, and longest-run opens on the Bench.
         val installer = CorpusInstaller(e.engine, e.cases, settings, ::readBundledBytes, clock = { e.now }, capsules = e.capsules)
         val report = InstallCorpusUseCase(installer, e.cases, settings, e.holder)().getOrThrow()
-        assertEquals(31, report.installed.size, "skipped: ${report.skipped}")
+        assertEquals(40, report.installed.size, "skipped: ${report.skipped}")
         assertEquals(listOf("longest-run.cproof", "midpoint-overflow.cproof"), report.capsulesInstalled)
         assertEquals("longest-run", e.holder.openCaseId.value)
         val installed = e.cases.getCase("longest-run").getOrThrow()!!.resilience
@@ -173,10 +173,10 @@ class JudgePathMilestone2Test {
         assertEquals(SessionOutcome.WITNESS, recent.outcome)
         assertEquals(setOf(capsuleId, "bundled:longest-run", "bundled:midpoint-overflow"), l.capsules.map { it.id }.toSet())
         assertEquals(1, l.solvedCount)
-        assertEquals(31, l.caseCount)
+        assertEquals(40, l.caseCount)
 
         val k = docket.uiState.value
-        assertEquals(31, k.totalCount)
+        assertEquals(40, k.totalCount)
         assertEquals(1, k.solvedCount)
         assertTrue(k.cases.single { it.id == "longest-run" }.closed)
         assertTrue(k.cases.filter { it.id != "longest-run" }.none { it.closed })

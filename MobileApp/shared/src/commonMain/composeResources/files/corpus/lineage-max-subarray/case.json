@@ -1,0 +1,28 @@
+{
+  "id": "lineage-max-subarray",
+  "title": "Maximum subarray, three revisions",
+  "claim": "LINEAGE",
+  "family": "partial-fix",
+  "tags": ["L03", "arrays"],
+  "statement": "Return the largest sum of a non-empty run of consecutive elements. Each revision fixes one fault of the one before.",
+  "schema": {"params": [{"name": "a", "type": {"type": "ints", "minLength": 1, "maxLength": 64, "min": -1000, "max": 1000}, "builderMax": 12}], "magnitude": 2000},
+  "lanes": [
+    {"file": "lane_0.kite", "label": "S1 zero seed", "role": "REVISION", "sealed": false},
+    {"file": "lane_1.kite", "label": "S2 prefix only", "role": "REVISION", "sealed": false},
+    {"file": "lane_2.kite", "label": "S3 Kadane", "role": "REVISION", "sealed": false}
+  ],
+  "featuredBrushes": ["sorted-down", "extremes", "single"],
+  "parProbes": 5,
+  "resilience": 1250,
+  "pairWitnesses": [
+    {"values": [{"type": "ints", "values": [-1]}]},
+    {"values": [{"type": "ints", "values": [-1, 2]}]}
+  ],
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"0100","steps":6,"fuel":43,"hashHi":-5771615593282643051,"hashLo":317706987033689248},
+      {"lane":1,"resultHex":"0101","steps":4,"fuel":29,"hashHi":4839477475729880287,"hashLo":8600336591837312318},
+      {"lane":2,"resultHex":"0101","steps":4,"fuel":29,"hashHi":4839477475729880287,"hashLo":8600336591837312318}
+    ]
+  }
+}

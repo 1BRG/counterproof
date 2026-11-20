@@ -1,0 +1,24 @@
+{
+  "id": "bipartite-from-zero",
+  "title": "Is the graph bipartite",
+  "claim": "REFUTE",
+  "family": "graph-structure",
+  "tags": ["R19", "graphs"],
+  "statement": "Return true when the nodes of the undirected graph can be coloured with two colours so that every edge joins different colours.",
+  "schema": {"params": [{"name": "g", "type": {"type": "graph", "minNodes": 1, "maxNodes": 64, "maxEdges": 256, "directed": false, "weightMin": 1, "weightMax": 1, "simple": true}, "builderMax": 16}], "magnitude": 64},
+  "lanes": [
+    {"file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false},
+    {"file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true}
+  ],
+  "featuredBrushes": ["triangle-plus-isolated", "bipartite", "two-components"],
+  "parProbes": 5,
+  "resilience": 1350,
+  "rawWitness": {"values": [{"type": "graph", "n": 7, "edges": [{"u": 0, "v": 1, "w": 1}, {"u": 1, "v": 2, "w": 1}, {"u": 3, "v": 4, "w": 1}, {"u": 4, "v": 5, "w": 1}, {"u": 5, "v": 6, "w": 1}, {"u": 6, "v": 3, "w": 1}, {"u": 4, "v": 6, "w": 1}], "directed": false}]},
+  "referenceWitness": {"values": [{"type": "graph", "n": 4, "edges": [{"u": 1, "v": 2, "w": 1}, {"u": 2, "v": 3, "w": 1}, {"u": 1, "v": 3, "w": 1}], "directed": false}]},
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"0301","steps":13,"fuel":77,"hashHi":-9108023484260489131,"hashLo":6823572119639629801},
+      {"lane":1,"resultHex":"0300","steps":47,"fuel":328,"hashHi":7253128216796931559,"hashLo":8193792020550027815}
+    ]
+  }
+}

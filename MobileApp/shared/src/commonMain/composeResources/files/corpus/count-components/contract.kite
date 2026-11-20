@@ -1,0 +1,4 @@
+fun contract(g: Graph) {
+    require(g.n in 1..32) { "the graph must have 1 to 32 nodes" }
+    require(g.m <= 128) { "at most 128 edges" }
+}

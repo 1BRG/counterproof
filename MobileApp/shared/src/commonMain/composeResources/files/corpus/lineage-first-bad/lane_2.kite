@@ -1,0 +1,17 @@
+fun isBad(version: Int, bad: Int): Boolean {
+    return version >= bad
+}
+
+fun solve(n: Int, bad: Int): Int {
+    var lo = 1
+    var hi = n
+    while (lo < hi) {
+        val mid = lo + (hi - lo) / 2
+        if (isBad(mid, bad)) {
+            hi = mid
+        } else {
+            lo = mid + 1
+        }
+    }
+    return lo
+}

@@ -1,0 +1,25 @@
+fun reached(g: Graph): Int {
+    val seen = BooleanArray(g.n)
+    val queue = IntArray(g.n)
+    var head = 0
+    var tail = 1
+    seen[0] = true
+    queue[0] = 0
+    while (head < tail) {
+        val u = queue[head]
+        head++
+        for (k in 0 until g.degree(u)) {
+            val v = g.neighbor(u, k)
+            if (!seen[v]) {
+                seen[v] = true
+                queue[tail] = v
+                tail++
+            }
+        }
+    }
+    return tail
+}
+
+fun solve(g: Graph): Boolean {
+    return reached(g) == g.n
+}

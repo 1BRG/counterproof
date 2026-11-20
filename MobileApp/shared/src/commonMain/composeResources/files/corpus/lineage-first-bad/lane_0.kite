@@ -1,0 +1,12 @@
+fun isBad(version: Int, bad: Int): Boolean {
+    return version >= bad
+}
+
+fun solve(n: Int, bad: Int): Int {
+    for (version in 1..n) {
+        if (isBad(version, bad)) {
+            return version
+        }
+    }
+    return n
+}

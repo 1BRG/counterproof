@@ -1,0 +1,28 @@
+{
+  "id": "lineage-first-bad",
+  "title": "First bad version, three revisions",
+  "claim": "LINEAGE",
+  "family": "partial-fix",
+  "tags": ["L02", "scalars", "binary-search"],
+  "statement": "Versions 1 to n are good before version bad and bad from it onward. Return the first bad version. Each revision fixes one fault of the one before.",
+  "schema": {"params": [{"name": "n", "type": {"type": "int", "min": 1, "max": 2147483647}}, {"name": "bad", "type": {"type": "int", "min": 1, "max": 2147483647}}]},
+  "lanes": [
+    {"file": "lane_0.kite", "label": "S1 linear scan", "role": "REVISION", "sealed": false},
+    {"file": "lane_1.kite", "label": "S2 binary search", "role": "REVISION", "sealed": false},
+    {"file": "lane_2.kite", "label": "S3 safe midpoint", "role": "REVISION", "sealed": false}
+  ],
+  "featuredBrushes": ["max", "max-minus-one"],
+  "parProbes": 6,
+  "resilience": 1600,
+  "pairWitnesses": [
+    {"values": [{"type": "int", "value": 1000000}, {"type": "int", "value": 1000000}]},
+    {"values": [{"type": "int", "value": 2147483647}, {"type": "int", "value": 2147483647}]}
+  ],
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"trapKind":"OutOfFuel","steps":333333,"fuel":2000001,"hashHi":-513213132499329861,"hashLo":2678944298314972996},
+      {"lane":1,"resultHex":"0180897a","steps":99,"fuel":466,"hashHi":6894431407914158291,"hashLo":-4971437885444901857},
+      {"lane":2,"resultHex":"0180897a","steps":99,"fuel":504,"hashHi":6869424115447047157,"hashLo":-1559112462510106912}
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+fun solve(g: Graph): Boolean {
+    if (g.m != g.n - 1) {
+        return false
+    }
+    if (g.n == 1) {
+        return true
+    }
+    for (u in 0 until g.n) {
+        if (g.degree(u) == 0) {
+            return false
+        }
+    }
+    return true
+}

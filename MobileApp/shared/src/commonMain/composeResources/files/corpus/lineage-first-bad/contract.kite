@@ -1,0 +1,4 @@
+fun contract(n: Int, bad: Int) {
+    require(n >= 1) { "n must be at least 1" }
+    require(bad in 1..n) { "bad must be within 1..n" }
+}

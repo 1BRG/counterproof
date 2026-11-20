@@ -1,0 +1,24 @@
+{
+  "id": "bfs-on-weights",
+  "title": "Cheapest path",
+  "claim": "REFUTE",
+  "family": "weighted-path",
+  "tags": ["R20", "graphs", "shortest-path"],
+  "statement": "Return the total weight of the cheapest path from node 0 to node n - 1 in the undirected graph with weights 1 to 5, or -1 when there is none.",
+  "schema": {"params": [{"name": "g", "type": {"type": "graph", "minNodes": 2, "maxNodes": 64, "maxEdges": 256, "directed": false, "weightMin": 1, "weightMax": 5, "simple": true}, "builderMax": 16}], "magnitude": 320},
+  "lanes": [
+    {"file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false},
+    {"file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true}
+  ],
+  "featuredBrushes": ["heavy-direct-edge", "connected", "tree-plus-k"],
+  "parProbes": 5,
+  "resilience": 1500,
+  "rawWitness": {"values": [{"type": "graph", "n": 6, "edges": [{"u": 0, "v": 5, "w": 5}, {"u": 0, "v": 1, "w": 1}, {"u": 1, "v": 5, "w": 2}, {"u": 2, "v": 3, "w": 1}, {"u": 3, "v": 4, "w": 3}, {"u": 1, "v": 2, "w": 4}], "directed": false}]},
+  "referenceWitness": {"values": [{"type": "graph", "n": 3, "edges": [{"u": 0, "v": 2, "w": 3}, {"u": 0, "v": 1, "w": 1}, {"u": 1, "v": 2, "w": 1}], "directed": false}]},
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"0106","steps":42,"fuel":308,"hashHi":7774478447619808791,"hashLo":4652392774883343385},
+      {"lane":1,"resultHex":"0104","steps":67,"fuel":657,"hashHi":1396681280942612978,"hashLo":-6761168133127760159}
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+fun solve(a: IntArray): Int {
+    var best = a[0]
+    var cur = a[0]
+    for (i in 1 until a.size) {
+        cur = cur + a[i]
+        best = maxOf(best, cur)
+    }
+    return best
+}

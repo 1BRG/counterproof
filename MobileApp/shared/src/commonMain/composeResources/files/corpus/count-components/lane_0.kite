@@ -1,0 +1,27 @@
+fun solve(g: Graph): Int {
+    val seen = BooleanArray(g.n)
+    val stack = IntArray(g.n)
+    var components = 0
+    for (s in 0 until g.n) {
+        if (seen[s]) {
+            continue
+        }
+        components++
+        seen[s] = true
+        var top = 1
+        stack[0] = s
+        while (top > 0) {
+            top--
+            val u = stack[top]
+            for (k in 0 until g.degree(u)) {
+                val v = g.neighbor(u, k)
+                if (!seen[v]) {
+                    seen[v] = true
+                    stack[top] = v
+                    top++
+                }
+            }
+        }
+    }
+    return components
+}

@@ -1,0 +1,24 @@
+{
+  "id": "connected-by-degree",
+  "title": "Is the graph connected",
+  "claim": "REFUTE",
+  "family": "graph-structure",
+  "tags": ["R17", "graphs"],
+  "statement": "Return true when every node of the undirected graph can reach every other node.",
+  "schema": {"params": [{"name": "g", "type": {"type": "graph", "minNodes": 1, "maxNodes": 64, "maxEdges": 256, "directed": false, "weightMin": 1, "weightMax": 1, "simple": true}, "builderMax": 16}], "magnitude": 64},
+  "lanes": [
+    {"file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false},
+    {"file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true}
+  ],
+  "featuredBrushes": ["two-components", "connected", "isolated-node"],
+  "parProbes": 5,
+  "resilience": 1250,
+  "rawWitness": {"values": [{"type": "graph", "n": 6, "edges": [{"u": 0, "v": 1, "w": 1}, {"u": 1, "v": 2, "w": 1}, {"u": 2, "v": 0, "w": 1}, {"u": 3, "v": 4, "w": 1}, {"u": 4, "v": 5, "w": 1}], "directed": false}]},
+  "referenceWitness": {"values": [{"type": "graph", "n": 4, "edges": [{"u": 0, "v": 1, "w": 1}, {"u": 2, "v": 3, "w": 1}], "directed": false}]},
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"0301","steps":10,"fuel":84,"hashHi":8456522925298319694,"hashLo":-6456748295422832895},
+      {"lane":1,"resultHex":"0300","steps":24,"fuel":157,"hashHi":-530772991099312136,"hashLo":4884906914606647198}
+    ]
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "lineage-merge-intervals",
+  "title": "Merge intervals, four revisions",
+  "claim": "LINEAGE",
+  "family": "partial-fix",
+  "tags": ["L01", "intervals", "sorting"],
+  "statement": "Merge every pair of overlapping closed intervals [start, end] and return the merged intervals in ascending order of start. Each revision fixes one fault of the one before.",
+  "schema": {"params": [{"name": "intervals", "type": {"type": "intervals", "minCount": 1, "maxCount": 32, "min": -100, "max": 100}, "builderMax": 10}], "magnitude": 100},
+  "lanes": [
+    {"file": "lane_0.kite", "label": "S1 no sort", "role": "REVISION", "sealed": false},
+    {"file": "lane_1.kite", "label": "S2 sorts", "role": "REVISION", "sealed": false},
+    {"file": "lane_2.kite", "label": "S3 touching", "role": "REVISION", "sealed": false},
+    {"file": "lane_3.kite", "label": "S4 larger end", "role": "REVISION", "sealed": false}
+  ],
+  "featuredBrushes": ["reverse-order", "touching", "nested"],
+  "parProbes": 8,
+  "resilience": 1400,
+  "pairWitnesses": [
+    {"values": [{"type": "intervals", "items": [{"start": 1, "end": 3}, {"start": 0, "end": 2}]}]},
+    {"values": [{"type": "intervals", "items": [{"start": 0, "end": 1}, {"start": 1, "end": 2}]}]},
+    {"values": [{"type": "intervals", "items": [{"start": 0, "end": 3}, {"start": 1, "end": 2}]}]}
+  ],
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"1412010204","steps":10,"fuel":66,"hashHi":2574729255808121506,"hashLo":-5540169229961075376},
+      {"lane":1,"resultHex":"1412010006","steps":10,"fuel":71,"hashHi":8387047484184201242,"hashLo":1172719544920245156},
+      {"lane":2,"resultHex":"1412010006","steps":10,"fuel":71,"hashHi":8387047484184201242,"hashLo":1172719544920245156},
+      {"lane":3,"resultHex":"1412010006","steps":10,"fuel":74,"hashHi":8376520759857790603,"hashLo":-5792302314999427161}
+    ]
+  }
+}

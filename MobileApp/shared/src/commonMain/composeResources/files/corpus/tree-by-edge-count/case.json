@@ -1,0 +1,24 @@
+{
+  "id": "tree-by-edge-count",
+  "title": "Is the graph a tree",
+  "claim": "REFUTE",
+  "family": "graph-structure",
+  "tags": ["R18", "graphs"],
+  "statement": "Return true when the simple undirected graph is a tree: connected and without a cycle.",
+  "schema": {"params": [{"name": "g", "type": {"type": "graph", "minNodes": 1, "maxNodes": 64, "maxEdges": 256, "directed": false, "weightMin": 1, "weightMax": 1, "simple": true}, "builderMax": 16}], "magnitude": 64},
+  "lanes": [
+    {"file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false},
+    {"file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true}
+  ],
+  "featuredBrushes": ["triangle-plus-isolated", "connected", "cycle"],
+  "parProbes": 5,
+  "resilience": 1300,
+  "rawWitness": {"values": [{"type": "graph", "n": 6, "edges": [{"u": 0, "v": 1, "w": 1}, {"u": 1, "v": 2, "w": 1}, {"u": 2, "v": 0, "w": 1}, {"u": 2, "v": 3, "w": 1}, {"u": 3, "v": 4, "w": 1}], "directed": false}]},
+  "referenceWitness": {"values": [{"type": "graph", "n": 4, "edges": [{"u": 0, "v": 1, "w": 1}, {"u": 1, "v": 2, "w": 1}, {"u": 0, "v": 2, "w": 1}], "directed": false}]},
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"0301","steps":1,"fuel":10,"hashHi":342325223848632584,"hashLo":-8874857852182413508},
+      {"lane":1,"resultHex":"0300","steps":43,"fuel":296,"hashHi":-3779367256659506089,"hashLo":-2328378030186358296}
+    ]
+  }
+}
