@@ -163,6 +163,82 @@ object ProximityEngine {
         )
     }
 
+    /** [searchFitness] of a probe that splits: below every other value. */
+    const val SPLIT_FITNESS = -1.0
+
+    /** The floor of [searchFitness] for a probe the contract rejects: any valid probe scores below it. */
+    const val INVALID_FITNESS = 1_000_000.0
+
+    /** [searchFitness] of a probe the schema (not the contract) rejects: worse than any contract violation. */
+    const val SCHEMA_INVALID_FITNESS = 2_000_000.0
+
+    /**
+     * The raw search fitness of a committed [outcome] (blueprint Sections 4.1 and 6.1), lower is better, for the
+     * Gradient prober. Read-only: it never changes a reading, a session or the VM.
+     *
+     * - A split scores [SPLIT_FITNESS].
+     * - An invalid probe scores [INVALID_FITNESS] plus the raw fitness of the failing rule's satisfying chains
+     *   (`DistanceMode.Last`), so a search climbs *into* the contract; a schema violation scores [SCHEMA_INVALID_FITNESS].
+     * - A Stress claim scores `1 - fuel / budget(n)` of its costliest stressed lane (0 on a cost trap).
+     * - Otherwise the smallest raw fitness `(k - 1 - i) + norm(d)` over every lane's `//@target` chains; with no
+     *   authored target, over the chains of every atom outcome [frontier] has not covered yet (all of them when null).
+     *   A reached target whose outputs still agree scores 0.
+     */
+    fun searchFitness(case: CompiledCase, outcome: RunOutcome, frontier: CoverageFrontier? = null): Double {
+        if (outcome.split != null) return SPLIT_FITNESS
+        val contract = outcome.contract
+        if (contract is ContractResult.Violation) {
+            if (contract.siteId < 0) return SCHEMA_INVALID_FITNESS
+            val chains = case.contractChains[contract.siteId]
+            val stats = contract.atomStats
+            var best = Double.MAX_VALUE
+            if (chains != null && stats != null) {
+                for (chain in chains) best = minOf(best, Normalizer.fitness(chain.progress(stats, DistanceMode.Last), case.magnitude))
+            }
+            if (best == Double.MAX_VALUE) best = Normalizer.norm(contract.distance, case.magnitude)
+            return INVALID_FITNESS + best
+        }
+        val claim = case.claim
+        if (claim is Claim.Stress) {
+            val budget = SplitDetector.budgetFor(claim, outcome.probe)
+            var worst = 0.0
+            for (lane in claim.stressed) {
+                val run = outcome.lane(lane) ?: continue
+                val ratio = when {
+                    run.trappedWith(TrapKind.OutOfFuel) || run.trappedWith(TrapKind.StackOverflow) -> 1.0
+                    budget <= 0L -> if (run.fuel > 0L) 1.0 else 0.0
+                    else -> minOf(1.0, run.fuel.toDouble() / budget.toDouble())
+                }
+                if (ratio > worst) worst = ratio
+            }
+            return 1.0 - worst
+        }
+        var best = Double.MAX_VALUE
+        val authored = case.lanes.any { it.target != null }
+        for (lane in case.lanes) {
+            val atoms = outcome.lane(lane.index)?.atoms ?: continue
+            if (authored) {
+                val target = lane.target ?: continue
+                for (chain in target.chains) best = minOf(best, rawFitness(chain, atoms, case.magnitude))
+            } else {
+                for (slot in 0 until lane.chunk.atoms.size * 2) {
+                    if (frontier != null && frontier.isCovered(lane.index, slot / 2, slot % 2 == 1)) continue
+                    for (chain in lane.outcomeChains[slot]) best = minOf(best, rawFitness(chain, atoms, case.magnitude))
+                }
+            }
+        }
+        return if (best == Double.MAX_VALUE) 0.0 else best
+    }
+
+    /** `(k - 1 - i) + norm(d)` of [chain] on a lane's recorded atoms (`DistanceMode.Minimum`). */
+    private fun rawFitness(chain: GateChain, atoms: AtomSnapshot, magnitude: Long): Double {
+        for ((i, gate) in chain.gates.withIndex()) {
+            val d = if (gate.atomId in 0 until atoms.atomCount) atoms.minDistance(gate.atomId, gate.wanted) else Long.MAX_VALUE
+            if (d != 0L) return Normalizer.fitness(ChainProgress(chain, i, d), magnitude)
+        }
+        return 0.0
+    }
+
     /** A gate in Kite source: the atom's text, negated as `!(...)` when the wanted outcome is false. */
     fun gateText(chunk: Chunk, gate: Gate): String? {
         val text = chunk.atoms.getOrNull(gate.atomId)?.text ?: return null

@@ -1,5 +1,6 @@
 package dev.counterproof.app.presentation.screens.tunnel
 
+import dev.counterproof.app.engine.bots.SaboteurPhase
 import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.presentation.components.tunnel.TunnelBudgetUi
 import dev.counterproof.app.presentation.components.tunnel.TunnelHoverUi
@@ -43,6 +44,29 @@ data class TunnelVerdictUi(
 }
 
 /**
+ * The Saboteur's run in the Tunnel (blueprint Section 6.1): its [phase], the probes it spent of [maxProbes], the family
+ * leading the race ([leader], a label) and the most fuel a stressed lane spent so far ([peakFuel]). Once it breaks the
+ * budget, [breachAtN] / [breachFuel] / [breachBudget] describe the breach and [climbed] says the climb found it (an
+ * evolved probe with no recipe) rather than a family at a size.
+ */
+data class TunnelSaboteurUi(
+    val running: Boolean = false,
+    val phase: SaboteurPhase = SaboteurPhase.RACE,
+    val probesUsed: Int = 0,
+    val maxProbes: Int = 0,
+    val leader: String? = null,
+    val peakFuel: Long = 0L,
+    val breachAtN: Int? = null,
+    val breachFuel: Long? = null,
+    val breachBudget: Long? = null,
+    val climbed: Boolean = false,
+    /** The run ended on its own (a breach or a spent budget), not by Stop. */
+    val finished: Boolean = false,
+) {
+    val found: Boolean get() = breachAtN != null
+}
+
+/**
  * The Wind Tunnel of one case (blueprint Sections 4.5 and 7.1): the families to sweep, the plotted series with their
  * fits, the Stress budget and its verdict, and the seal of the breaching recipe.
  */
@@ -71,6 +95,8 @@ data class TunnelUiState(
     val closed: Boolean = false,
     val reduceMotion: Boolean = false,
     val message: String? = null,
+    /** The last (or current) Saboteur run; null until one starts. */
+    val saboteur: TunnelSaboteurUi? = null,
 ) {
     val isStress: Boolean get() = claim == ClaimKind.STRESS
 
@@ -79,6 +105,9 @@ data class TunnelUiState(
     val canRun: Boolean get() = !loading && error == null && !running && selectedFamilies.isNotEmpty()
 
     val canSeal: Boolean get() = verdict?.witnessId != null && !sealing && !running
+
+    /** The Saboteur hunts Stress budgets, one run at a time, never beside a sweep. */
+    val canRunSaboteur: Boolean get() = isStress && !loading && error == null && !running
 }
 
 sealed interface TunnelUiEvent {
@@ -104,7 +133,7 @@ sealed interface TunnelUiEvent {
     /** Seal the breaching recipe as a proof capsule. */
     data object SealRecipe : TunnelUiEvent
 
-    /** Seam: the Saboteur prober arrives with the probers (Epic 10); the button stays disabled. */
+    /** Let the Saboteur prober hunt the budget (Stress cases; Stop cancels it like a sweep). */
     data object RunSaboteur : TunnelUiEvent
 
     data object MessageShown : TunnelUiEvent

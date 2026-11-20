@@ -1,5 +1,6 @@
 package dev.counterproof.app.presentation.screens.tunnel
 
+import dev.counterproof.app.engine.bots.SaboteurPhase
 import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.presentation.components.tunnel.TunnelHoverUi
 import dev.counterproof.app.presentation.components.tunnel.TunnelPlotPreviewData
@@ -91,6 +92,12 @@ object TunnelPreviewData {
             trapLabel = "stack limit",
         ),
         reduceMotion = true,
+    )
+
+    /** S01 mid-run: the Saboteur climbs from `sorted-up` after the race. */
+    val saboteur = quicksort.copy(
+        running = true,
+        saboteur = TunnelSaboteurUi(running = true, phase = SaboteurPhase.CLIMB, probesUsed = 37, maxProbes = 400, leader = "Sorted ↑", peakFuel = 35_362),
     )
 
     /** Opened, nothing swept yet. */

@@ -47,6 +47,7 @@ import dev.counterproof.app.designsystem.components.ScreenWithToolbar
 import dev.counterproof.app.designsystem.generated.resources.UiRes
 import dev.counterproof.app.designsystem.generated.resources.ic_back
 import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.engine.bots.SaboteurPhase
 import dev.counterproof.app.engine.distill.KotlinTestEmitter
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.tunnel_budget
@@ -61,6 +62,17 @@ import dev.counterproof.app.generated.resources.tunnel_over_budget
 import dev.counterproof.app.generated.resources.tunnel_run_family
 import dev.counterproof.app.generated.resources.tunnel_run_sweep
 import dev.counterproof.app.generated.resources.tunnel_saboteur
+import dev.counterproof.app.generated.resources.tunnel_saboteur_climb
+import dev.counterproof.app.generated.resources.tunnel_saboteur_climbed
+import dev.counterproof.app.generated.resources.tunnel_saboteur_done
+import dev.counterproof.app.generated.resources.tunnel_saboteur_found
+import dev.counterproof.app.generated.resources.tunnel_saboteur_leader
+import dev.counterproof.app.generated.resources.tunnel_saboteur_none
+import dev.counterproof.app.generated.resources.tunnel_saboteur_peak
+import dev.counterproof.app.generated.resources.tunnel_saboteur_race
+import dev.counterproof.app.generated.resources.tunnel_saboteur_report
+import dev.counterproof.app.generated.resources.tunnel_saboteur_status
+import dev.counterproof.app.generated.resources.tunnel_saboteur_stopped
 import dev.counterproof.app.generated.resources.tunnel_seal
 import dev.counterproof.app.generated.resources.tunnel_seal_hint
 import dev.counterproof.app.generated.resources.tunnel_sealing
@@ -244,7 +256,7 @@ private fun Badge(text: String, outline: Color, description: String) {
     )
 }
 
-/** Family chips (toggle selection) with Run sweep / Stop and the Saboteur seam. */
+/** Family chips (toggle selection) with Run sweep / Stop, Run Saboteur and the Saboteur's status. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Families(state: TunnelUiState, onUiEvent: (TunnelUiEvent) -> Unit) {
@@ -290,10 +302,60 @@ private fun Families(state: TunnelUiState, onUiEvent: (TunnelUiEvent) -> Unit) {
                     colors = ButtonDefaults.buttonColors(containerColor = BenchTokens.TextPrimary, contentColor = BenchTokens.Surface),
                 ) { Text(stringResource(Res.string.tunnel_run_sweep), style = MonoType.value) }
             }
-            // Seam: the Saboteur prober (Epic 10).
-            OutlinedButton(onClick = { onUiEvent(TunnelUiEvent.RunSaboteur) }, enabled = false, modifier = Modifier.heightIn(min = BenchTokens.MinTouch)) {
+            OutlinedButton(
+                onClick = { onUiEvent(TunnelUiEvent.RunSaboteur) },
+                enabled = state.canRunSaboteur,
+                modifier = Modifier.heightIn(min = BenchTokens.MinTouch).semantics { contentDescription = "Run Saboteur" },
+            ) {
                 Text(stringResource(Res.string.tunnel_saboteur), style = MonoType.value)
             }
+        }
+        state.saboteur?.let { SaboteurStatus(it) }
+    }
+}
+
+/** The Saboteur's phase and probes while it runs; what it found (or that the budget held) after. */
+@Composable
+private fun SaboteurStatus(s: TunnelSaboteurUi) {
+    val phase = when {
+        s.running -> stringResource(
+            when (s.phase) {
+                SaboteurPhase.RACE -> Res.string.tunnel_saboteur_race
+                SaboteurPhase.CLIMB -> Res.string.tunnel_saboteur_climb
+                SaboteurPhase.REPORT -> Res.string.tunnel_saboteur_report
+            },
+        )
+
+        s.finished -> stringResource(Res.string.tunnel_saboteur_done)
+
+        else -> stringResource(Res.string.tunnel_saboteur_stopped)
+    }
+    val lines = buildList {
+        add(stringResource(Res.string.tunnel_saboteur_status, phase, s.probesUsed, s.maxProbes))
+        val peak = KotlinTestEmitter.formatCount(s.peakFuel)
+        val leader = s.leader
+        add(if (leader != null) stringResource(Res.string.tunnel_saboteur_leader, leader, peak) else stringResource(Res.string.tunnel_saboteur_peak, peak))
+        val n = s.breachAtN
+        val fuel = s.breachFuel
+        val budget = s.breachBudget
+        when {
+            n != null && fuel != null && budget != null && s.climbed -> add(stringResource(Res.string.tunnel_saboteur_climbed, KotlinTestEmitter.formatCount(fuel), n, KotlinTestEmitter.formatCount(budget)))
+            n != null && fuel != null && budget != null -> add(stringResource(Res.string.tunnel_saboteur_found, n, KotlinTestEmitter.formatCount(fuel), KotlinTestEmitter.formatCount(budget)))
+            s.finished -> add(stringResource(Res.string.tunnel_saboteur_none, s.probesUsed))
+        }
+    }
+    val text = lines.joinToString(" · ")
+    Column(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
+            contentDescription = "Saboteur status"
+            stateDescription = text
+            liveRegion = LiveRegionMode.Polite
+        },
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        lines.forEachIndexed { i, line ->
+            val color = if (i == 2 && s.found) BenchTokens.Signal else BenchTokens.TextPrimary
+            MonoText(line, style = MonoType.caption.copy(color = color), maxLines = 2)
         }
     }
 }
@@ -420,6 +482,14 @@ private fun TunnelScreenCompactPreview() {
 private fun TunnelScreenTrappedPreview() {
     AppTheme(isDarkMode = true) {
         TunnelScreen(uiState = TunnelPreviewData.trapped, onUiEvent = {}, windowClass = AppWindowClass.Compact)
+    }
+}
+
+@Preview
+@Composable
+private fun TunnelScreenSaboteurPreview() {
+    AppTheme(isDarkMode = true) {
+        TunnelScreen(uiState = TunnelPreviewData.saboteur, onUiEvent = {}, windowClass = AppWindowClass.Compact)
     }
 }
 

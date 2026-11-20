@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
 import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.engine.bots.SaboteurPhase
 import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.screens.bench.BenchInspectorSlots
@@ -62,17 +63,18 @@ class TunnelScreenUiTest {
         onNodeWithContentDescription("Tunnel budget").assert(described("Budget 64·n log n fuel on a"))
         onNodeWithContentDescription("Wind tunnel plot").assert(described("2 series · Sorted ↑ n^2, Random n log n · over budget at n = 64"))
         onNodeWithContentDescription("Family Sorted ↑").assert(described("selected, swept, over budget"))
-        onNodeWithText("Saboteur · soon").assertIsNotEnabled()
+        onNodeWithContentDescription("Saboteur status").assertDoesNotExist()
 
         onNodeWithContentDescription("Family Sorted ↓").performClick()
         onNodeWithText("Run sweep").performClick()
+        onNodeWithText("Run Saboteur").assertIsEnabled().performClick()
         onNodeWithContentDescription("Tunnel verdict").performScrollTo()
             .assert(described("Over budget at n = 64 on Sorted ↑ · 35,362 fuel against a budget of 24,576 · Fit n^2, above n log n"))
         onNodeWithText("Seal recipe").performScrollTo().assertIsEnabled().performClick()
         onNodeWithContentDescription("Tunnel readout").assert(stateContains("n = 64"))
 
         assertEquals(
-            listOf(TunnelUiEvent.FamilyToggled("sorted-down"), TunnelUiEvent.RunSweep, TunnelUiEvent.SealRecipe),
+            listOf(TunnelUiEvent.FamilyToggled("sorted-down"), TunnelUiEvent.RunSweep, TunnelUiEvent.RunSaboteur, TunnelUiEvent.SealRecipe),
             events,
         )
     }
@@ -106,6 +108,7 @@ class TunnelScreenUiTest {
         waitForIdle()
         onNodeWithText("Stop").performClick()
         onNodeWithText("Run sweep").assertDoesNotExist()
+        onNodeWithText("Run Saboteur").assertIsNotEnabled()
         onNodeWithContentDescription("Family Sorted ↑").assert(described("selected, sweeping"))
         onNodeWithContentDescription("Tunnel verdict").performScrollTo().assert(described("Within budget on every swept family · Fit n log n"))
         assertEquals(listOf<TunnelUiEvent>(TunnelUiEvent.StopSweep), events)
@@ -127,6 +130,43 @@ class TunnelScreenUiTest {
         state = TunnelUiState(loading = false, error = "Sort variants has no size parameter to sweep.")
         waitForIdle()
         onNodeWithText("Sort variants has no size parameter to sweep.").assertExists()
+    }
+
+    @Test
+    fun `the Saboteur status streams its phase and probes, then states what it found`() = runComposeUiTest {
+        var state: TunnelUiState by mutableStateOf(TunnelPreviewData.saboteur)
+        val events = mutableListOf<TunnelUiEvent>()
+        setContent {
+            AppTheme(isDarkMode = true) {
+                TunnelScreen(uiState = state, onUiEvent = { events += it }, windowClass = AppWindowClass.Compact)
+            }
+        }
+        waitForIdle()
+        onNodeWithContentDescription("Saboteur status").performScrollTo()
+            .assert(described("Saboteur · climbing fuel · 37 of 400 probes · Leading family Sorted ↑ · peak 35,362 fuel"))
+        onNodeWithText("Run Saboteur").assertIsNotEnabled()
+        onNodeWithText("Stop").performClick()
+        assertEquals(listOf<TunnelUiEvent>(TunnelUiEvent.StopSweep), events)
+
+        val base = TunnelPreviewData.saboteur.saboteur!!
+        state = TunnelPreviewData.quicksort.copy(saboteur = base.copy(running = false, finished = true, phase = SaboteurPhase.RACE, probesUsed = 1, breachAtN = 64, breachFuel = 35_362, breachBudget = 24_576))
+        waitForIdle()
+        onNodeWithContentDescription("Saboteur status").performScrollTo()
+            .assert(described("Saboteur · done · 1 of 400 probes · Leading family Sorted ↑ · peak 35,362 fuel · Broke the budget at n = 64: 35,362 fuel against 24,576"))
+        onNodeWithText("Run Saboteur").assertIsEnabled()
+
+        state = TunnelPreviewData.quicksort.copy(saboteur = base.copy(running = false, finished = true, leader = null, peakFuel = 412, probesUsed = 19, breachAtN = 1, breachFuel = 412, breachBudget = 20, climbed = true))
+        waitForIdle()
+        onNodeWithContentDescription("Saboteur status").performScrollTo()
+            .assert(described("Saboteur · done · 19 of 400 probes · Peak 412 fuel · Climbed a probe to 412 fuel at n = 1 (budget 20), no recipe"))
+
+        state = TunnelPreviewData.quicksort.copy(saboteur = base.copy(running = false, finished = true, probesUsed = 400))
+        waitForIdle()
+        onNodeWithContentDescription("Saboteur status").performScrollTo().assert(stateContains("No breach in 400 probes: the budget held"))
+
+        state = TunnelPreviewData.quicksort.copy(saboteur = base.copy(running = false, finished = false, probesUsed = 12))
+        waitForIdle()
+        onNodeWithContentDescription("Saboteur status").performScrollTo().assert(stateContains("Saboteur · stopped · 12 of 400 probes"))
     }
 
     @Test

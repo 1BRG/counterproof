@@ -12,6 +12,7 @@ import dev.counterproof.app.domain.model.SessionOutcome
 import dev.counterproof.app.domain.model.SplitKind
 import dev.counterproof.app.domain.usecase.ConcludeSessionUseCase
 import dev.counterproof.app.domain.usecase.SealWitnessUseCase
+import dev.counterproof.app.engine.casefile.Budget
 import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.engine.run.BenchEngine
 import dev.counterproof.app.engine.tunnel.ComplexityClass
@@ -259,8 +260,7 @@ class TunnelViewModelTest {
         assertTrue(vm.state.families.first { it.id == "sorted-up" }.selected)
         val before = vm.state
         vm.onUiEvent(TunnelUiEvent.FamilyToggled("no-such-family"))
-        vm.onUiEvent(TunnelUiEvent.RunSaboteur)
-        assertEquals(before, vm.state, "unknown families and the Saboteur seam change nothing")
+        assertEquals(before, vm.state, "unknown families change nothing")
 
         sweep(vm, "random")
         sweep(vm, "sorted-up")
@@ -490,8 +490,179 @@ class TunnelViewModelTest {
         assertTrue(d.caseClosed)
     }
 
+    // ── Epic 10B: the Saboteur ───────────────────────────────────────────────
+
+    @Test
+    fun `the Saboteur breaks S01 with a recipe, stores the breach like a sweep and enables Seal`() = runTest(timeout = 3.minutes) {
+        val e = env()
+        val vm = opened(e)
+        val effects = mutableListOf<TunnelEffect>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.effects.toList(effects) }
+        val states = mutableListOf<TunnelUiState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.toList(states) }
+        assertTrue(vm.state.canRunSaboteur)
+        vm.onUiEvent(TunnelUiEvent.RunSaboteur)
+        assertTrue(vm.state.running, "the Saboteur holds the Tunnel like a sweep")
+        assertFalse(vm.state.canRunSaboteur)
+        advanceUntilIdle()
+
+        val s = vm.state
+        assertFalse(s.running)
+        val sab = assertNotNull(s.saboteur)
+        assertFalse(sab.running)
+        assertTrue(sab.finished && sab.found && !sab.climbed, "$sab")
+        assertEquals(64, sab.breachAtN)
+        assertEquals(35_362, sab.breachFuel)
+        assertEquals(s.budget?.at(64), sab.breachBudget)
+        assertEquals(1, sab.probesUsed, "the race's first family breaks the budget at once")
+        assertEquals("Sorted ↑", sab.leader)
+        assertTrue(states.any { it.saboteur?.running == true }, "progress streamed while it ran")
+
+        // The winning family's points are a series, stored like a finished sweep.
+        assertEquals(listOf("0:sorted-up"), s.series.map { it.key })
+        assertEquals(listOf(64), s.series.single().points.map { it.n })
+        val verdict = assertNotNull(s.verdict)
+        assertEquals(64, verdict.overBudgetAtN)
+        assertTrue(verdict.hasRecipe)
+        assertTrue(s.canSeal)
+        val run = e.tunnels.observeByCase(S01).first().single()
+        assertEquals("tunnel:$S01:0:sorted-up:42", run.id)
+        val witness = e.witnesses.observeByCase(S01).first().single()
+        assertEquals(ProbeRecipe("sorted-up", 64, 42L, assertNotNull(witness.recipe).defaults), witness.recipe)
+        assertEquals(verdict.witnessId, witness.id)
+        val session = e.sessions.observeByCase(S01).first().single()
+        assertEquals(SessionOutcome.WITNESS, session.outcome)
+        assertEquals(session.id, witness.sessionId)
+        assertTrue(s.closed)
+
+        vm.onUiEvent(TunnelUiEvent.SealRecipe)
+        advanceUntilIdle()
+        val open = effects.filterIsInstance<TunnelEffect.OpenCapsule>().single()
+        assertTrue(assertNotNull(e.capsules.get(open.capsuleId).getOrThrow()).verifiedHere)
+    }
+
+    @Test
+    fun `the Saboteur never runs beside a sweep and Stop cancels it between steps`() = runTest(timeout = 3.minutes) {
+        val e = env(S03)
+        val vm = opened(e, S03)
+        // A sweep in flight refuses the Saboteur.
+        vm.onUiEvent(TunnelUiEvent.RunFamily("balanced"))
+        assertTrue(vm.state.running)
+        vm.onUiEvent(TunnelUiEvent.RunSaboteur)
+        assertNull(vm.state.saboteur, "refused while a sweep runs")
+        advanceUntilIdle()
+        assertFalse(vm.state.running)
+
+        // Stop as soon as the Saboteur reported ten probes; a sweep asked for then is refused too.
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.uiState.first { (it.saboteur?.probesUsed ?: 0) >= 10 }
+            vm.onUiEvent(TunnelUiEvent.RunFamily("star"))
+            vm.onUiEvent(TunnelUiEvent.StopSweep)
+            vm.onUiEvent(TunnelUiEvent.RunFamily("star"))
+        }
+        vm.onUiEvent(TunnelUiEvent.RunSaboteur)
+        advanceUntilIdle()
+
+        val s = vm.state
+        assertFalse(s.running)
+        val sab = assertNotNull(s.saboteur)
+        assertFalse(sab.running)
+        assertFalse(sab.finished, "stopped, not finished")
+        assertFalse(sab.found)
+        assertTrue(sab.probesUsed in 10..11, "stopped between steps: ${sab.probesUsed}")
+        assertTrue(s.series.none { it.family == "star" }, "no sweep started beside the Saboteur")
+        assertTrue(e.witnesses.observeByCase(S03).first().isEmpty())
+        assertTrue(e.sessions.observeByCase(S03).first().isEmpty())
+        assertEquals(listOf("balanced"), e.tunnels.observeByCase(S03).first().map { it.family })
+
+        // Once stopped, the Tunnel runs again.
+        sweep(vm, "star")
+        assertTrue(vm.state.series.any { it.family == "star" })
+    }
+
+    @Test
+    fun `the Saboteur on a case already closed with a cost witness stores nothing new and never re-rates`() = runTest(timeout = 3.minutes) {
+        val e = env()
+        sweep(opened(e), "sorted-up")
+        val history = e.ratings.observeHistory(BenchSession.ACTOR_ME).first()
+        assertEquals(1, history.size)
+        val resilience = assertNotNull(e.cases.getCase(S01).getOrThrow()).resilience
+        val swept = e.tunnels.observeByCase(S01).first().single().points
+
+        val again = opened(e)
+        assertTrue(again.state.closed)
+        again.onUiEvent(TunnelUiEvent.RunSaboteur)
+        advanceUntilIdle()
+
+        assertEquals(true, again.state.saboteur?.found)
+        assertEquals(1, e.witnesses.observeByCase(S01).first().size, "the same recipe is already stored")
+        assertEquals(1, e.sessions.observeByCase(S01).first().size, "no second player session")
+        assertEquals(1, e.tunnels.observeByCase(S01).first().size)
+        assertEquals(swept, e.tunnels.observeByCase(S01).first().single().points, "the stored sweep keeps its points")
+        assertEquals(history, e.ratings.observeHistory(BenchSession.ACTOR_ME).first(), "Rigor is not rated again")
+        assertEquals(resilience, assertNotNull(e.cases.getCase(S01).getOrThrow()).resilience)
+        assertTrue(again.state.canSeal)
+    }
+
+    @Test
+    fun `a breach found by the climb is stored as an evolved cost witness without a recipe`() = runTest(timeout = 3.minutes) {
+        val e = env()
+        // Every family builds 16 elements, which the contract rejects: only the climb can break the budget.
+        val spec = CaseFixtures.stress(
+            id = CLIMB_ONLY,
+            lane = """
+                fun solve(a: IntArray): Int {
+                    var s = 0
+                    for (x in a) {
+                        var k = 0
+                        while (k < x) {
+                            k++
+                            s++
+                        }
+                    }
+                    return s
+                }
+            """,
+            budget = Budget(ComplexityClass.N, 20.0, "a"),
+            contract = """
+                fun contract(a: IntArray) {
+                    require(a.size <= 3) { "at most three values" }
+                    for (x in a) require(x in -1000..1000) { "values must be within -1000..1000" }
+                }
+            """,
+            maxLength = 16,
+        )
+        e.cases.install(spec, CaseSource.BUNDLED, corpusVersion = 4, sortOrder = 1, createdAt = 0).getOrThrow()
+        val vm = opened(e, CLIMB_ONLY)
+        vm.onUiEvent(TunnelUiEvent.RunSaboteur)
+        advanceUntilIdle()
+
+        val s = vm.state
+        val sab = assertNotNull(s.saboteur)
+        assertTrue(sab.found && sab.climbed && sab.finished, "$sab")
+        val fuel = assertNotNull(sab.breachFuel)
+        assertTrue(fuel > assertNotNull(sab.breachBudget))
+        assertTrue(s.series.isEmpty(), "no family measured anything")
+        val verdict = assertNotNull(s.verdict)
+        assertTrue(verdict.failed)
+        assertEquals(TunnelViewModel.SABOTEUR_CLIMB, verdict.failingFamily)
+        assertFalse(verdict.hasRecipe)
+        assertEquals(fuel, verdict.fuelAtBreak)
+        val witness = e.witnesses.observeByCase(CLIMB_ONLY).first().single()
+        assertEquals(SplitKind.COST, witness.splitKind)
+        assertNull(witness.recipe)
+        assertEquals(witness.probe, witness.minimalProbe)
+        assertEquals(verdict.witnessId, witness.id)
+        assertTrue(s.canSeal)
+        val session = e.sessions.observeByCase(CLIMB_ONLY).first().single()
+        assertEquals(SessionOutcome.WITNESS, session.outcome)
+        assertNull(e.sessions.attempts(session.id).getOrThrow().single().viaBrush)
+        assertTrue(s.closed)
+    }
+
     private companion object {
         const val S01 = "quicksort-first-pivot"
         const val S03 = "tree-height-recursive"
+        const val CLIMB_ONLY = "climb-only"
     }
 }

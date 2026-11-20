@@ -327,7 +327,18 @@
     <string name="tunnel_families">Families</string>
     <string name="tunnel_run_sweep">Run sweep</string>
     <string name="tunnel_stop">Stop</string>
-    <string name="tunnel_saboteur">Saboteur · soon</string>
+    <string name="tunnel_saboteur">Run Saboteur</string>
+    <string name="tunnel_saboteur_race">racing families</string>
+    <string name="tunnel_saboteur_climb">climbing fuel</string>
+    <string name="tunnel_saboteur_report">sweeping up</string>
+    <string name="tunnel_saboteur_stopped">stopped</string>
+    <string name="tunnel_saboteur_done">done</string>
+    <string name="tunnel_saboteur_status">Saboteur · %1$s · %2$d of %3$d probes</string>
+    <string name="tunnel_saboteur_leader">Leading family %1$s · peak %2$s fuel</string>
+    <string name="tunnel_saboteur_peak">Peak %1$s fuel</string>
+    <string name="tunnel_saboteur_found">Broke the budget at n = %1$d: %2$s fuel against %3$s</string>
+    <string name="tunnel_saboteur_climbed">Climbed a probe to %1$s fuel at n = %2$d (budget %3$s), no recipe</string>
+    <string name="tunnel_saboteur_none">No breach in %1$d probes: the budget held</string>
     <string name="tunnel_seal">Seal recipe</string>
     <string name="tunnel_sealing">Sealing…</string>
     <string name="tunnel_verdict">Verdict</string>

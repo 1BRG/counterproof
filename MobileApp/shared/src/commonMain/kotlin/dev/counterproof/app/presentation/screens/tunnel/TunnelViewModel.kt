@@ -18,6 +18,9 @@ import dev.counterproof.app.domain.model.TunnelRun
 import dev.counterproof.app.domain.model.Witness
 import dev.counterproof.app.domain.usecase.ConcludeSessionUseCase
 import dev.counterproof.app.domain.usecase.SealWitnessUseCase
+import dev.counterproof.app.engine.bots.ProberStep
+import dev.counterproof.app.engine.bots.SaboteurProber
+import dev.counterproof.app.engine.bots.SaboteurSession
 import dev.counterproof.app.engine.casefile.Claim
 import dev.counterproof.app.engine.casefile.CompileOutcome
 import dev.counterproof.app.engine.casefile.CompiledCase
@@ -26,6 +29,7 @@ import dev.counterproof.app.engine.probe.Probe
 import dev.counterproof.app.engine.probe.ProbeSize
 import dev.counterproof.app.engine.probe.brush.BrushRegistry
 import dev.counterproof.app.engine.run.BenchEngine
+import dev.counterproof.app.engine.run.Split
 import dev.counterproof.app.engine.tunnel.BudgetChecker
 import dev.counterproof.app.engine.tunnel.BudgetVerdict
 import dev.counterproof.app.engine.tunnel.ComplexityGuard
@@ -34,6 +38,7 @@ import dev.counterproof.app.engine.tunnel.FitResult
 import dev.counterproof.app.engine.tunnel.ProbeRecipe
 import dev.counterproof.app.engine.tunnel.SizeSweep
 import dev.counterproof.app.engine.tunnel.SweepPoint
+import dev.counterproof.app.engine.vm.TrapKind
 import dev.counterproof.app.presentation.components.tunnel.TunnelBudgetUi
 import dev.counterproof.app.presentation.components.tunnel.TunnelMarker
 import dev.counterproof.app.presentation.components.tunnel.TunnelPlotMath
@@ -86,6 +91,14 @@ import kotlin.uuid.Uuid
  *   stored without a session, so re-sweeping never re-rates; witnesses found after this Tunnel's session concluded
  *   belong to no session.
  * - **Seal recipe** seals the verdict's witness through [SealWitnessUseCase] and emits [TunnelEffect.OpenCapsule].
+ * - **Saboteur.** [TunnelUiEvent.RunSaboteur] (Stress cases) opens a [SaboteurProber] session with the session seed and
+ *   steps it on [engineDispatcher], one `next()` per dispatch, streaming its phase, probes, leading family and peak fuel
+ *   into [TunnelUiState.saboteur]. It is a sweep for every other purpose: one at a time with sweeps, stopped by
+ *   [TunnelUiEvent.StopSweep] / [cancelSweep] between steps. A breach found by a family at a size (race or report)
+ *   becomes that family's series (the Saboteur's points merged into a stored sweep of the same seed) and is stored like a
+ *   finished sweep, recipe and all; a breach found by the climb is an evolved probe with no recipe, stored as a `COST`
+ *   witness of that probe. Both follow the breach rules above (one rated session, never a re-rate) and are stored
+ *   non-cancellably.
  */
 class TunnelViewModel(
     private val caseId: String,
@@ -102,6 +115,7 @@ class TunnelViewModel(
     private val clock: () -> Long = ::nowEpochMillis,
     private val newId: () -> String = { Uuid.random().toString() },
     private val platform: String = BenchViewModel.platformName(),
+    private val saboteur: SaboteurProber = SaboteurProber(),
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(TunnelUiState(caseId = caseId))
     val uiState: StateFlow<TunnelUiState> = _uiState.asStateFlow()
@@ -134,6 +148,9 @@ class TunnelViewModel(
     /** The guide series the user picked; until then the failing series (else the first) carries the guides. */
     private var pickedKey: String? = null
     private var costWitnesses: List<Witness> = emptyList()
+
+    /** A budget breach on a probe with no recipe (the Saboteur's climb): it states the verdict when no series fails. */
+    private var climbBreach: Breach? = null
     private var runningFamily: String? = null
     private var sweepJob: Job? = null
 
@@ -180,13 +197,15 @@ class TunnelViewModel(
 
             TunnelUiEvent.MessageShown -> _uiState.update { it.copy(message = null) }
 
-            // The Saboteur is a seam until the probers land (Epic 10); Back is the host's.
-            TunnelUiEvent.RunSaboteur, TunnelUiEvent.Back -> Unit
+            TunnelUiEvent.RunSaboteur -> runSaboteur()
+
+            // Back is the host's.
+            TunnelUiEvent.Back -> Unit
         }
     }
 
     /**
-     * Cancels the sweep in flight (the Bench Inspector calls it when the Tunnel panel leaves the screen). The job is kept:
+     * Cancels the sweep or Saboteur run in flight (the Bench Inspector calls it when the Tunnel panel leaves the screen). The job is kept:
      * a lane run on the engine cannot be interrupted, so the sweep completes only after it, and no other sweep starts
      * before that (the Tunnel shows running until then).
      */
@@ -330,7 +349,26 @@ class TunnelViewModel(
         ).onFailure { e -> _uiState.update { it.copy(message = "Could not store the $family sweep: ${e.message}") } }
         val verdict = done.verdict
         val recipe = verdict?.witnessRecipe
-        if (c.claim is Claim.Stress && verdict != null && recipe != null) recordBreach(c, lane, family, verdict, recipe)
+        val violation = verdict?.violation
+        if (c.claim is Claim.Stress && verdict != null && recipe != null && violation != null) {
+            val probe = withContext(engineDispatcher) { engine.expand(c, recipe) } ?: return
+            recordBreach(Breach(lane, family, probe, recipe, violation.n, violation.fuel, verdict.budget.at(violation.n), violation.trap))
+        }
+    }
+
+    /** One budget breach to store: the breaching [probe] of [lane] at size [n], from [family] (null: an evolved probe). */
+    private class Breach(
+        val lane: Int,
+        val family: String?,
+        val probe: Probe,
+        val recipe: ProbeRecipe?,
+        val n: Int,
+        val fuel: Long,
+        val budget: Long,
+        val trap: TrapKind?,
+    ) {
+        /** How the breach is named in messages: its family, or the Saboteur's climb. */
+        val source: String get() = family ?: SABOTEUR_CLIMB
     }
 
     /**
@@ -339,15 +377,15 @@ class TunnelViewModel(
      * is stored without a session, so it never rates again. Witnesses found after this Tunnel's session was concluded
      * belong to no session (that session's Debrief shows the breach it committed).
      */
-    private suspend fun recordBreach(c: CompiledCase, lane: Int, family: String, verdict: BudgetVerdict, recipe: ProbeRecipe) {
-        val violation = verdict.violation ?: return
-        val probe = withContext(engineDispatcher) { engine.expand(c, recipe) } ?: return
+    private suspend fun recordBreach(breach: Breach) {
+        val probe = breach.probe
         val known = witnesses.observeByCase(caseId).first().filter { it.splitKind == SplitKind.COST }
-        val stored = known.firstOrNull { it.recipe == recipe }
+        // A recipe witness is known by its recipe; an evolved one by its probe.
+        val stored = known.firstOrNull { if (breach.recipe != null) it.recipe == breach.recipe else it.recipe == null && it.minimalProbe == probe }
         val closed = cases.getCase(caseId).getOrNull()?.isClosed == true
         if (sessionId == null && closed && known.isNotEmpty()) {
-            if (stored == null && saveWitness(lane, family, verdict, violation, recipe, probe, owner = null)) {
-                _uiState.update { it.copy(message = "$family breaks the budget at n = ${violation.n}: witness stored") }
+            if (stored == null && saveWitness(breach, owner = null)) {
+                _uiState.update { it.copy(message = "${breach.source} breaks the budget at n = ${breach.n}: witness stored") }
             }
             return
         }
@@ -375,19 +413,19 @@ class TunnelViewModel(
                     gateCount = 0,
                     pathSignature = 0L,
                     elements = ProbeSize.of(probe).elements,
-                    viaBrush = family,
+                    viaBrush = breach.family,
                     thinkMillis = 0L,
                     createdAt = clock(),
                 ),
             ).onFailure { e -> _uiState.update { it.copy(message = "Could not record the breach: ${e.message}") } }
         }
-        if (stored == null && !saveWitness(lane, family, verdict, violation, recipe, probe, owner = sid.takeIf { !concluded })) return
+        if (stored == null && !saveWitness(breach, owner = sid.takeIf { !concluded })) return
         if (sid != null && !concluded) {
             concluded = true
             concludeSession(sid, SessionOutcome.WITNESS, clock()).fold(
                 onSuccess = { r ->
                     val note = if (r.rated) "case closed" else "witness stored"
-                    _uiState.update { it.copy(message = "$family breaks the budget at n = ${violation.n}: $note") }
+                    _uiState.update { it.copy(message = "${breach.source} breaks the budget at n = ${breach.n}: $note") }
                 },
                 onFailure = { e ->
                     concluded = false
@@ -398,18 +436,20 @@ class TunnelViewModel(
     }
 
     /** Stores the `COST` witness of a breach under [owner] (a session, or none); false (with a message) on failure. */
-    private suspend fun saveWitness(lane: Int, family: String, verdict: BudgetVerdict, violation: SweepPoint, recipe: ProbeRecipe, probe: Probe, owner: String?): Boolean {
-        val n = violation.n
-        val detail = TunnelPlotMath.trapLabel(violation.trap)?.let { "lane $lane hit the $it on $family at n = $n" }
-            ?: "lane $lane spent ${KotlinTestEmitter.formatCount(violation.fuel)} fuel on $family at n = $n (budget ${KotlinTestEmitter.formatCount(verdict.budget.at(n))})"
+    private suspend fun saveWitness(breach: Breach, owner: String?): Boolean {
+        val n = breach.n
+        val lane = breach.lane
+        val on = breach.family ?: "a probe the Saboteur climbed to"
+        val detail = TunnelPlotMath.trapLabel(breach.trap)?.let { "lane $lane hit the $it on $on at n = $n" }
+            ?: "lane $lane spent ${KotlinTestEmitter.formatCount(breach.fuel)} fuel on $on at n = $n (budget ${KotlinTestEmitter.formatCount(breach.budget)})"
         return witnesses.save(
             Witness(
                 id = newId(),
                 caseId = caseId,
                 sessionId = owner,
-                probe = probe,
-                minimalProbe = probe,
-                recipe = recipe,
+                probe = breach.probe,
+                minimalProbe = breach.probe,
+                recipe = breach.recipe,
                 isMinimal = true,
                 splitKind = SplitKind.COST,
                 partitionSignature = lane.toString(),
@@ -424,6 +464,98 @@ class TunnelViewModel(
                 false
             },
         )
+    }
+
+    // ── Saboteur ──────────────────────────────────────────────────────────────
+
+    private fun runSaboteur() {
+        val c = case ?: return
+        val b = budget ?: return
+        val now = _uiState.value
+        // Shares the sweep's single-job guard: never beside a sweep, nor before a stopped one has unwound.
+        if (!now.canRunSaboteur || sweepJob?.isCompleted == false) return
+        val runSeed = seed
+        _uiState.update { it.copy(running = true, message = null, saboteur = TunnelSaboteurUi(running = true, maxProbes = saboteur.maxProbes)) }
+        sweepJob = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            var finished = false
+            try {
+                val session = withContext(engineDispatcher) { saboteur.open(c, engine, runSeed) }
+                val steps = ArrayList<ProberStep>()
+                var breach: ProberStep? = null
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    // One step per dispatch: Stop lands between steps (a step itself is an uninterruptible lane run).
+                    val step = withContext(engineDispatcher) { session.next() } ?: break
+                    steps += step
+                    publishSaboteur(session)
+                    if (step.outcome.split != null) {
+                        breach = step.takeIf { it.outcome.split is Split.Cost }
+                        break
+                    }
+                }
+                val found = breach
+                if (found != null) {
+                    // A found breach is stored whole even if Stop or a dispose arrives now.
+                    withContext(NonCancellable) { recordSaboteurBreach(c, b, runSeed, found, steps) }
+                } else {
+                    _uiState.update { it.copy(message = "The Saboteur found no breach in ${session.probesUsed} probes") }
+                }
+                finished = true
+            } finally {
+                // Series first (see runSweep), then the run's end.
+                publish()
+                _uiState.update { s -> s.copy(running = false, saboteur = s.saboteur?.copy(running = false, finished = finished)) }
+            }
+        }
+    }
+
+    private fun publishSaboteur(session: SaboteurSession) {
+        val leader = session.leader?.let { familyLabels[it] ?: it }
+        _uiState.update { s ->
+            val prior = s.saboteur ?: TunnelSaboteurUi(maxProbes = saboteur.maxProbes)
+            s.copy(saboteur = prior.copy(running = true, phase = session.phase, probesUsed = session.probesUsed, leader = leader, peakFuel = session.peakFuel))
+        }
+    }
+
+    /**
+     * Stores the Saboteur's breach. With a recipe (a family at a size), the Saboteur's points of that family become its
+     * series (merged into a finished sweep of the same seed), judged and stored exactly like a finished sweep. Without
+     * one (the climb), the evolved probe is stored as a `COST` witness with no recipe and states the verdict.
+     */
+    private suspend fun recordSaboteurBreach(c: CompiledCase, b: TunnelBudgetUi, runSeed: Long, step: ProberStep, steps: List<ProberStep>) {
+        val split = step.outcome.split as? Split.Cost ?: return
+        val lane = split.lane
+        val run = step.outcome.lane(lane) ?: return
+        val recipe = step.recipe
+        val n = (c.claim as? Claim.Stress)?.let { claim -> step.probe.values.getOrNull(claim.sizeParam)?.let { ProbeSize.elementsOf(it) } } ?: 0
+        _uiState.update { s ->
+            s.copy(saboteur = s.saboteur?.copy(breachAtN = recipe?.size ?: n, breachFuel = run.fuel, breachBudget = split.budget, climbed = recipe == null))
+        }
+        if (recipe == null) {
+            val breach = Breach(lane, null, step.probe, null, n, run.fuel, split.budget, run.trap?.kind)
+            climbBreach = breach
+            publish()
+            recordBreach(breach)
+            return
+        }
+        val family = recipe.family
+        val key = TunnelSeriesUi.keyOf(lane, family)
+        val measured = steps.mapNotNull { s ->
+            val r = s.recipe ?: return@mapNotNull null
+            val laneRun = s.outcome.lane(lane)
+            if (r.family != family || !s.outcome.valid || laneRun == null) return@mapNotNull null
+            SweepPoint(r.size, laneRun.fuel, laneRun.steps, laneRun.trap?.kind, if (family == SizeSweep.RANDOM_FAMILY) r.seed else null)
+        }
+        // A finished sweep of the same family and seed keeps its points (measured the same way); the Saboteur adds sizes.
+        val prior = series[key]?.takeIf { it.seed == runSeed && !it.running }?.points.orEmpty()
+        val points = (prior + measured).distinctBy { it.n }.sortedBy { it.n }
+        val fit = fitter.fit(points)
+        val verdict = BudgetChecker.check(b.budget, points, family, runSeed, SizeSweep.defaults(c), fit)
+        val data = SeriesData(lane, family, runSeed, points, fit, verdict, running = false)
+        series[key] = data
+        hidden = hidden - key
+        publish()
+        persist(c, lane, family, runSeed, data)
     }
 
     // ── Seal ──────────────────────────────────────────────────────────────────
@@ -501,6 +633,22 @@ class TunnelViewModel(
 
     private fun verdict(all: List<SeriesData>, failing: SeriesData?, focus: SeriesData?): TunnelVerdictUi? {
         val b = budget ?: return null
+        val climb = climbBreach
+        if (failing == null && climb != null) {
+            // The Saboteur's climb broke the budget on an evolved probe: no recipe, but a witness to seal.
+            return TunnelVerdictUi(
+                withinBudget = false,
+                overBudgetAtN = climb.n,
+                failingFamily = SABOTEUR_CLIMB,
+                failingLane = climb.lane,
+                fittedLabel = focus?.fit?.label,
+                witnessId = costWitnesses.firstOrNull { it.recipe == null && it.minimalProbe == climb.probe }?.id,
+                hasRecipe = false,
+                fuelAtBreak = climb.fuel,
+                budgetAtBreak = climb.budget,
+                trapLabel = TunnelPlotMath.trapLabel(climb.trap),
+            )
+        }
         val storedWithRecipe = costWitnesses.firstOrNull { it.recipe != null }
         if (all.none { it.points.isNotEmpty() }) {
             // Nothing swept here yet: a stored Stress witness still states the verdict.
@@ -527,6 +675,9 @@ class TunnelViewModel(
     }
 
     companion object {
+        /** How a breach found by the Saboteur's climb is named in the verdict and messages. */
+        const val SABOTEUR_CLIMB = "Saboteur climb"
+
         /** Up to two featured families (in featured order) plus `random`; else the first families, at most three. */
         fun defaultSelection(families: List<String>, featured: List<String>): Set<String> {
             val picks = LinkedHashSet<String>()

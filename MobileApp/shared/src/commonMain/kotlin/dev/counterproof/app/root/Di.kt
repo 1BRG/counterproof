@@ -23,6 +23,9 @@ import dev.counterproof.app.domain.usecase.DistillSuiteUseCase
 import dev.counterproof.app.domain.usecase.InstallCorpusUseCase
 import dev.counterproof.app.domain.usecase.SealWitnessUseCase
 import dev.counterproof.app.domain.usecase.VerifyCapsuleUseCase
+import dev.counterproof.app.engine.bots.BotRoster
+import dev.counterproof.app.engine.bots.Prober
+import dev.counterproof.app.engine.bots.SaboteurProber
 import dev.counterproof.app.engine.capsule.CapsuleCodec
 import dev.counterproof.app.engine.capsule.CapsuleVerifier
 import dev.counterproof.app.engine.debrief.AttemptClassifier
@@ -79,6 +82,10 @@ private val engineModule = module {
     single { CapsuleVerifier(get()) }
     factory { SetCoverDistiller() }
     factory { CurveFitter() }
+
+    // The four local probers (blueprint Section 6.1); the Wind Tunnel runs the roster's Saboteur.
+    single<List<Prober>> { BotRoster.default() }
+    single { get<List<Prober>>().filterIsInstance<SaboteurProber>().first() }
 }
 
 // Infrastructure + repositories: scopes/dispatchers, preferences, network and loggers.
@@ -256,6 +263,7 @@ private val presentationModule = module {
             settings = get(),
             engineDispatcher = Dispatchers.Default, // CPU-bound: every sweep point is a lane run
             fitter = get(),
+            saboteur = get(),
         )
     }
 
