@@ -4,8 +4,12 @@ import ai.koog.prompt.message.Message
 import dev.counterproof.app.ai.agents.AgentEvent
 import dev.counterproof.app.ai.executor.AgentRecording
 import dev.counterproof.app.ai.executor.AssistantCodec
+import dev.counterproof.app.ai.executor.RecordedDetectiveReport
+import dev.counterproof.app.ai.executor.RecordedEvidenceItem
 import dev.counterproof.app.ai.executor.RecordedToolResult
 import dev.counterproof.app.ai.executor.RecordedTurn
+import dev.counterproof.app.domain.model.AgentDetectiveReport
+import dev.counterproof.app.domain.model.AgentEvidenceItem
 import dev.counterproof.app.engine.casefile.CompiledCase
 import dev.counterproof.app.engine.kite.Kite
 import dev.counterproof.app.engine.probe.Probe
@@ -28,13 +32,34 @@ sealed interface WorkspaceMode {
 /** One cited fact of a Detective report: a VM [step], a source [line] and what was observed there. */
 data class EvidenceItem(val step: Long, val line: Int, val claim: String)
 
-/** The Detective's accepted report (set by `submit_report`). */
+/**
+ * The Detective's accepted report (set by `submit_report`). Lines are those a person sees on the Bench and in Replay
+ * (the lane's source with `//@target` directives removed), whatever view the agent was shown.
+ */
 data class DetectiveReport(
     val lane: Int,
     val rootCauseLine: Int,
     val summary: String,
     val evidence: List<EvidenceItem>,
     val suggestedFix: String,
+)
+
+/** The serialised copy of this report, embedded in the run's recording. */
+fun DetectiveReport.toRecorded(): RecordedDetectiveReport = RecordedDetectiveReport(
+    lane = lane,
+    rootCauseLine = rootCauseLine,
+    summary = summary,
+    evidence = evidence.map { RecordedEvidenceItem(it.step, it.line, it.claim) },
+    suggestedFix = suggestedFix,
+)
+
+/** The plain domain copy of this report, for events and the run screen. */
+fun DetectiveReport.toAgentReport(): AgentDetectiveReport = AgentDetectiveReport(
+    lane = lane,
+    rootCauseLine = rootCauseLine,
+    summary = summary,
+    evidence = evidence.map { AgentEvidenceItem(it.step, it.line, it.claim) },
+    suggestedFix = suggestedFix,
 )
 
 /** A Foundry variant accepted by `submit_variant`, compiled into the workspace case as lane [lane]. */
@@ -233,8 +258,11 @@ class AgentWorkspace(
         emit(event)
     }
 
-    /** The recording of this (live) run so far. */
-    fun buildRecording(agent: String, provider: String, model: String, input: String, finalOutput: String): AgentRecording = AgentRecording(
+    /**
+     * The recording of this (live) run so far. A Detective passes the [witnessProbe] it examined; its accepted [report]
+     * is embedded as well, so the recording replays and renders on its own.
+     */
+    fun buildRecording(agent: String, provider: String, model: String, input: String, finalOutput: String, witnessProbe: Probe? = null): AgentRecording = AgentRecording(
         agent = agent,
         caseId = case.id,
         provider = provider,
@@ -245,6 +273,8 @@ class AgentWorkspace(
         toolResults = toolResults.toList(),
         finalOutput = finalOutput,
         deidentified = deidentifier != null,
+        witnessProbe = witnessProbe,
+        report = report?.toRecorded(),
     )
 
     companion object {

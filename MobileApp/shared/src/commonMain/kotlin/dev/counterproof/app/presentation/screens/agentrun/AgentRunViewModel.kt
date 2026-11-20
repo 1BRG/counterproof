@@ -33,9 +33,13 @@ import kotlinx.coroutines.launch
 
 /**
  * One agent run (blueprint Section 7.1). With a [runId] it opens the stored or bundled run (header, recorded
- * transcript, outcome, last replay verdict, its witness) ready to Replay; with an empty [runId] and a [caseId] it starts
- * the Adversary on that case at once (live when a provider is set up, else [AgentRunner][dev.counterproof.app.ai.agents.AgentRunner]
- * replays the newest stored run of the case).
+ * transcript, outcome, last replay verdict, its witness, a Detective's report) ready to Replay; with an empty [runId]
+ * and a [caseId] it starts an agent on that case at once (live when a provider is set up, else
+ * [AgentRunner][dev.counterproof.app.ai.agents.AgentRunner] replays the newest stored run of the case): the Detective on
+ * [witnessId] when [agentKind] is `detective`, else the Adversary.
+ *
+ * A Detective report's evidence items are links: [AgentRunUiEvent.OpenEvidence] opens the examined witness in Replay
+ * with the playhead on the cited step.
  *
  * Replay and Run live collect [RunAgentUseCase.run] and fold every [AgentEvent] into the state: the strategy graph's
  * active and visited nodes, the transcript, the probes tried and the reproduction count. Only one run plays at a time;
@@ -45,6 +49,8 @@ import kotlinx.coroutines.launch
 class AgentRunViewModel(
     private val runId: String,
     caseId: String?,
+    witnessId: String? = null,
+    agentKind: String? = null,
     private val runAgent: RunAgentUseCase,
     private val runs: AgentRunRepository,
     private val cases: CaseRepository,
@@ -54,6 +60,8 @@ class AgentRunViewModel(
     private val isDesktop: Boolean = getPlatform() == Platform.Desktop,
 ) : ViewModel() {
     private val launchCaseId: String? = caseId?.takeIf { it.isNotBlank() }
+    private val launchWitnessId: String? = witnessId?.takeIf { it.isNotBlank() }
+    private val launchKind: AgentKind = AgentKind.fromId(agentKind) ?: AgentKind.ADVERSARY
 
     private val _uiState = MutableStateFlow(AgentRunUiState(isDesktop = isDesktop))
     val uiState: StateFlow<AgentRunUiState> = _uiState.asStateFlow()
@@ -72,7 +80,12 @@ class AgentRunViewModel(
         }
         when {
             runId.isNotBlank() -> viewModelScope.launch { openStored(runId) }
+
+            launchCaseId != null && launchKind == AgentKind.DETECTIVE && launchWitnessId == null ->
+                _uiState.update { it.copy(loading = false, error = NO_DETECTIVE_WITNESS) }
+
             launchCaseId != null -> viewModelScope.launch { launchLive(launchCaseId) }
+
             else -> _uiState.update { it.copy(loading = false, error = NO_RUN) }
         }
     }
@@ -104,6 +117,8 @@ class AgentRunViewModel(
 
             AgentRunUiEvent.OpenWitness -> openWitness()
 
+            is AgentRunUiEvent.OpenEvidence -> openEvidence(event.step)
+
             AgentRunUiEvent.MessageShown -> _uiState.update { it.copy(message = null) }
 
             // The screen shell pops the route.
@@ -130,6 +145,7 @@ class AgentRunViewModel(
                             outcome = detail.run.outcome,
                             replayVerified = detail.run.replayVerified,
                             witnessId = detail.witnessId,
+                            report = detail.report,
                         )
                     }
                 }
@@ -140,8 +156,15 @@ class AgentRunViewModel(
 
     private suspend fun launchLive(caseId: String) {
         val title = caseTitle(caseId)
-        _uiState.update { it.copy(loading = false, header = blankHeader(caseId, title)) }
-        start(AgentRequest.Adversary(caseId), live = true)
+        _uiState.update { it.copy(loading = false, header = blankHeader(caseId, title, launchKind), witnessId = launchWitnessId) }
+        start(liveRequest(launchKind, caseId, launchWitnessId) ?: return, live = true)
+    }
+
+    /** The live request for [kind] on [caseId]; null for a Detective without a witness (or an agent not launched here). */
+    private fun liveRequest(kind: AgentKind, caseId: String, witnessId: String?): AgentRequest? = when (kind) {
+        AgentKind.ADVERSARY -> AgentRequest.Adversary(caseId)
+        AgentKind.DETECTIVE -> witnessId?.let { AgentRequest.Detective(caseId, it) }
+        AgentKind.FOUNDRY -> null
     }
 
     private suspend fun caseTitle(caseId: String): String = cases.getCase(caseId).getOrNull()?.title ?: caseId
@@ -158,10 +181,35 @@ class AgentRunViewModel(
             return
         }
         val caseId = state.header?.caseId?.takeIf { it.isNotBlank() } ?: launchCaseId ?: return
-        _uiState.update { s ->
-            s.copy(header = blankHeader(caseId, s.header?.caseTitle ?: caseId), witnessId = null, replayVerified = null)
+        val kind = state.header?.agentKind ?: launchKind
+        val request = when (kind) {
+            AgentKind.ADVERSARY -> AgentRequest.Adversary(caseId)
+
+            // The Detective re-examines the witness this run examined.
+            AgentKind.DETECTIVE -> {
+                val witnessId = state.witnessId ?: launchWitnessId
+                if (witnessId == null) {
+                    _effects.trySend(AgentRunEffect.Message(NO_DETECTIVE_WITNESS))
+                    return
+                }
+                AgentRequest.Detective(caseId, witnessId)
+            }
+
+            AgentKind.FOUNDRY -> {
+                _effects.trySend(AgentRunEffect.Message(FOUNDRY_NOT_HERE))
+                return
+            }
         }
-        start(AgentRequest.Adversary(caseId), live = true)
+        _uiState.update { s ->
+            s.copy(
+                header = blankHeader(caseId, s.header?.caseTitle ?: caseId, kind),
+                // A Detective keeps its witness (the evidence links point at it); an Adversary finds a new one.
+                witnessId = if (kind == AgentKind.DETECTIVE) s.witnessId ?: launchWitnessId else null,
+                replayVerified = null,
+                report = null,
+            )
+        }
+        start(request, live = true)
     }
 
     private fun start(request: AgentRequest, live: Boolean) {
@@ -240,6 +288,8 @@ class AgentRunViewModel(
                 )
             }
 
+            is AgentEvent.ReportSubmitted -> _uiState.update { it.copy(report = event.report) }
+
             is AgentEvent.ProbeTried -> _uiState.update {
                 val text = event.probe.values.joinToString(", ") { value -> valueText(value) }
                 it.copy(probes = it.probes + AgentProbeUi(it.probes.size + 1, text, event.split, event.proximity.coerceIn(0f, 1f)))
@@ -270,16 +320,18 @@ class AgentRunViewModel(
         }
     }
 
-    /** Re-reads the stored run after it finished: metadata, the replay verdict and its witness. */
+    /** Re-reads the stored run after it finished: metadata, the replay verdict, its witness and a Detective's report. */
     private suspend fun refresh(id: String) {
         val run = runs.get(id).getOrNull() ?: return
         val witnessId = runAgent.witnessIdOf(run)
+        val report = runAgent.loadRunDetail(id).getOrNull()?.report
         val title = caseTitle(run.caseId)
         _uiState.update { s ->
             s.copy(
                 header = headerOf(run, title, isReplay = s.header?.isReplay ?: false),
                 replayVerified = run.replayVerified,
                 witnessId = witnessId ?: s.witnessId,
+                report = report ?: s.report,
             )
         }
     }
@@ -320,6 +372,20 @@ class AgentRunViewModel(
         }
     }
 
+    /** Opens the examined witness in Replay at [step], when it is stored on this device. */
+    private fun openEvidence(step: Long) {
+        val state = _uiState.value
+        if (state.report == null) return
+        viewModelScope.launch {
+            val stored = state.witnessId?.takeIf { witnesses.get(it).getOrNull() != null }
+            if (stored != null) {
+                _effects.send(AgentRunEffect.OpenReplay(stored, step))
+            } else {
+                _effects.send(AgentRunEffect.Message(NO_EVIDENCE_WITNESS))
+            }
+        }
+    }
+
     // endregion
 
     companion object {
@@ -327,6 +393,9 @@ class AgentRunViewModel(
         const val STOPPED = "Stopped"
         const val NEEDS_PROVIDER = "Add an API key or an Ollama model in Settings to run the agent live."
         const val NO_WITNESS = "This run has no witness to open."
+        const val NO_DETECTIVE_WITNESS = "The Detective needs a stored witness of this case to examine."
+        const val NO_EVIDENCE_WITNESS = "The witness this report examined is not stored on this device, so its steps cannot be opened."
+        const val FOUNDRY_NOT_HERE = "Start the Foundry from the Lab."
 
         /** `adversary-longest-run-claude-sonnet-5-5`: the suggested recording file name (FileKit adds `.json`). */
         fun recordingFileName(header: AgentRunHeaderUi): String {
@@ -335,9 +404,9 @@ class AgentRunViewModel(
             return slug.ifEmpty { "agent-run" }
         }
 
-        private fun blankHeader(caseId: String, title: String) = AgentRunHeaderUi(
+        private fun blankHeader(caseId: String, title: String, kind: AgentKind = AgentKind.ADVERSARY) = AgentRunHeaderUi(
             runId = null,
-            agentKind = AgentKind.ADVERSARY,
+            agentKind = kind,
             caseId = caseId,
             caseTitle = title,
             provider = "",

@@ -1,5 +1,6 @@
 package dev.counterproof.app.ai.executor
 
+import dev.counterproof.app.engine.probe.Probe
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -26,6 +27,13 @@ data class AgentRecording(
     val finalOutput: String,
     /** Whether sources were de-identified when this was recorded (a replay must do the same to reproduce results). */
     val deidentified: Boolean = false,
+    /**
+     * Detective: the witness probe the run examined, so a replay re-records exactly that input even on a fresh install
+     * with no witness stored (bundled recordings). Null for other agents and older recordings.
+     */
+    val witnessProbe: Probe? = null,
+    /** Detective: the accepted report (lines as the Bench shows them), or null. */
+    val report: RecordedDetectiveReport? = null,
 ) {
     /** Summed input tokens over turns that reported them; null when none did. */
     val inputTokens: Int? get() = turns.mapNotNull { it.inputTokens }.takeIf { it.isNotEmpty() }?.sum()
@@ -49,6 +57,20 @@ data class RecordedTurn(
     val inputTokens: Int? = null,
     val outputTokens: Int? = null,
 )
+
+/** The serialised mirror of a Detective's accepted report. */
+@Serializable
+data class RecordedDetectiveReport(
+    val lane: Int,
+    val rootCauseLine: Int,
+    val summary: String,
+    val evidence: List<RecordedEvidenceItem>,
+    val suggestedFix: String,
+)
+
+/** One evidence item of a [RecordedDetectiveReport]. */
+@Serializable
+data class RecordedEvidenceItem(val step: Long, val line: Int, val claim: String)
 
 @Serializable
 data class RecordedToolCall(val id: String, val tool: String, val argsJson: String)

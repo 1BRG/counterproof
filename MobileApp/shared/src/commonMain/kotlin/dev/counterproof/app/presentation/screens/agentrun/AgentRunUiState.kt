@@ -1,5 +1,6 @@
 package dev.counterproof.app.presentation.screens.agentrun
 
+import dev.counterproof.app.domain.model.AgentDetectiveReport
 import dev.counterproof.app.domain.model.AgentKind
 import dev.counterproof.app.domain.model.AgentOutcome
 
@@ -51,8 +52,9 @@ data class AgentProbeUi(
 
 /**
  * The agent run screen (blueprint Section 7.1): the header, the live Koog strategy graph ([activeNode] and
- * [visitedNodes]), the transcript, the probes tried and the reproduction check of a replay ([reproduced] of
- * [replayChecks] tool results).
+ * [visitedNodes]), the transcript, the probes tried, the reproduction check of a replay ([reproduced] of
+ * [replayChecks] tool results) and, for the Detective, its verified [report] (lines as the Bench shows them).
+ * [witnessId] is the witness the run stored (Adversary) or examined (Detective), when it is stored on this device.
  */
 data class AgentRunUiState(
     val loading: Boolean = true,
@@ -70,6 +72,7 @@ data class AgentRunUiState(
     val running: Boolean = false,
     val canRunLive: Boolean = false,
     val witnessId: String? = null,
+    val report: AgentDetectiveReport? = null,
     val isDesktop: Boolean = false,
     val reduceMotion: Boolean = false,
     val message: String? = null,
@@ -101,6 +104,9 @@ sealed interface AgentRunUiEvent {
 
     data object OpenWitness : AgentRunUiEvent
 
+    /** A Detective evidence link: open the witness in Replay with the playhead on [step]. */
+    data class OpenEvidence(val step: Long) : AgentRunUiEvent
+
     data object MessageShown : AgentRunUiEvent
 
     data object Back : AgentRunUiEvent
@@ -110,7 +116,8 @@ sealed interface AgentRunEffect {
     /** Ask the screen shell to save [json] as `<fileName>.json`. */
     data class SaveRecordingFile(val fileName: String, val json: String) : AgentRunEffect
 
-    data class OpenReplay(val witnessId: String) : AgentRunEffect
+    /** Open [witnessId] in Replay, with the playhead on [step] when it is set (an evidence link). */
+    data class OpenReplay(val witnessId: String, val step: Long? = null) : AgentRunEffect
 
     /** The case is now open on the Bench: show it. */
     data class OpenCaseOnBench(val caseId: String) : AgentRunEffect

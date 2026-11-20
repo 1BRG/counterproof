@@ -248,6 +248,12 @@
     <string name="agent_run_tool_pending">running…</string>
     <string name="agent_run_tool_reproduced">reproduced</string>
     <string name="agent_run_tool_differs">differs</string>
+    <!-- Detective report (Epic 11D-1) -->
+    <string name="agent_run_report_title">Detective report</string>
+    <string name="agent_run_report_root_cause">Root cause · lane %1$d, line %2$d</string>
+    <string name="agent_run_report_fix">Suggested fix</string>
+    <string name="agent_run_report_evidence">Evidence · tap to open the step in Replay</string>
+    <string name="agent_run_evidence_row">Step %1$d · line %2$d</string>
     <string name="strategy_graph_ask_model">Ask model</string>
     <string name="strategy_graph_run_tools">Run tools</string>
     <string name="strategy_graph_return_results">Return results</string>
@@ -297,6 +303,7 @@
     <string name="replay_loading">Recording the witness…</string>
     <string name="replay_witness">Witness %1$s</string>
     <string name="replay_witness_minimal">minimal</string>
+    <string name="replay_ask_detective">Ask Detective</string>
 
     <!-- Debrief (Epic 7B) -->
     <string name="debrief_title">Debrief</string>
@@ -327,6 +334,7 @@
     <string name="debrief_open_replay">Open replay</string>
     <string name="debrief_next_case">Next case</string>
     <string name="debrief_distill">Distill</string>
+    <string name="debrief_ask_detective">Ask Detective</string>
     <string name="debrief_bout">Bout</string>
     <string name="debrief_bout_vs">Bout vs %1$s</string>
     <string name="bench_open_debrief">Debrief</string>

@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
+import dev.counterproof.app.domain.model.AgentKind
 import dev.counterproof.app.domain.usecase.CapsuleCheck
 import dev.counterproof.app.domain.usecase.VerifyCapsuleUseCase
 import dev.counterproof.app.domain.usecase.capsulePlatformName
@@ -49,6 +50,9 @@ import dev.counterproof.app.util.UiMessage
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+
+/** The Koin stand-in for "no initial Replay step" (Koin parameters cannot be null). */
+const val NO_STEP: Long = -1L
 
 /** Access the [Navigator] from any screen without threading it through every composable. */
 val LocalNavigator = compositionLocalOf<Navigator> { error("No Navigator provided") }
@@ -152,8 +156,15 @@ private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
     // ── Pushed destinations ─────────────────────────────────────────────────────
 
     entry<ReplayScreenRoute> { key ->
-        val viewModel = koinViewModel<ReplayViewModel>(parameters = { parametersOf(key.witnessId) })
-        ReplayScreen(viewModel = viewModel, onBack = { navigator.goBack() })
+        // Koin parameters are non-null: a negative step means "no initial step".
+        val viewModel = koinViewModel<ReplayViewModel>(parameters = { parametersOf(key.witnessId, key.initialStep ?: NO_STEP) })
+        ReplayScreen(
+            viewModel = viewModel,
+            onBack = { navigator.goBack() },
+            onAskDetective = { caseId, witnessId ->
+                navigator.navigate(AgentRunScreenRoute(runId = "", caseId = caseId, witnessId = witnessId, agentKind = AgentKind.DETECTIVE.id))
+            },
+        )
     }
 
     entry<DebriefScreenRoute> { key ->
@@ -202,12 +213,14 @@ private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
 
     entry<AgentRunScreenRoute> { key ->
         // Koin parameters are non-null: an empty case id means "open the stored run".
-        val viewModel = koinViewModel<AgentRunViewModel>(parameters = { parametersOf(key.runId, key.caseId.orEmpty()) })
+        val viewModel = koinViewModel<AgentRunViewModel>(
+            parameters = { parametersOf(key.runId, key.caseId.orEmpty(), key.witnessId.orEmpty(), key.agentKind.orEmpty()) },
+        )
         val router = rememberInspectorRouter()
         AgentRunScreen(
             viewModel = viewModel,
             onBack = { navigator.goBack() },
-            onOpenReplay = { router.open(ReplayScreenRoute(it)) },
+            onOpenReplay = { witnessId, step -> router.open(ReplayScreenRoute(witnessId, step)) },
             onShowBench = { router.showBench() },
         )
     }

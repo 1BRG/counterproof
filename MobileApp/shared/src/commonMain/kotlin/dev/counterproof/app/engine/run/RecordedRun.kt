@@ -1,17 +1,24 @@
 package dev.counterproof.app.engine.run
 
 import dev.counterproof.app.engine.casefile.CompiledCase
+import dev.counterproof.app.engine.kite.ast.KiteType
 import dev.counterproof.app.engine.kite.compile.Chunk
 import dev.counterproof.app.engine.probe.ContractResult
 import dev.counterproof.app.engine.probe.Probe
 import dev.counterproof.app.engine.slice.BackwardSlicer
 import dev.counterproof.app.engine.slice.DependenceGraph
 import dev.counterproof.app.engine.slice.Slice
+import dev.counterproof.app.engine.slice.WatchRef
+import dev.counterproof.app.engine.util.Bits
+import dev.counterproof.app.engine.vm.HeapObject
+import dev.counterproof.app.engine.vm.trace.ChunkFlow
 import dev.counterproof.app.engine.vm.trace.DepRecorder
 import dev.counterproof.app.engine.vm.trace.KeyframeRing
 import dev.counterproof.app.engine.vm.trace.LaneTrace
+import dev.counterproof.app.engine.vm.trace.RecordedWrite
 import dev.counterproof.app.engine.vm.trace.StepLog
 import dev.counterproof.app.engine.vm.trace.StepSnapshot
+import dev.counterproof.app.engine.vm.trace.ValueFormat
 
 /**
  * One lane recorded at `RecordLevel.Forensic` (blueprint Sections 3.2 and 4.4).
@@ -77,12 +84,104 @@ class RecordedLane internal constructor(
         return out.toLongArray()
     }
 
+    /**
+     * The last [limit] writes (ascending by step, at most one per step: the step's final write) to the location [label]
+     * names at the end of [upToStep]: a local of that step's function (`mid`) or an array, list or `IntMap` cell
+     * (`a[3]`, `a[i]`, `m[7]`), each as `(step, value written)`. A bulk change of the cell's container (`sort`, `fill`,
+     * `reverse`, `clear`, `removeLast`) counts as a write of the cell's value after that step (`(removed)` when the cell
+     * no longer exists). Empty when the run is not scrubbable, [label] names nothing writable there, or nothing wrote it.
+     *
+     * Read-only: it seeks the recording and never runs the VM past it, so fuel, steps and trace hashes are untouched.
+     */
+    fun recentWrites(label: String, upToStep: Long, limit: Int = 5): List<Pair<Long, String>> {
+        val forensic = trace.forensic ?: return emptyList()
+        if (limit <= 0 || upToStep < 1) return emptyList()
+        val upTo = upToStep.coerceAtMost(steps).toInt()
+        if (upTo < 1) return emptyList()
+        val paused = trace.pause(upTo.toLong()) ?: return emptyList()
+        val flow = trace.flow
+        val snapshot = StepSnapshot.of(paused.step, chunk, flow, paused.state, forensic, paused.trap, paused.pc)
+        val ref = snapshot.resolve(label) ?: return emptyList()
+        val fn = chunk.functions.indexOfFirst { it.name == snapshot.functionName }
+        val heap = paused.state.heap
+        val boolCells = ref is WatchRef.HeapCell && ref.handle in 0 until heap.size && heap[ref.handle] is HeapObject.Bools
+        val out = ArrayList<Pair<Long, String>>(limit)
+        var k = upTo
+        while (k >= 1 && out.size < limit) {
+            val writes = forensic.writesOf(k)
+            for (i in writes.indices.reversed()) {
+                val w = writes[i]
+                val value = when (ref) {
+                    is WatchRef.Local -> localWrite(w, ref, fn, flow, k)
+                    is WatchRef.HeapCell -> cellWrite(w, ref, k, boolCells)
+                } ?: continue
+                out += k.toLong() to value
+                break
+            }
+            k--
+        }
+        out.reverse()
+        return out
+    }
+
+    private fun localWrite(w: RecordedWrite, ref: WatchRef.Local, fn: Int, flow: ChunkFlow, step: Int): String? {
+        if (w.locationClass != LOCAL_CLASS || w.pc < 0 || w.slot != ref.slot || fn < 0) return null
+        if (flow.functionOf(w.pc) != fn) return null
+        val info = flow.localStoredAt(fn, w.slot, w.pc) ?: return null
+        if (info.name != ref.name) return null
+        val type = info.type
+        if (type == null || type in StepSnapshot.PRIMITIVES) return primitiveText(type, w.value)
+        val state = trace.pause(step.toLong())?.state ?: return w.value.toString()
+        return ValueFormat.format(type, w.value, state)
+    }
+
+    private fun cellWrite(w: RecordedWrite, ref: WatchRef.HeapCell, step: Int, boolCells: Boolean): String? {
+        val cls = w.locationClass.toLong()
+        if (cls == LOCAL_CLASS.toLong() || w.location == DepRecorder.LOC_RETURN || w.handle != ref.handle) return null
+        return when (cls) {
+            DepRecorder.LOC_MAP -> if (Bits.hi(w.value) == ref.index) Bits.lo(w.value).toString() else null
+
+            DepRecorder.LOC_ARRAY, DepRecorder.LOC_LIST -> when {
+                w.index != (ref.index and 0xFFFFFF) -> null
+                boolCells -> (w.value != 0L).toString()
+                else -> w.value.toString()
+            }
+
+            DepRecorder.LOC_BULK -> cellAfter(ref, step)
+
+            else -> null
+        }
+    }
+
+    /** The cell's value at the end of [step] (after a bulk change of its container). */
+    private fun cellAfter(ref: WatchRef.HeapCell, step: Int): String? {
+        val heap = trace.pause(step.toLong())?.state?.heap ?: return null
+        if (ref.handle !in 0 until heap.size) return null
+        return when (val obj = heap[ref.handle]) {
+            is HeapObject.Ints -> obj.a.getOrNull(ref.index)?.toString() ?: REMOVED
+            is HeapObject.Longs -> obj.a.getOrNull(ref.index)?.toString() ?: REMOVED
+            is HeapObject.Bools -> obj.a.getOrNull(ref.index)?.toString() ?: REMOVED
+            is HeapObject.ListObj -> if (ref.index in 0 until obj.size) obj.data[ref.index].toString() else REMOVED
+            is HeapObject.IntMapObj -> if (obj.map.containsKey(ref.index)) obj.map.get(ref.index, 0).toString() else REMOVED
+            else -> null
+        }
+    }
+
     internal fun withCriterion(step: Int): RecordedLane = RecordedLane(lane, run, trace, lineHeat, step)
 
     override fun toString(): String = "RecordedLane($lane, ${run.valueText}, steps=$steps, scrubbable=$scrubbable)"
 
     internal companion object {
         private val LOCAL_CLASS = (DepRecorder.LOC_LOCAL ushr 56).toInt()
+        private const val REMOVED = "(removed)"
+
+        /** A primitive slot value as `ValueFormat` prints it: `3`, `true`, `'c'`. */
+        private fun primitiveText(type: KiteType?, raw: Long): String = when (type) {
+            KiteType.Boolean -> (raw != 0L).toString()
+            KiteType.Char -> "'${raw.toInt().toChar()}'"
+            KiteType.Unit -> "Unit"
+            else -> raw.toString()
+        }
 
         fun of(lane: Int, trace: LaneTrace, sourceLines: Int): RecordedLane {
             val counts = trace.lineCounts

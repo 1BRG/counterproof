@@ -261,13 +261,15 @@ private val presentationModule = module {
     viewModel { DocketViewModel(cases = get(), settings = get(), benchSession = get()) }
     viewModel { LedgerViewModel(ratings = get(), sessions = get(), capsules = get(), suites = get(), cases = get()) }
     viewModel { LabViewModel(runs = get(), settings = get(), cases = get(), benchSession = get()) }
-    viewModel { (witnessId: String) ->
+    // A negative initial step (Koin parameters are non-null) opens Replay at its default playhead.
+    viewModel { (witnessId: String, initialStep: Long) ->
         ReplayViewModel(
             witnessId = witnessId,
             witnesses = get(),
             cases = get(),
             engine = get(),
             engineDispatcher = Dispatchers.Default,
+            initialStep = initialStep.takeIf { it >= 0 },
         )
     }
 
@@ -347,11 +349,14 @@ private val presentationModule = module {
     // Settings: provider, keys (masked), the Ollama test (Koko's Ktor client), Bench preferences, Delete all data.
     viewModel { SettingsViewModel(settings = get(), clearUserData = get(), httpClient = get()) }
 
-    // One agent run: a stored run (runId) or a fresh Adversary launch on a case (empty runId, caseId).
-    viewModel { (runId: String, caseId: String) ->
+    // One agent run: a stored run (runId) or a fresh launch on a case (empty runId, caseId): the Detective on witnessId
+    // when agentKind is "detective", else the Adversary.
+    viewModel { (runId: String, caseId: String, witnessId: String, agentKind: String) ->
         AgentRunViewModel(
             runId = runId,
             caseId = caseId.ifEmpty { null },
+            witnessId = witnessId.ifEmpty { null },
+            agentKind = agentKind.ifEmpty { null },
             runAgent = get(),
             runs = get(),
             cases = get(),

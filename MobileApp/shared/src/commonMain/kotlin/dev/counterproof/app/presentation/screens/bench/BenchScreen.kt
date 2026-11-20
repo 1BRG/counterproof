@@ -98,7 +98,7 @@ fun BenchScreen(
                     },
                 )
 
-                is BenchEffect.OpenReplay -> navigator.navigate(ReplayScreenRoute(effect.witnessId))
+                is BenchEffect.OpenReplay -> navigator.navigate(ReplayScreenRoute(effect.witnessId, effect.initialStep))
 
                 is BenchEffect.OpenRulings -> navigator.navigate(RulingsScreenRoute(effect.caseId))
 

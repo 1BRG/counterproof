@@ -14,8 +14,28 @@ data class AgentRunDetail(
     val finalOutput: String,
     /** Whether the agent saw de-identified sources. */
     val deidentified: Boolean,
-    /** The witness this run stored (live Adversary runs that found one), or null. */
+    /**
+     * The witness this run stored (live Adversary runs that found one) or examined (Detective runs, when a stored
+     * witness of the case has the same probe), or null.
+     */
     val witnessId: String?,
+    /** A Detective run's accepted report, or null. */
+    val report: AgentDetectiveReport? = null,
+)
+
+/** One verified fact of a Detective report: a VM [step], a source [line] (as the Bench shows it) and what was observed. */
+data class AgentEvidenceItem(val step: Long, val line: Int, val claim: String)
+
+/**
+ * A Detective's accepted report: the faulty [lane], its [rootCauseLine], a [summary], the [evidence] and the
+ * [suggestedFix]. Every line is numbered as the Bench and Replay show the lane's source (directives removed).
+ */
+data class AgentDetectiveReport(
+    val lane: Int,
+    val rootCauseLine: Int,
+    val summary: String,
+    val evidence: List<AgentEvidenceItem>,
+    val suggestedFix: String,
 )
 
 /** Model turn [index] (1-based): its text, if any, and the tools it called. */

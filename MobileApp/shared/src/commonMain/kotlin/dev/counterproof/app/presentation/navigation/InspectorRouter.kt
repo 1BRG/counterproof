@@ -39,7 +39,7 @@ class InspectorRouter(
         fun requestFor(route: ScreenRoute): InspectorRequest? = when (route) {
             is DebriefScreenRoute -> InspectorRequest.Debrief(route.sessionId)
             is CapsuleScreenRoute -> route.capsuleId.takeIf { it.isNotEmpty() }?.let { InspectorRequest.Capsule(it) }
-            is ReplayScreenRoute -> InspectorRequest.Replay(route.witnessId)
+            is ReplayScreenRoute -> InspectorRequest.Replay(route.witnessId, route.initialStep)
             is RulingsScreenRoute -> InspectorRequest.Rulings(route.caseId)
             is TunnelScreenRoute -> InspectorRequest.Tunnel(route.caseId)
             else -> null

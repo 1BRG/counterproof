@@ -37,8 +37,10 @@ import dev.counterproof.app.designsystem.components.ScreenWithToolbar
 import dev.counterproof.app.designsystem.generated.resources.UiRes
 import dev.counterproof.app.designsystem.generated.resources.ic_back
 import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.domain.model.AgentKind
 import dev.counterproof.app.domain.model.SessionOutcome
 import dev.counterproof.app.generated.resources.Res
+import dev.counterproof.app.generated.resources.debrief_ask_detective
 import dev.counterproof.app.generated.resources.debrief_bout
 import dev.counterproof.app.generated.resources.debrief_bout_vs
 import dev.counterproof.app.generated.resources.debrief_compare_equal
@@ -75,6 +77,7 @@ import dev.counterproof.app.generated.resources.rulings_matched_truth
 import dev.counterproof.app.generated.resources.rulings_missed_truth
 import dev.counterproof.app.presentation.components.bench.GradeChip
 import dev.counterproof.app.presentation.components.common.MonoText
+import dev.counterproof.app.presentation.navigation.AgentRunScreenRoute
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.navigation.BoutScreenRoute
 import dev.counterproof.app.presentation.navigation.CapsuleScreenRoute
@@ -159,6 +162,14 @@ internal fun rememberDebriefShell(
                 is DebriefEffect.OpenBout -> {
                     leave()
                     navigator.navigate(BoutScreenRoute(effect.caseId, effect.proberId))
+                }
+
+                // The Detective's run is always pushed.
+                is DebriefEffect.OpenDetective -> {
+                    leave()
+                    navigator.navigate(
+                        AgentRunScreenRoute(runId = "", caseId = effect.caseId, witnessId = effect.witnessId, agentKind = AgentKind.DETECTIVE.id),
+                    )
                 }
 
                 DebriefEffect.ShowBench -> showBench()
@@ -403,6 +414,13 @@ private fun Actions(state: DebriefUiState, onUiEvent: (DebriefUiEvent) -> Unit) 
         OutlinedButton(onClick = { onUiEvent(DebriefUiEvent.StartBout) }, enabled = state.canBout, modifier = touch) {
             val label = state.boutOpponentName?.let { stringResource(Res.string.debrief_bout_vs, it) } ?: stringResource(Res.string.debrief_bout)
             Text(label, style = MonoType.value, color = if (state.canBout) BenchTokens.TextPrimary else BenchTokens.TextMuted)
+        }
+        OutlinedButton(onClick = { onUiEvent(DebriefUiEvent.AskDetective) }, enabled = state.canAskDetective, modifier = touch) {
+            Text(
+                stringResource(Res.string.debrief_ask_detective),
+                style = MonoType.value,
+                color = if (state.canAskDetective) BenchTokens.TextPrimary else BenchTokens.TextMuted,
+            )
         }
     }
 }

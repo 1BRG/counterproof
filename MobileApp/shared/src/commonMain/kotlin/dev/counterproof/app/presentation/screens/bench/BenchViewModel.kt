@@ -739,7 +739,7 @@ class BenchViewModel(
         // The Trace tab replays only this Bench's own witness. Another one (a Debrief opened from the Ledger for a
         // different case or session) gets the pushed Replay screen instead of this case's trace.
         if (request is InspectorRequest.Replay && _uiState.value.witness?.id != request.witnessId) {
-            _effects.trySend(BenchEffect.OpenReplay(request.witnessId))
+            _effects.trySend(BenchEffect.OpenReplay(request.witnessId, request.initialStep))
             return
         }
         // Likewise the Rulings tab holds the Bench's own Arbitrate case; another case's Rulings are pushed.
@@ -761,6 +761,8 @@ class BenchViewModel(
                 is InspectorRequest.Tunnel -> it.copy(inspector = InspectorTab.Tunnel)
             }
         }
+        // A Detective evidence link on this Bench's own witness moves the Trace tab's playhead to its step.
+        if (request is InspectorRequest.Replay && request.initialStep != null) withOpen { it.trace.seek(request.initialStep) }
     }
 
     // ── Helpers ─────────────────────────────────────────────────────────────────

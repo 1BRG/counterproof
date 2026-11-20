@@ -2,6 +2,7 @@ package dev.counterproof.app.presentation.screens.agentrun
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,8 +38,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -52,11 +55,14 @@ import dev.counterproof.app.designsystem.components.ScreenWithToolbar
 import dev.counterproof.app.designsystem.generated.resources.UiRes
 import dev.counterproof.app.designsystem.generated.resources.ic_back
 import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.domain.model.AgentDetectiveReport
+import dev.counterproof.app.domain.model.AgentEvidenceItem
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.agent_run_bundled
 import dev.counterproof.app.generated.resources.agent_run_calls
 import dev.counterproof.app.generated.resources.agent_run_checking
 import dev.counterproof.app.generated.resources.agent_run_deidentified
+import dev.counterproof.app.generated.resources.agent_run_evidence_row
 import dev.counterproof.app.generated.resources.agent_run_export
 import dev.counterproof.app.generated.resources.agent_run_graph_title
 import dev.counterproof.app.generated.resources.agent_run_live_recorded
@@ -71,6 +77,10 @@ import dev.counterproof.app.generated.resources.agent_run_probes_empty
 import dev.counterproof.app.generated.resources.agent_run_probes_summary
 import dev.counterproof.app.generated.resources.agent_run_probes_title
 import dev.counterproof.app.generated.resources.agent_run_replay
+import dev.counterproof.app.generated.resources.agent_run_report_evidence
+import dev.counterproof.app.generated.resources.agent_run_report_fix
+import dev.counterproof.app.generated.resources.agent_run_report_root_cause
+import dev.counterproof.app.generated.resources.agent_run_report_title
 import dev.counterproof.app.generated.resources.agent_run_run_live
 import dev.counterproof.app.generated.resources.agent_run_running
 import dev.counterproof.app.generated.resources.agent_run_stale_last
@@ -113,18 +123,22 @@ object AgentRunTags {
     const val STOP = "agent_run_stop"
     const val EXPORT = "agent_run_export"
     const val OPEN_WITNESS = "agent_run_open_witness"
+    const val REPORT = "agent_run_report"
+
+    /** The evidence row citing [step]. */
+    fun evidence(step: Long): String = "agent_run_evidence_$step"
 }
 
 /**
  * The pushed agent run route. The shell wires FileKit's saver for Export recording (`.json`), the view model's
- * effects ([onOpenReplay] for a stored witness, [onShowBench] when the case was opened on the Bench instead) and
- * messages as snackbars.
+ * effects ([onOpenReplay] for a stored witness, at a Detective evidence step when one is given; [onShowBench] when the
+ * case was opened on the Bench instead) and messages as snackbars.
  */
 @Composable
 fun AgentRunScreen(
     viewModel: AgentRunViewModel,
     onBack: () -> Unit,
-    onOpenReplay: (witnessId: String) -> Unit,
+    onOpenReplay: (witnessId: String, step: Long?) -> Unit,
     onShowBench: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -166,7 +180,7 @@ fun AgentRunScreen(
                     saver.launch(suggestedName = effect.fileName, defaultExtension = RECORDING_EXTENSION)
                 }
 
-                is AgentRunEffect.OpenReplay -> openReplay(effect.witnessId)
+                is AgentRunEffect.OpenReplay -> openReplay(effect.witnessId, effect.step)
 
                 is AgentRunEffect.OpenCaseOnBench -> showBench()
 
@@ -194,8 +208,8 @@ fun AgentRunScreen(
 
 /**
  * Pure overload for `@Preview`, the `10-agent` store screenshot and headless UI tests. Compact is one scrolling column;
- * Medium and Expanded put the header, actions, [StrategyGraphView], reproduction badge and probes on the left and the
- * transcript on the right.
+ * Medium and Expanded put the header, actions, a Detective's report, [StrategyGraphView], reproduction badge and probes
+ * on the left and the transcript on the right.
  */
 @Composable
 fun AgentRunScreen(
@@ -261,6 +275,7 @@ fun AgentRunScreen(
 private fun ColumnScope.OverviewColumn(state: AgentRunUiState, header: AgentRunHeaderUi, onUiEvent: (AgentRunUiEvent) -> Unit) {
     HeaderCard(state, header)
     ActionBar(state, onUiEvent)
+    state.report?.let { DetectiveReportCard(it, onUiEvent) }
     SectionTitle(stringResource(Res.string.agent_run_graph_title))
     StrategyGraphView(
         activeNode = state.activeNode,
@@ -378,6 +393,58 @@ private fun ActionBar(state: AgentRunUiState, onUiEvent: (AgentRunUiEvent) -> Un
 private fun ActionButton(text: String, tag: String, enabled: Boolean, onClick: () -> Unit) {
     OutlinedButton(onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = BenchTokens.MinTouch).testTag(tag)) {
         Text(text, style = MonoType.value, color = if (enabled) BenchTokens.TextPrimary else BenchTokens.TextMuted)
+    }
+}
+
+/**
+ * A Detective's verified report: the root-cause line, the summary, the suggested fix and the evidence, each row a link
+ * ([AgentRunUiEvent.OpenEvidence]) that opens the witness in Replay at the cited step.
+ */
+@Composable
+private fun DetectiveReportCard(report: AgentDetectiveReport, onUiEvent: (AgentRunUiEvent) -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .border(1.dp, LaneColors.of(2).copy(alpha = 0.6f), shape)
+            .background(BenchTokens.SurfaceRaised, shape)
+            .semantics { contentDescription = "Detective report" }
+            .testTag(AgentRunTags.REPORT)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        SectionTitle(stringResource(Res.string.agent_run_report_title))
+        MonoText(
+            stringResource(Res.string.agent_run_report_root_cause, report.lane, report.rootCauseLine),
+            style = MonoType.value.copy(color = LaneColors.of(1)),
+            maxLines = 1,
+        )
+        Text(report.summary, style = MonoType.value.copy(color = BenchTokens.TextPrimary))
+        MonoText(stringResource(Res.string.agent_run_report_fix), style = MonoType.caption, maxLines = 1)
+        Text(report.suggestedFix, style = MonoType.value.copy(color = BenchTokens.TextPrimary))
+        MonoText(stringResource(Res.string.agent_run_report_evidence), style = MonoType.caption, maxLines = 1)
+        report.evidence.forEach { item -> EvidenceRow(item, onUiEvent) }
+    }
+}
+
+@Composable
+private fun EvidenceRow(item: AgentEvidenceItem, onUiEvent: (AgentRunUiEvent) -> Unit) {
+    val shape = RoundedCornerShape(8.dp)
+    val where = stringResource(Res.string.agent_run_evidence_row, item.step, item.line)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = BenchTokens.MinTouch)
+            .clip(shape)
+            .border(1.dp, BenchTokens.Grid, shape)
+            .clickable(role = Role.Button) { onUiEvent(AgentRunUiEvent.OpenEvidence(item.step)) }
+            .semantics(mergeDescendants = true) { contentDescription = "Evidence step ${item.step}" }
+            .testTag(AgentRunTags.evidence(item.step))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        MonoText(where, style = MonoType.caption.copy(color = LaneColors.of(0)), maxLines = 1)
+        Text(item.claim, style = MonoType.value.copy(color = BenchTokens.TextPrimary))
     }
 }
 
@@ -560,6 +627,14 @@ private fun AgentRunScreenCompactPreview() {
 private fun AgentRunScreenDesktopPreview() {
     AppTheme(isDarkMode = true) {
         AgentRunScreen(uiState = AgentRunPreviewData.desktopStored, onUiEvent = {}, windowClass = AppWindowClass.Expanded)
+    }
+}
+
+@Preview
+@Composable
+private fun AgentRunScreenDetectivePreview() {
+    AppTheme(isDarkMode = true) {
+        AgentRunScreen(uiState = AgentRunPreviewData.detectiveReport, onUiEvent = {}, windowClass = AppWindowClass.Compact)
     }
 }
 

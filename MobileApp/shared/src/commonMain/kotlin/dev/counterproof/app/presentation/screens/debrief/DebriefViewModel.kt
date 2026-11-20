@@ -51,7 +51,8 @@ import kotlin.math.roundToInt
  * [DebriefUiEvent.NextCase] opens the next unsolved case in corpus order (else the next case) through
  * [BenchSessionHolder]; [DebriefUiEvent.OpenReplay] asks the host to replay the witness; [DebriefUiEvent.Distill] asks
  * it to open Distill for the case; [DebriefUiEvent.StartBout] asks it to open a Bout on the case against the prober of
- * [roster] rated closest to your current Rigor (none on Arbitrate cases).
+ * [roster] rated closest to your current Rigor (none on Arbitrate cases); [DebriefUiEvent.AskDetective] asks it to start
+ * the Detective on the session's witness.
  *
  * Arbitrate sessions list their rulings from [rulings] (this session's, oldest first), each masked through
  * `Ruling.revealedIf` with `ArbitrateUseCase.revealsTruth`, so the stored truth never shows before the case is closed
@@ -93,6 +94,13 @@ class DebriefViewModel(
                 val caseId = s.caseId
                 val proberId = s.boutOpponentId
                 if (s.canBout && caseId != null && proberId != null) _effects.trySend(DebriefEffect.OpenBout(caseId, proberId))
+            }
+
+            DebriefUiEvent.AskDetective -> {
+                val s = _uiState.value
+                val caseId = s.caseId
+                val witnessId = s.witnessId
+                if (caseId != null && witnessId != null) _effects.trySend(DebriefEffect.OpenDetective(caseId, witnessId))
             }
 
             // Back is the host's.

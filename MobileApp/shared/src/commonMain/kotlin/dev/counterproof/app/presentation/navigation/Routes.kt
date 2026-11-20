@@ -37,10 +37,13 @@ data object LabScreenRoute : TopLevelScreenRoute
 
 // ── Pushed routes ──────────────────────────────────────────────────────────────
 
-/** Trace Replay of a stored witness's minimal probe (pushed on Compact and Medium; an Inspector tab on Expanded). */
+/**
+ * Trace Replay of a stored witness's minimal probe (pushed on Compact and Medium; an Inspector tab on Expanded). A
+ * non-null [initialStep] opens with the playhead on that step (a Detective evidence link).
+ */
 @Serializable
 @SerialName("Replay")
-data class ReplayScreenRoute(val witnessId: String) : ScreenRoute
+data class ReplayScreenRoute(val witnessId: String, val initialStep: Long? = null) : ScreenRoute
 
 /** The Debrief of a concluded Bench session (a sheet on Compact Bench, an Inspector tab on Expanded). */
 @Serializable
@@ -86,12 +89,18 @@ data class LineageScreenRoute(val caseId: String) : ScreenRoute
 data object SettingsScreenRoute : ScreenRoute
 
 /**
- * One agent run (pushed from the Lab). A non-empty [runId] opens that stored or bundled run, ready to inspect or Replay;
- * an empty [runId] with a [caseId] starts the Adversary on that case at once (live, or a replay of its newest stored run
- * when no provider is set up).
+ * One agent run (pushed from the Lab, Replay and the Debrief). A non-empty [runId] opens that stored or bundled run,
+ * ready to inspect or Replay. An empty [runId] with a [caseId] starts an agent on that case at once (live, or a replay
+ * of its newest stored run when no provider is set up): the Detective on [witnessId] when [agentKind] is `detective`,
+ * else the Adversary.
  */
 @Serializable
 @SerialName("AgentRun")
-data class AgentRunScreenRoute(val runId: String = "", val caseId: String? = null) : ScreenRoute
+data class AgentRunScreenRoute(
+    val runId: String = "",
+    val caseId: String? = null,
+    val witnessId: String? = null,
+    val agentKind: String? = null,
+) : ScreenRoute
 
 // Add new routes below — generate_screen.sh inserts here.

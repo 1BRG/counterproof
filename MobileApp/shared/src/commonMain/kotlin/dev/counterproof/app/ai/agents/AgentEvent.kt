@@ -1,5 +1,6 @@
 package dev.counterproof.app.ai.agents
 
+import dev.counterproof.app.domain.model.AgentDetectiveReport
 import dev.counterproof.app.engine.probe.InputSchema
 import dev.counterproof.app.engine.probe.Probe
 
@@ -32,6 +33,9 @@ sealed interface AgentEvent {
     data class ToolReturned(val ordinal: Int, val tool: String, val preview: String, val reproduced: Boolean?) : AgentEvent
 
     data class ProbeTried(val probe: Probe, val split: Boolean, val proximity: Float) : AgentEvent
+
+    /** `submit_report` accepted [report] (lines as the Bench shows them), live or in replay. */
+    data class ReportSubmitted(val report: AgentDetectiveReport) : AgentEvent
 
     data class Finished(val outcome: String, val runId: String, val reproduced: Int, val toolCalls: Int) : AgentEvent
 

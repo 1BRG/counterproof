@@ -9,6 +9,9 @@ import dev.counterproof.app.data.repository.AgentRunRepository
 import dev.counterproof.app.data.repository.SessionRepository
 import dev.counterproof.app.data.repository.WitnessRepository
 import dev.counterproof.app.domain.model.ActorKind
+import dev.counterproof.app.domain.model.AgentDetectiveReport
+import dev.counterproof.app.domain.model.AgentEvidenceItem
+import dev.counterproof.app.domain.model.AgentKind
 import dev.counterproof.app.domain.model.AgentOutcome
 import dev.counterproof.app.domain.model.AgentRun
 import dev.counterproof.app.domain.model.AgentRunDetail
@@ -54,15 +57,26 @@ class RunAgentUseCase(
             finalOutput = recording.finalOutput,
             deidentified = recording.deidentified,
             witnessId = witnessIdOf(run),
+            report = recording.report?.let { r ->
+                AgentDetectiveReport(
+                    lane = r.lane,
+                    rootCauseLine = r.rootCauseLine,
+                    summary = r.summary,
+                    evidence = r.evidence.map { AgentEvidenceItem(it.step, it.line, it.claim) },
+                    suggestedFix = r.suggestedFix,
+                )
+            },
         )
     }
 
     /**
-     * The witness [run] stored, or null. Only a live Adversary run that ended with a witness stores one: it is the
+     * The witness [run] stored or examined, or null. A Detective run examined a witness (see [detectiveWitnessOf]).
+     * Otherwise only a live Adversary run that ended with a witness stores one: it is the
      * earliest witness of the run's case, created at or after the run started, by an [ActorKind.AGENT] session of an
      * Adversary (the run's own model preferred). Bundled runs and replays never store a witness.
      */
     suspend fun witnessIdOf(run: AgentRun): String? {
+        if (run.agentKind == AgentKind.DETECTIVE) return detectiveWitnessOf(run)
         if (run.bundled || run.outcome != AgentOutcome.WITNESS) return null
         val exactActor = AgentRunner.actorId(run.model)
         val actorPrefix = AgentRunner.actorId("")
@@ -75,6 +89,20 @@ class RunAgentUseCase(
             }
             .minWithOrNull(compareBy<Triple<*, Boolean, Long>> { !it.second }.thenBy { it.third })
             ?.first
+            ?.id
+    }
+
+    /**
+     * The stored witness a Detective [run] examined: the case's newest witness whose minimal probe equals the probe the
+     * recording embeds, else (older recordings without one) the case's minimal witness. Null when the case has none, as
+     * on a fresh install replaying a bundled run.
+     */
+    private suspend fun detectiveWitnessOf(run: AgentRun): String? {
+        val probe = AgentRecordingJson.decodeOrNull(run.recordingJson)?.witnessProbe
+            ?: return witnesses.minimalForCase(run.caseId).getOrNull()?.id
+        return witnesses.observeByCase(run.caseId).first()
+            .filter { it.minimalProbe == probe }
+            .maxByOrNull { it.createdAt }
             ?.id
     }
 

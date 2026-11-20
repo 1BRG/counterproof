@@ -12,6 +12,8 @@ data class ReplayUiState(
     val loading: Boolean = true,
     val error: String? = null,
     val caseId: String? = null,
+    /** The replayed witness, once it is loaded. */
+    val witnessId: String? = null,
     val title: String = "",
     val statement: String = "",
     /** The replayed (minimal) probe, as literals: `[0, 0]`. */
@@ -23,6 +25,15 @@ data class ReplayUiState(
     val trace: TraceUi? = null,
 ) {
     val selectedLane: Int get() = trace?.selectedLane ?: lanes.firstOrNull()?.index ?: 0
+
+    /** The Detective can explain this witness once its case and trace are loaded. */
+    val canAskDetective: Boolean get() = caseId != null && witnessId != null && trace != null
+}
+
+/** One-off effects for the screen shell. */
+sealed interface ReplayEffect {
+    /** Start the Detective on [witnessId] of [caseId]. */
+    data class AskDetective(val caseId: String, val witnessId: String) : ReplayEffect
 }
 
 sealed interface ReplayUiEvent {
@@ -36,6 +47,9 @@ sealed interface ReplayUiEvent {
     data class HoverVar(val name: String?) : ReplayUiEvent
     data class Fork(val lane: Int, val slot: Int, val name: String, val newValue: Long) : ReplayUiEvent
     data object ClearFork : ReplayUiEvent
+
+    /** Ask the Detective to explain this witness ([ReplayEffect.AskDetective]). */
+    data object AskDetective : ReplayUiEvent
 
     /** Handled by the screen (navigation), never by the ViewModel. */
     data object Back : ReplayUiEvent

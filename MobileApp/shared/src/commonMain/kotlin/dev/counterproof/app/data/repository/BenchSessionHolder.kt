@@ -89,7 +89,9 @@ data class BenchFocus(val caseId: String, val lineagePair: Int? = null)
 sealed interface InspectorRequest {
     data class Debrief(val sessionId: String) : InspectorRequest
     data class Capsule(val capsuleId: String) : InspectorRequest
-    data class Replay(val witnessId: String) : InspectorRequest
+
+    /** Replay [witnessId], with the playhead on [initialStep] when it is set. */
+    data class Replay(val witnessId: String, val initialStep: Long? = null) : InspectorRequest
     data class Rulings(val caseId: String) : InspectorRequest
     data class Tunnel(val caseId: String) : InspectorRequest
 }

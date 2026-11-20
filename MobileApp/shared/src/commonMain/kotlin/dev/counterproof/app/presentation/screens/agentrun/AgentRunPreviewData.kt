@@ -1,5 +1,7 @@
 package dev.counterproof.app.presentation.screens.agentrun
 
+import dev.counterproof.app.domain.model.AgentDetectiveReport
+import dev.counterproof.app.domain.model.AgentEvidenceItem
 import dev.counterproof.app.domain.model.AgentKind
 import dev.counterproof.app.domain.model.AgentOutcome
 import dev.counterproof.app.presentation.components.agent.StrategyGraphNodes
@@ -108,5 +110,36 @@ object AgentRunPreviewData {
         canRunLive = true,
         witnessId = "w-1",
         isDesktop = true,
+    )
+
+    /** A Detective's verified report on the `longest-run` witness `[0, 0]` (lines as the Bench shows them). */
+    val report = AgentDetectiveReport(
+        lane = 0,
+        rootCauseLine = 5,
+        summary = "The Suspect treats equal neighbours as increasing: a[i] >= a[i - 1] holds for [0, 0], so the run grows to 2 where the Reference resets it to 1.",
+        evidence = listOf(
+            AgentEvidenceItem(3, 4, "i = 1: the loop compares a[1] with a[0]"),
+            AgentEvidenceItem(4, 5, "a[1] = 0 and a[0] = 0, so a[i] >= a[i - 1] is true and run grows to 2"),
+        ),
+        suggestedFix = "Compare strictly: if (a[i] > a[i - 1]).",
+    )
+
+    /** A stored Detective run with its report: the evidence rows link to Replay. */
+    val detectiveReport = verifiedReplay.copy(
+        header = header.copy(runId = "run-d1", agentKind = AgentKind.DETECTIVE, bundled = false, isReplay = false, deidentified = false, llmCalls = 6, toolCalls = 7),
+        transcript = listOf(
+            ModelTurn(1, "Reading the case, then the first divergence."),
+            ToolCall(1, "read_case", "{}", "case: Longest increasing run (REFUTE) · signature: fun solve(a: IntArray): Int", null, pending = false),
+            ToolCall(2, "first_divergence", "{}", "first divergence of lanes 0 and 1 · lane 0 (Suspect): step 4, line 5 · what: took different branches at line 5", null, pending = false),
+            ToolCall(3, "submit_report", """{"lane":0,"rootCauseLine":5}""", "ACCEPTED", null, pending = false),
+        ),
+        probes = emptyList(),
+        reproduced = 0,
+        replayChecks = 0,
+        toolCalls = 7,
+        replayVerified = null,
+        outcome = AgentOutcome.REPORT,
+        witnessId = "w-1",
+        report = report,
     )
 }

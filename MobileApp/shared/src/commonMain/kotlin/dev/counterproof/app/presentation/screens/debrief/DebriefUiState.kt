@@ -91,6 +91,9 @@ data class DebriefUiState(
     val rigorDelta: Int? get() = if (ratingBefore != null && ratingAfter != null) ratingAfter.rating - ratingBefore.rating else null
 
     val canReplay: Boolean get() = witnessId != null
+
+    /** The Detective explains the session's witness; it needs the witness and its case. */
+    val canAskDetective: Boolean get() = witnessId != null && caseId != null
     val canSeal: Boolean get() = witnessId != null && !sealing
 
     /** How your witness compares in size with the case's reference witness; null when either is missing. */
@@ -121,6 +124,9 @@ sealed interface DebriefUiEvent {
     /** Start a Bout on this case against the suggested prober ([DebriefEffect.OpenBout]). */
     data object StartBout : DebriefUiEvent
 
+    /** Ask the Detective to explain the session's witness ([DebriefEffect.OpenDetective]). */
+    data object AskDetective : DebriefUiEvent
+
     /** Close the sheet, pop the route, or leave the Inspector tab (handled by the host). */
     data object Back : DebriefUiEvent
 }
@@ -135,6 +141,9 @@ sealed interface DebriefEffect {
 
     /** Push the Bout route: [caseId] against prober [proberId]. */
     data class OpenBout(val caseId: String, val proberId: String) : DebriefEffect
+
+    /** Push the Agent run route with the Detective on [witnessId] of [caseId]. */
+    data class OpenDetective(val caseId: String, val witnessId: String) : DebriefEffect
 
     /** The next case is open on the Bench: dismiss the Debrief and show the Bench. */
     data object ShowBench : DebriefEffect

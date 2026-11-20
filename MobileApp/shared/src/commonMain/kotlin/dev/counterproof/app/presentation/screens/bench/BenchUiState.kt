@@ -288,7 +288,9 @@ sealed interface BenchEffect {
 
     /** Push the Capsule route; an empty [capsuleId] opens it in Import mode. */
     data class OpenCapsule(val capsuleId: String) : BenchEffect
-    data class OpenReplay(val witnessId: String) : BenchEffect
+
+    /** Push the Replay route for [witnessId], with the playhead on [initialStep] when it is set. */
+    data class OpenReplay(val witnessId: String, val initialStep: Long? = null) : BenchEffect
 
     /** Push the Rulings route of [caseId] (Compact and Medium, or a case that is not the Bench's). */
     data class OpenRulings(val caseId: String) : BenchEffect

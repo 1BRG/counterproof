@@ -14,6 +14,7 @@ class AgentSource private constructor(
     val text: String,
     private val originalLineCount: Int,
     private val direct: (Int) -> Int?,
+    private val reverse: (Int) -> Int?,
 ) {
     /** The lines of [text]. */
     val lines: List<String> = if (text.isEmpty()) emptyList() else text.trimEnd('\n').lines()
@@ -26,6 +27,9 @@ class AgentSource private constructor(
         for (line in originalLine - 1 downTo 1) direct(line)?.let { return it }
         return null
     }
+
+    /** The original line that display line [displayLine] of [text] came from, or null when it is outside [text]. */
+    fun originalLine(displayLine: Int): Int? = if (displayLine < 1 || displayLine > lines.size) null else reverse(displayLine)
 
     /** [text] with each line prefixed by its 1-based number (`3| code`). */
     fun numbered(): String = lines.withIndex().joinToString("\n") { (i, line) -> "${i + 1}| $line" }
@@ -46,12 +50,24 @@ class AgentSource private constructor(
                 visible += kept
                 displayOf[i] = visible.size
             }
-            return AgentSource(visible.joinToString("\n"), raw.size) { line -> displayOf[line - 1].takeIf { it > 0 } }
+            val originalOf = IntArray(visible.size)
+            for (i in displayOf.indices) if (displayOf[i] > 0) originalOf[displayOf[i] - 1] = i + 1
+            return AgentSource(
+                text = visible.joinToString("\n"),
+                originalLineCount = raw.size,
+                direct = { line -> displayOf[line - 1].takeIf { it > 0 } },
+                reverse = { line -> originalOf.getOrNull(line - 1)?.takeIf { it > 0 } },
+            )
         }
 
         private fun deidentified(source: String, deidentifier: Deidentifier): AgentSource {
             val printed = deidentifier.deidentifyWithLines(source)
-            return AgentSource(printed.text.trimEnd(), source.trimEnd().lines().size) { printed.displayLine(it) }
+            return AgentSource(
+                text = printed.text.trimEnd(),
+                originalLineCount = source.trimEnd().lines().size,
+                direct = { printed.displayLine(it) },
+                reverse = { printed.originalLine(it) },
+            )
         }
     }
 }

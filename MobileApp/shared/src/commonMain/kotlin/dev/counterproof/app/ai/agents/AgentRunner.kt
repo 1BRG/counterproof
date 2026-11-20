@@ -65,7 +65,10 @@ import kotlin.uuid.Uuid
  *   or found a witness it is also played as an [ActorKind.AGENT] session under `adversary:<model>`: its witness is
  *   stored and that actor's Rigor is rated against the case's Resilience like a person's session. The person's own
  *   Rigor, the case's Resilience and the case's closed state are never touched.
- * - Detective and Foundry requests report "not available yet" until they are wired.
+ * - [AgentRequest.Detective]: the witness's minimal probe is recorded forensically, then the Detective runs live like
+ *   the Adversary (or, with no provider, the newest stored Detective run of the case is replayed). The stored run embeds
+ *   the probe and the accepted report; nothing is rated and no session or witness is written.
+ * - Foundry requests report "not available yet" until they are wired.
  *
  * Nothing reaches the collector as an exception except cancellation: failures become [AgentEvent.Failed] with any API
  * key stripped from the message. The flow is cold; events are buffered without limit so tools never wait for the UI.
@@ -93,7 +96,7 @@ class AgentRunner(
             when (request) {
                 is AgentRequest.Adversary -> adversary(request.caseId, sink)
                 is AgentRequest.Replay -> replay(request.runId, sink)
-                is AgentRequest.Detective -> sink(AgentEvent.Failed(DETECTIVE_UNAVAILABLE))
+                is AgentRequest.Detective -> detective(request.caseId, request.witnessId, sink)
                 is AgentRequest.Foundry -> sink(AgentEvent.Failed(FOUNDRY_UNAVAILABLE))
             }
         } catch (e: CancellationException) {
@@ -109,27 +112,47 @@ class AgentRunner(
         val run = runs.get(runId).getOrThrow() ?: return sink(AgentEvent.Failed("There is no agent run $runId"))
         val recording = AgentRecordingJson.decodeOrNull(run.recordingJson)
             ?: return sink(AgentEvent.Failed("The recording of run $runId cannot be read"))
-        if (AgentKind.fromId(recording.agent) != AgentKind.ADVERSARY) {
-            return sink(AgentEvent.Failed("Replaying the ${recording.agent} is not available yet"))
-        }
+        val kind = AgentKind.fromId(recording.agent)?.takeIf { it == AgentKind.ADVERSARY || it == AgentKind.DETECTIVE }
+            ?: return sink(AgentEvent.Failed("Replaying the ${recording.agent} is not available yet"))
         val spec = cases.loadSpec(recording.caseId).getOrThrow()
             ?: return sink(AgentEvent.Failed("Case ${recording.caseId} of this run is not installed"))
         val case = compile(spec) ?: return sink(AgentEvent.Failed("Case ${recording.caseId} does not compile"))
+        // A Detective replays over the very witness it examined: the recording carries it (bundled runs have no stored
+        // witness), else the case's minimal stored witness.
+        val forensic = if (kind == AgentKind.DETECTIVE) {
+            val probe = recording.witnessProbe ?: witnesses.minimalForCase(recording.caseId).getOrThrow()?.minimalProbe
+                ?: return sink(AgentEvent.Failed("The recording of run $runId names no witness and case ${recording.caseId} has none stored"))
+            withContext(engineDispatcher) { engine.record(case, probe) }.takeIf { it.valid }
+                ?: return sink(AgentEvent.Failed(WITNESS_OUT_OF_CONTRACT))
+        } else {
+            null
+        }
         val deidentifier = if (recording.deidentified) deidentifierFor(spec) else null
         val ws = AgentWorkspace(engine, case, budgetFactory(), deidentifier, WorkspaceMode.Replay(recording), sink)
-        sink(AgentEvent.Started(AdversaryAgent.NAME, recording.provider, recording.model, replay = true))
+        ws.forensic = forensic
+        val agentName = if (kind == AgentKind.DETECTIVE) DetectiveAgent.NAME else AdversaryAgent.NAME
+        sink(AgentEvent.Started(agentName, recording.provider, recording.model, replay = true))
 
         val executor = ReplayPromptExecutor(recording, ws, replayPaceMs)
-        val agent = AdversaryAgent.build(executor, ModelCatalog.REPLAY_MODEL, ws)
+        val agent = if (kind == AgentKind.DETECTIVE) {
+            DetectiveAgent.build(executor, ModelCatalog.REPLAY_MODEL, ws)
+        } else {
+            AdversaryAgent.build(executor, ModelCatalog.REPLAY_MODEL, ws)
+        }
+        val done = { if (kind == AgentKind.DETECTIVE) ws.report != null else ws.acceptedWitness != null }
         val outcome = try {
             withContext(engineDispatcher) { agent.run(recording.input) }
-            if (ws.acceptedWitness != null) AgentOutcome.WITNESS else AgentOutcome.FAILED
+            if (done()) AgentOutcome.successOf(kind) else AgentOutcome.FAILED
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             // A live run that hit its model-call budget recorded every turn it got: the replay ends by exhausting them.
             val exhausted = executor.turnsServed >= recording.turns.size
-            if (exhausted && run.outcome == AgentOutcome.BUDGET) AgentOutcome.BUDGET else AgentOutcome.FAILED
+            when {
+                done() -> AgentOutcome.successOf(kind)
+                exhausted && run.outcome == AgentOutcome.BUDGET -> AgentOutcome.BUDGET
+                else -> AgentOutcome.FAILED
+            }
         }
         runs.save(run.copy(replayVerified = ws.allReproduced)).getOrThrow()
         sink(AgentEvent.Finished(outcome.name, run.id, ws.reproducedCount, ws.toolOrdinal))
@@ -208,6 +231,96 @@ class AgentRunner(
             )
             runs.save(run).getOrThrow()
             if (ws.probesTried > 0 || ws.acceptedWitness != null) settleSession(app, config, spec, ws, outcome)
+
+            if (failure != null) sink(AgentEvent.Failed(failure)) else sink(AgentEvent.Finished(outcome.name, run.id, 0, ws.toolOrdinal))
+        } finally {
+            // Each live executor owns an HTTP client: close it on every path, cancellation included.
+            live.executor.close()
+        }
+    }
+
+    /**
+     * The Detective on [witnessId] of [caseId]: the witness's minimal probe is recorded forensically before the agent
+     * starts, then the agent explains the split with the trace tools. The run is stored with the probe and the accepted
+     * report embedded in its recording; nothing is rated, and no session, witness, Rigor, Resilience or case state is
+     * written. Without a provider the newest stored Detective run of the case (preferring one on the same witness) is
+     * replayed instead.
+     */
+    private suspend fun detective(caseId: String, witnessId: String, sink: (AgentEvent) -> Unit) {
+        val app = settings.current()
+        val config = app.ai.toProviderConfig(isDesktop)
+        val witness = witnesses.get(witnessId).getOrThrow()?.takeIf { it.caseId == caseId }
+        if (config is AiProviderConfig.ReplayOnly) {
+            val stored = runs.observeByCase(caseId).first().filter { it.agentKind == AgentKind.DETECTIVE }
+            val sameWitness = witness?.let { w -> stored.firstOrNull { AgentRecordingJson.decodeOrNull(it.recordingJson)?.witnessProbe == w.minimalProbe } }
+            val chosen = sameWitness ?: stored.firstOrNull() ?: return sink(AgentEvent.Failed(NO_PROVIDER_DETECTIVE))
+            return replay(chosen.id, sink)
+        }
+        if (witness == null) return sink(AgentEvent.Failed("Witness $witnessId of case $caseId was not found"))
+        val spec = cases.loadSpec(caseId).getOrThrow() ?: return sink(AgentEvent.Failed("Case $caseId is not installed"))
+        val case = compile(spec) ?: return sink(AgentEvent.Failed("Case $caseId does not compile"))
+        val probe = witness.minimalProbe
+        val forensic = withContext(engineDispatcher) { engine.record(case, probe) }
+        if (!forensic.valid) return sink(AgentEvent.Failed(WITNESS_OUT_OF_CONTRACT))
+        val keys = storedKeys(app) + listOfNotNull((config as? AiProviderConfig.Cloud)?.apiKey?.takeIf { it.isNotBlank() })
+        val live = try {
+            executors.create(config)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return sink(AgentEvent.Failed(safeMessage(e, keys)))
+        } ?: return sink(AgentEvent.Failed(NO_PROVIDER_DETECTIVE))
+
+        try {
+            val deidentifier = if (Deidentifier.enabledFor(config, app.ai.deidentify)) deidentifierFor(spec) else null
+            val ws = AgentWorkspace(engine, case, budgetFactory(), deidentifier, WorkspaceMode.Live, sink)
+            ws.forensic = forensic
+            val startedAt = clock()
+            sink(AgentEvent.Started(DetectiveAgent.NAME, config.providerId, live.model.id, replay = false))
+            val agent = DetectiveAgent.build(RecordingPromptExecutor(live.executor, ws), live.model, ws)
+
+            var finalOutput = ""
+            var failure: String? = null
+            val outcome = try {
+                finalOutput = withContext(engineDispatcher) { agent.run(DetectiveAgent.INPUT) }
+                if (ws.report != null) AgentOutcome.REPORT else AgentOutcome.FAILED
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                when {
+                    ws.report != null -> AgentOutcome.REPORT
+
+                    e.causeOf<AgentBudgetExceeded>() != null -> AgentOutcome.BUDGET
+
+                    else -> {
+                        failure = safeMessage(e, keys)
+                        AgentOutcome.FAILED
+                    }
+                }
+            }
+
+            if (failure != null && ws.recordedTurns.isEmpty()) return sink(AgentEvent.Failed(failure))
+
+            val recording = ws.buildRecording(DetectiveAgent.NAME, config.providerId, live.model.id, DetectiveAgent.INPUT, finalOutput, witnessProbe = probe)
+            val run = AgentRun(
+                id = newId(),
+                caseId = case.id,
+                agentKind = AgentKind.DETECTIVE,
+                provider = config.providerId,
+                model = live.model.id,
+                recordingJson = AgentRecordingJson.encode(recording),
+                outcome = outcome,
+                llmCalls = recording.turns.size,
+                toolCalls = ws.toolOrdinal,
+                inputTokens = recording.inputTokens,
+                outputTokens = recording.outputTokens,
+                durationMs = (clock() - startedAt).coerceAtLeast(0L),
+                bundled = false,
+                deidentified = deidentifier != null,
+                replayVerified = null,
+                startedAt = startedAt,
+            )
+            runs.save(run).getOrThrow()
 
             if (failure != null) sink(AgentEvent.Failed(failure)) else sink(AgentEvent.Finished(outcome.name, run.id, 0, ws.toolOrdinal))
         } finally {
@@ -302,7 +415,9 @@ class AgentRunner(
         const val PLATFORM_ANDROID = "android"
         const val MILLIS_PER_DAY: Long = 86_400_000L
         const val REDACTED = "••••"
-        const val DETECTIVE_UNAVAILABLE = "The Detective is not available yet"
+        const val WITNESS_OUT_OF_CONTRACT = "The witness is Out of Contract; there is nothing to explain."
+        const val NO_PROVIDER_DETECTIVE = "No AI provider is set up and this case has no recorded Detective run to replay. " +
+            "Add an API key or an Ollama model in Settings."
         const val FOUNDRY_UNAVAILABLE = "The Foundry is not available yet"
         const val NO_PROVIDER = "No AI provider is set up and this case has no recorded Adversary run to replay. " +
             "Add an API key or an Ollama model in Settings."

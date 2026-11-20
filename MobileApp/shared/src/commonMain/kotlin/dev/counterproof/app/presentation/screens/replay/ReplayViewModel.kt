@@ -14,9 +14,12 @@ import dev.counterproof.app.presentation.screens.replay.state.TraceController
 import dev.counterproof.app.presentation.screens.replay.state.TraceLaneSpec
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -25,6 +28,8 @@ import kotlinx.coroutines.withContext
  * Trace Replay of witness [witnessId] (blueprint Section 7.1): loads the witness, compiles its case and records its
  * minimal probe forensically on [engineDispatcher]; the [TraceController] then owns seeking, the Slice, hovering,
  * forks and playback. A sealed lane of an open case keeps its source and locals hidden; its waveform still draws.
+ * A non-null [initialStep] (a Detective evidence link) moves the playhead to that step once the trace is loaded.
+ * [ReplayUiEvent.AskDetective] asks the shell to start the Detective on this witness ([ReplayEffect.AskDetective]).
  */
 class ReplayViewModel(
     private val witnessId: String,
@@ -32,9 +37,13 @@ class ReplayViewModel(
     private val cases: CaseRepository,
     private val engine: BenchEngine,
     private val engineDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val initialStep: Long? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(ReplayUiState())
     val uiState: StateFlow<ReplayUiState> = _uiState.asStateFlow()
+
+    private val _effects = Channel<ReplayEffect>(Channel.BUFFERED)
+    val effects: Flow<ReplayEffect> = _effects.receiveAsFlow()
 
     private val trace = TraceController(engine, engineDispatcher, viewModelScope)
 
@@ -55,9 +64,17 @@ class ReplayViewModel(
             is ReplayUiEvent.HoverVar -> TraceAction.HoverVar(event.name)
             is ReplayUiEvent.Fork -> TraceAction.Fork(event.lane, event.slot, event.name, event.newValue)
             ReplayUiEvent.ClearFork -> TraceAction.ClearFork
+            ReplayUiEvent.AskDetective -> return askDetective()
             ReplayUiEvent.Back -> return // navigation is the screen's
         }
         trace.handle(action)
+    }
+
+    private fun askDetective() {
+        val state = _uiState.value
+        val caseId = state.caseId ?: return
+        if (!state.canAskDetective) return
+        _effects.trySend(ReplayEffect.AskDetective(caseId, witnessId))
     }
 
     private suspend fun load() {
@@ -109,6 +126,7 @@ class ReplayViewModel(
                 loading = false,
                 error = if (model == null) "The witness is Out of Contract; there is nothing to replay." else null,
                 caseId = compiled.id,
+                witnessId = witness.id,
                 title = compiled.manifest.title,
                 statement = compiled.manifest.statement,
                 witnessText = RunController.probeText(witness.minimalProbe),
@@ -117,6 +135,7 @@ class ReplayViewModel(
                 lanes = lanes,
             )
         }
+        if (model != null && initialStep != null) trace.seek(initialStep)
     }
 
     private fun fail(message: String) {
