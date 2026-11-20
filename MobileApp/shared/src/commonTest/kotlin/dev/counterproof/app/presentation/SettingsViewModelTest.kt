@@ -152,6 +152,7 @@ class SettingsViewModelTest {
         e.vm.onUiEvent(SettingsUiEvent.ProviderChanged(AiProviderKind.OPENAI))
         advanceUntilIdle()
         assertEquals(AiProviderKind.OPENAI, e.state.provider)
+        assertEquals("gpt-6.2-sol", e.state.defaultModel)
         assertEquals(ModelCatalog.defaultModelId(AiProviderKind.OPENAI), e.state.defaultModel)
         assertEquals(ModelCatalog.suggestions(AiProviderKind.OPENAI), e.state.modelSuggestions)
         assertEquals(AiProviderKind.OPENAI, e.settings.current().ai.provider)
@@ -164,6 +165,8 @@ class SettingsViewModelTest {
         advanceUntilIdle()
         assertEquals("", e.state.model)
         assertEquals("", e.settings.current().ai.model)
+        assertEquals("claude-sonnet-5-5", e.state.defaultModel)
+        assertEquals(listOf("claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5", "claude-fable-5-2"), e.state.modelSuggestions)
 
         e.vm.onUiEvent(SettingsUiEvent.DeidentifyToggled(false))
         advanceUntilIdle()

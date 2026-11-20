@@ -26,11 +26,12 @@ class LiveModel(val executor: PromptExecutor, val model: LLModel) {
  * Every client gets Koog's Ktor HTTP factory explicitly: Koog otherwise finds it through service loading, and the
  * Android artifact of `http-client-ktor` ships no service registration, so the lookup fails on Android.
  *
- * This is the only class an API key reaches after [dev.counterproof.app.data.repository.SettingsRepository].
+ * This is the only class an API key reaches after [dev.counterproof.app.data.repository.SettingsRepository]. [create] is
+ * open so tests can hand the agent runner a scripted executor without touching the network.
  */
-class ExecutorFactory {
+open class ExecutorFactory {
     /** Null means no live provider is configured; the caller falls back to replay. */
-    fun create(config: AiProviderConfig): LiveModel? {
+    open fun create(config: AiProviderConfig): LiveModel? {
         val client: LLMClient = when (config) {
             AiProviderConfig.ReplayOnly -> return null
 

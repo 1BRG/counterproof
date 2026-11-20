@@ -73,7 +73,7 @@ class ModelCatalogAndProviderTest {
             .toProviderConfig(isDesktop = false)
         assertIs<AiProviderConfig.Cloud>(cloud)
         assertEquals(key, cloud.apiKey)
-        assertEquals(OpenAIModels.Chat.GPT4o.id, cloud.modelId)
+        assertEquals("gpt-6.2-sol", cloud.modelId)
         assertEquals("openai", cloud.providerId)
 
         val custom = AiSettings(provider = AiProviderKind.ANTHROPIC, model = "claude-custom", keys = mapOf(AiProviderKind.ANTHROPIC to key))
@@ -96,10 +96,60 @@ class ModelCatalogAndProviderTest {
     }
 
     @Test
-    fun `known model ids resolve to koog constants and others to tool-calling custom models`() {
+    fun `the catalog offers the models active in november 2026, default first`() {
+        assertEquals(listOf("gemini-3.8-flash", "gemini-4-hydrogen", "gemini-4-neon", "gemini-3.5-flash-lite"), ModelCatalog.suggestions(AiProviderKind.GOOGLE))
+        assertEquals(listOf("claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5", "claude-fable-5-2"), ModelCatalog.suggestions(AiProviderKind.ANTHROPIC))
+        assertEquals(listOf("gpt-6.2-sol", "gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-astra"), ModelCatalog.suggestions(AiProviderKind.OPENAI))
+        assertEquals(
+            listOf("anthropic/claude-sonnet-5.5", "google/gemini-3.8-flash", "google/gemini-4-argon", "openai/gpt-6.2-sol", "openai/gpt-6-luna"),
+            ModelCatalog.suggestions(AiProviderKind.OPENROUTER),
+        )
+        // Ollama keeps Koog's own local models.
+        assertEquals(
+            listOf(OllamaModels.Meta.LLAMA_3_2.id, OllamaModels.Meta.LLAMA_3_2_3B.id, OllamaModels.Alibaba.QWEN_CODER_2_5_32B.id),
+            ModelCatalog.suggestions(AiProviderKind.OLLAMA),
+        )
+
+        assertEquals(1_000_000L, ModelCatalog.resolve(AiProviderKind.GOOGLE, "").contextLength)
+        assertEquals(1_000_000L, ModelCatalog.resolve(AiProviderKind.ANTHROPIC, "claude-opus-5-5").contextLength)
+        assertEquals(1_050_000L, ModelCatalog.resolve(AiProviderKind.OPENAI, "gpt-6-luna").contextLength)
+        assertEquals(1_000_000L, ModelCatalog.resolve(AiProviderKind.OPENROUTER, "").contextLength)
+        for (kind in AiProviderKind.cloud) {
+            assertEquals(ModelCatalog.providerOf(kind), ModelCatalog.resolve(kind, "").provider, "$kind")
+        }
+    }
+
+    @Test
+    fun `anthropic omits tool choice and temperature, openai omits temperature, curated and custom alike`() {
+        val anthropic = listOf(ModelCatalog.resolve(AiProviderKind.ANTHROPIC, ""), ModelCatalog.resolve(AiProviderKind.ANTHROPIC, "claude-custom-9"))
+        for (model in anthropic) {
+            val caps = model.capabilities.orEmpty()
+            assertFalse(LLMCapability.ToolChoice in caps, model.id)
+            assertFalse(LLMCapability.Temperature in caps, model.id)
+            assertTrue(LLMCapability.Tools in caps && LLMCapability.Completion in caps, model.id)
+        }
+        val openai = listOf(ModelCatalog.resolve(AiProviderKind.OPENAI, ""), ModelCatalog.resolve(AiProviderKind.OPENAI, "gpt-custom"))
+        for (model in openai) {
+            val caps = model.capabilities.orEmpty()
+            assertFalse(LLMCapability.Temperature in caps, model.id)
+            assertTrue(LLMCapability.ToolChoice in caps, model.id)
+            assertTrue(LLMCapability.OpenAIEndpoint.Completions in caps, "Koog's OpenAI client needs an endpoint: ${model.id}")
+        }
+        val google = ModelCatalog.resolve(AiProviderKind.GOOGLE, "").capabilities.orEmpty()
+        assertTrue(LLMCapability.Temperature in google && LLMCapability.ToolChoice in google)
+        val routed = ModelCatalog.resolve(AiProviderKind.OPENROUTER, "").capabilities.orEmpty()
+        assertTrue(LLMCapability.Temperature in routed && LLMCapability.OpenAIEndpoint.Completions in routed)
+    }
+
+    @Test
+    fun `known model ids resolve to catalog models, legacy ids to koog constants, others to tool-calling custom models`() {
+        assertEquals("claude-sonnet-5-5", ModelCatalog.resolve(AiProviderKind.ANTHROPIC, "").id)
+        assertEquals(ModelCatalog.cloudModel(AiProviderKind.OPENAI, "gpt-6.2-sol", ModelCatalog.OPENAI_CONTEXT), ModelCatalog.resolve(AiProviderConfig.Cloud(AiProviderKind.OPENAI, key, "gpt-6.2-sol")))
+        // Ids stored before the November 2026 refresh still resolve to the model they were made with.
         assertEquals(OpenAIModels.Chat.GPT4o, ModelCatalog.resolve(AiProviderConfig.Cloud(AiProviderKind.OPENAI, key, "gpt-4o")))
-        assertEquals(AnthropicModels.Sonnet_4_5, ModelCatalog.resolve(AiProviderKind.ANTHROPIC, ""))
+        assertEquals(AnthropicModels.Sonnet_4_5, ModelCatalog.resolve(AiProviderKind.ANTHROPIC, AnthropicModels.Sonnet_4_5.id))
         assertEquals(GoogleModels.Gemini2_5Pro, ModelCatalog.resolve(AiProviderKind.GOOGLE, GoogleModels.Gemini2_5Pro.id))
+        assertFalse(GoogleModels.Gemini2_5Pro.id in ModelCatalog.suggestions(AiProviderKind.GOOGLE))
         assertEquals(OllamaModels.Meta.LLAMA_3_2, ModelCatalog.resolve(AiProviderConfig.Ollama("http://localhost:11434", OllamaModels.Meta.LLAMA_3_2.id)))
         assertEquals(ModelCatalog.REPLAY_MODEL, ModelCatalog.resolve(AiProviderConfig.ReplayOnly))
 

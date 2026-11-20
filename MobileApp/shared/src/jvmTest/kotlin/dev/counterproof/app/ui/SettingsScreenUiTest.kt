@@ -59,6 +59,18 @@ class SettingsScreenUiTest {
     }
 
     @Test
+    fun `the cloud panel offers the november 2026 models and picks one`() = runComposeUiTest {
+        val events = settings(SettingsPreviewData.cloud)
+
+        assertTrue(onAllNodesWithText("claude-sonnet-5-5").fetchSemanticsNodes().isNotEmpty())
+        assertEquals(0, onAllNodesWithText("claude-sonnet-4-5").fetchSemanticsNodes().size)
+        onNodeWithText("claude-opus-5-5").performScrollTo().performClick()
+        onNodeWithText("claude-fable-5-2").performScrollTo().assertIsDisplayed()
+
+        assertTrue(SettingsUiEvent.ModelChanged("claude-opus-5-5") in events, events.toString())
+    }
+
+    @Test
     fun `android hides ollama while desktop shows its address, test and models`() = runComposeUiTest {
         var desktop by mutableStateOf(false)
         val events = mutableListOf<SettingsUiEvent>()

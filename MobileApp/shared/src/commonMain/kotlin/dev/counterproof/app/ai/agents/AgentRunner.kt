@@ -1,0 +1,335 @@
+package dev.counterproof.app.ai.agents
+
+import dev.counterproof.app.ai.executor.AgentRecordingJson
+import dev.counterproof.app.ai.executor.RecordingPromptExecutor
+import dev.counterproof.app.ai.executor.ReplayPromptExecutor
+import dev.counterproof.app.ai.provider.AiProviderConfig
+import dev.counterproof.app.ai.provider.ExecutorFactory
+import dev.counterproof.app.ai.provider.ModelCatalog
+import dev.counterproof.app.ai.provider.toProviderConfig
+import dev.counterproof.app.ai.workspace.AgentBudget
+import dev.counterproof.app.ai.workspace.AgentBudgetExceeded
+import dev.counterproof.app.ai.workspace.AgentWorkspace
+import dev.counterproof.app.ai.workspace.Deidentifier
+import dev.counterproof.app.ai.workspace.WorkspaceMode
+import dev.counterproof.app.data.repository.AgentRunRepository
+import dev.counterproof.app.data.repository.CaseRepository
+import dev.counterproof.app.data.repository.RatingRepository
+import dev.counterproof.app.data.repository.SessionRepository
+import dev.counterproof.app.data.repository.SettingsRepository
+import dev.counterproof.app.data.repository.WitnessRepository
+import dev.counterproof.app.domain.model.ActorKind
+import dev.counterproof.app.domain.model.AgentKind
+import dev.counterproof.app.domain.model.AgentOutcome
+import dev.counterproof.app.domain.model.AgentRun
+import dev.counterproof.app.domain.model.AppSettings
+import dev.counterproof.app.domain.model.RatingSnapshot
+import dev.counterproof.app.domain.model.SessionOutcome
+import dev.counterproof.app.domain.model.SplitKind
+import dev.counterproof.app.domain.model.Witness
+import dev.counterproof.app.engine.casefile.CaseSpec
+import dev.counterproof.app.engine.casefile.CompileOutcome
+import dev.counterproof.app.engine.casefile.CompiledCase
+import dev.counterproof.app.engine.debrief.Efficiency
+import dev.counterproof.app.engine.probe.Probe
+import dev.counterproof.app.engine.probe.ProbeSize
+import dev.counterproof.app.engine.rating.Glicko2
+import dev.counterproof.app.engine.rating.RatingState
+import dev.counterproof.app.engine.run.BenchEngine
+import dev.counterproof.app.engine.run.RunOutcome
+import dev.counterproof.app.engine.run.Split
+import dev.counterproof.app.util.Platform
+import dev.counterproof.app.util.extensions.nowEpochMillis
+import dev.counterproof.app.util.getPlatform
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.uuid.Uuid
+
+/**
+ * Runs and replays agents (blueprint Section 6.2) and settles what a run leaves behind.
+ *
+ * - [AgentRequest.Adversary]: the provider comes from Settings. With a live provider (cloud or Ollama) the executor
+ *   from [ExecutorFactory] is wrapped in a [RecordingPromptExecutor] and always closed afterwards; sources are
+ *   de-identified when [Deidentifier.enabledFor] says so. With no provider ([AiProviderConfig.ReplayOnly]) the newest
+ *   stored or bundled Adversary run of the case is replayed instead, or the flow reports [AgentEvent.Failed].
+ * - [AgentRequest.Replay]: the stored run's recording is fed back through the same Koog strategy while every tool runs
+ *   live against the [BenchEngine]; the run's `replayVerified` is updated. Nothing else is written.
+ * - A live run is stored as an [AgentRun] with its recording (outcome `WITNESS`, `BUDGET` or `FAILED`). When it probed
+ *   or found a witness it is also played as an [ActorKind.AGENT] session under `adversary:<model>`: its witness is
+ *   stored and that actor's Rigor is rated against the case's Resilience like a person's session. The person's own
+ *   Rigor, the case's Resilience and the case's closed state are never touched.
+ * - Detective and Foundry requests report "not available yet" until they are wired.
+ *
+ * Nothing reaches the collector as an exception except cancellation: failures become [AgentEvent.Failed] with any API
+ * key stripped from the message. The flow is cold; events are buffered without limit so tools never wait for the UI.
+ */
+class AgentRunner(
+    private val executors: ExecutorFactory,
+    private val settings: SettingsRepository,
+    private val cases: CaseRepository,
+    private val runs: AgentRunRepository,
+    private val sessions: SessionRepository,
+    private val witnesses: WitnessRepository,
+    private val ratings: RatingRepository,
+    private val engine: BenchEngine,
+    private val glicko: Glicko2,
+    private val engineDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val isDesktop: Boolean = getPlatform() == Platform.Desktop,
+    private val clock: () -> Long = ::nowEpochMillis,
+    private val newId: () -> String = { Uuid.random().toString() },
+    private val replayPaceMs: Long = ReplayPromptExecutor.DEFAULT_PACE_MS,
+    private val budgetFactory: () -> AgentBudget = { AgentBudget() },
+) {
+    fun run(request: AgentRequest): Flow<AgentEvent> = channelFlow {
+        val sink: (AgentEvent) -> Unit = { trySend(it) }
+        try {
+            when (request) {
+                is AgentRequest.Adversary -> adversary(request.caseId, sink)
+                is AgentRequest.Replay -> replay(request.runId, sink)
+                is AgentRequest.Detective -> sink(AgentEvent.Failed(DETECTIVE_UNAVAILABLE))
+                is AgentRequest.Foundry -> sink(AgentEvent.Failed(FOUNDRY_UNAVAILABLE))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            sink(AgentEvent.Failed(safeMessage(e, storedKeys())))
+        }
+    }.buffer(Channel.UNLIMITED)
+
+    // region Replay
+
+    private suspend fun replay(runId: String, sink: (AgentEvent) -> Unit) {
+        val run = runs.get(runId).getOrThrow() ?: return sink(AgentEvent.Failed("There is no agent run $runId"))
+        val recording = AgentRecordingJson.decodeOrNull(run.recordingJson)
+            ?: return sink(AgentEvent.Failed("The recording of run $runId cannot be read"))
+        if (AgentKind.fromId(recording.agent) != AgentKind.ADVERSARY) {
+            return sink(AgentEvent.Failed("Replaying the ${recording.agent} is not available yet"))
+        }
+        val spec = cases.loadSpec(recording.caseId).getOrThrow()
+            ?: return sink(AgentEvent.Failed("Case ${recording.caseId} of this run is not installed"))
+        val case = compile(spec) ?: return sink(AgentEvent.Failed("Case ${recording.caseId} does not compile"))
+        val deidentifier = if (recording.deidentified) deidentifierFor(spec) else null
+        val ws = AgentWorkspace(engine, case, budgetFactory(), deidentifier, WorkspaceMode.Replay(recording), sink)
+        sink(AgentEvent.Started(AdversaryAgent.NAME, recording.provider, recording.model, replay = true))
+
+        val executor = ReplayPromptExecutor(recording, ws, replayPaceMs)
+        val agent = AdversaryAgent.build(executor, ModelCatalog.REPLAY_MODEL, ws)
+        val outcome = try {
+            withContext(engineDispatcher) { agent.run(recording.input) }
+            if (ws.acceptedWitness != null) AgentOutcome.WITNESS else AgentOutcome.FAILED
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // A live run that hit its model-call budget recorded every turn it got: the replay ends by exhausting them.
+            val exhausted = executor.turnsServed >= recording.turns.size
+            if (exhausted && run.outcome == AgentOutcome.BUDGET) AgentOutcome.BUDGET else AgentOutcome.FAILED
+        }
+        runs.save(run.copy(replayVerified = ws.allReproduced)).getOrThrow()
+        sink(AgentEvent.Finished(outcome.name, run.id, ws.reproducedCount, ws.toolOrdinal))
+    }
+
+    // endregion
+
+    // region Live
+
+    private suspend fun adversary(caseId: String, sink: (AgentEvent) -> Unit) {
+        val app = settings.current()
+        val config = app.ai.toProviderConfig(isDesktop)
+        if (config is AiProviderConfig.ReplayOnly) {
+            val stored = runs.observeByCase(caseId).first().firstOrNull { it.agentKind == AgentKind.ADVERSARY }
+                ?: return sink(AgentEvent.Failed(NO_PROVIDER))
+            return replay(stored.id, sink)
+        }
+        val spec = cases.loadSpec(caseId).getOrThrow() ?: return sink(AgentEvent.Failed("Case $caseId is not installed"))
+        val case = compile(spec) ?: return sink(AgentEvent.Failed("Case $caseId does not compile"))
+        val keys = storedKeys(app) + listOfNotNull((config as? AiProviderConfig.Cloud)?.apiKey?.takeIf { it.isNotBlank() })
+        val live = try {
+            executors.create(config)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return sink(AgentEvent.Failed(safeMessage(e, keys)))
+        } ?: return sink(AgentEvent.Failed(NO_PROVIDER))
+
+        try {
+            val deidentifier = if (Deidentifier.enabledFor(config, app.ai.deidentify)) deidentifierFor(spec) else null
+            val ws = AgentWorkspace(engine, case, budgetFactory(), deidentifier, WorkspaceMode.Live, sink)
+            val startedAt = clock()
+            sink(AgentEvent.Started(AdversaryAgent.NAME, config.providerId, live.model.id, replay = false))
+            val agent = AdversaryAgent.build(RecordingPromptExecutor(live.executor, ws), live.model, ws)
+
+            var finalOutput = ""
+            var failure: String? = null
+            val outcome = try {
+                finalOutput = withContext(engineDispatcher) { agent.run(AdversaryAgent.INPUT) }
+                if (ws.acceptedWitness != null) AgentOutcome.WITNESS else AgentOutcome.FAILED
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                when {
+                    ws.acceptedWitness != null -> AgentOutcome.WITNESS
+
+                    e.causeOf<AgentBudgetExceeded>() != null -> AgentOutcome.BUDGET
+
+                    else -> {
+                        failure = safeMessage(e, keys)
+                        AgentOutcome.FAILED
+                    }
+                }
+            }
+
+            if (failure != null && ws.recordedTurns.isEmpty()) return sink(AgentEvent.Failed(failure))
+
+            val recording = ws.buildRecording(AdversaryAgent.NAME, config.providerId, live.model.id, AdversaryAgent.INPUT, finalOutput)
+            val run = AgentRun(
+                id = newId(),
+                caseId = case.id,
+                agentKind = AgentKind.ADVERSARY,
+                provider = config.providerId,
+                model = live.model.id,
+                recordingJson = AgentRecordingJson.encode(recording),
+                outcome = outcome,
+                llmCalls = recording.turns.size,
+                toolCalls = ws.toolOrdinal,
+                inputTokens = recording.inputTokens,
+                outputTokens = recording.outputTokens,
+                durationMs = (clock() - startedAt).coerceAtLeast(0L),
+                bundled = false,
+                deidentified = deidentifier != null,
+                replayVerified = null,
+                startedAt = startedAt,
+            )
+            runs.save(run).getOrThrow()
+            if (ws.probesTried > 0 || ws.acceptedWitness != null) settleSession(app, config, spec, ws, outcome)
+
+            if (failure != null) sink(AgentEvent.Failed(failure)) else sink(AgentEvent.Finished(outcome.name, run.id, 0, ws.toolOrdinal))
+        } finally {
+            // Each live executor owns an HTTP client: close it on every path, cancellation included.
+            live.executor.close()
+        }
+    }
+
+    /**
+     * Plays the run as an [ActorKind.AGENT] session: probe counts, the witness, and one Glicko-2 period for
+     * `adversary:<model>` against the case's Resilience (the case itself is not rated, closed or changed).
+     */
+    private suspend fun settleSession(app: AppSettings, config: AiProviderConfig, spec: CaseSpec, ws: AgentWorkspace, outcome: AgentOutcome) {
+        val now = clock()
+        val actorId = actorId(config.modelId)
+        val caseId = spec.manifest.id
+        val session = sessions.start(caseId, ActorKind.AGENT, actorId, app.sessionSeed, platformName()).getOrThrow()
+        sessions.bumpCounts(session.id, total = ws.probesTried, valid = ws.validProbesTried).getOrThrow()
+
+        val witness = ws.acceptedWitness
+        if (witness != null) {
+            val split = ws.lastSplitOutcome?.takeIf { it.probe == witness } ?: engine.run(ws.case, witness)
+            witnesses.save(witnessOf(caseId, session.id, witness, split, now)).getOrThrow()
+        }
+
+        val found = witness != null
+        val par = spec.manifest.parProbes.coerceAtLeast(1)
+        val total = ws.firstWitnessProbe ?: ws.probesTried
+        val valid = ws.validProbesToFirstWitness ?: ws.validProbesTried
+        val witnessElements = witness?.let { ProbeSize.of(it).elements }
+        val reference = spec.manifest.referenceWitness?.let { ProbeSize.of(it).elements } ?: witnessElements ?: 0
+        val efficiency = if (found) Efficiency.of(witnessElements, reference, valid, total, par) else 0
+        val score = Efficiency.ratingScore(found, valid, par, revealsUsed = 0)
+
+        val today = now.floorDiv(MILLIS_PER_DAY)
+        val latest = ratings.latest(actorId).getOrThrow()
+        val before = latest?.rating ?: RatingSnapshot.Default
+        val player = RatingState(before.rating, before.deviation, before.volatility, latest?.at?.floorDiv(MILLIS_PER_DAY) ?: today)
+        val resilience = cases.getCase(caseId).getOrThrow()?.resilience ?: RatingSnapshot.Default
+        val opponent = RatingState(resilience.rating, resilience.deviation, resilience.volatility, today)
+        val after = glicko.update(player, opponent, score, today, Glicko2.MIN_DEVIATION)
+        val snapshot = RatingSnapshot(after.rating, after.deviation, after.volatility)
+
+        val sessionOutcome = when (outcome) {
+            AgentOutcome.WITNESS -> SessionOutcome.WITNESS
+            AgentOutcome.BUDGET -> SessionOutcome.BUDGET
+            else -> SessionOutcome.ABANDONED
+        }
+        sessions.finish(session.id, sessionOutcome, score, efficiency, before.rating, snapshot.rating, endedAt = now).getOrThrow()
+        ratings.recordRating(actorId, snapshot, session.id, now, after.lastPlayedDay).getOrThrow()
+    }
+
+    private fun witnessOf(caseId: String, sessionId: String, probe: Probe, outcome: RunOutcome, now: Long): Witness {
+        val split = outcome.split
+        return Witness(
+            id = newId(),
+            caseId = caseId,
+            sessionId = sessionId,
+            probe = probe,
+            minimalProbe = probe,
+            isMinimal = false,
+            splitKind = when (split) {
+                is Split.State -> SplitKind.STATE
+                is Split.Cost -> SplitKind.COST
+                is Split.Guarded -> SplitKind.GUARD
+                is Split.Output, null -> SplitKind.OUTPUT
+            },
+            partitionSignature = outcome.partition.signature,
+            reductionEvaluations = 0,
+            createdAt = now,
+        )
+    }
+
+    // endregion
+
+    private suspend fun compile(spec: CaseSpec): CompiledCase? = withContext(engineDispatcher) {
+        (engine.compile(spec) as? CompileOutcome.Success)?.case
+    }
+
+    private fun platformName(): String = if (isDesktop) PLATFORM_DESKTOP else PLATFORM_ANDROID
+
+    private suspend fun storedKeys(app: AppSettings? = null): List<String> = try {
+        (app ?: settings.current()).ai.keys.values.map { it.trim() }.filter { it.isNotEmpty() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    companion object {
+        const val PLATFORM_DESKTOP = "desktop"
+        const val PLATFORM_ANDROID = "android"
+        const val MILLIS_PER_DAY: Long = 86_400_000L
+        const val REDACTED = "••••"
+        const val DETECTIVE_UNAVAILABLE = "The Detective is not available yet"
+        const val FOUNDRY_UNAVAILABLE = "The Foundry is not available yet"
+        const val NO_PROVIDER = "No AI provider is set up and this case has no recorded Adversary run to replay. " +
+            "Add an API key or an Ollama model in Settings."
+
+        /** The rating actor of an Adversary on [modelId]. */
+        fun actorId(modelId: String): String = "adversary:$modelId"
+
+        /** The de-identification mapping of [spec]: one mapping over the contract, then the lanes. */
+        fun deidentifierFor(spec: CaseSpec): Deidentifier = Deidentifier.forSources(listOf(spec.contractSource) + spec.laneSources)
+
+        /** [error]'s message (or its type) with every one of [keys] replaced by [REDACTED]. */
+        fun safeMessage(error: Throwable, keys: List<String>): String {
+            var message = error.message?.takeIf { it.isNotBlank() } ?: error::class.simpleName ?: "The agent failed"
+            for (key in keys.sortedByDescending { it.length }) message = message.replace(key, REDACTED)
+            return message
+        }
+
+        private inline fun <reified T : Throwable> Throwable.causeOf(): T? {
+            var current: Throwable? = this
+            var depth = 0
+            while (current != null && depth++ < MAX_CAUSE_DEPTH) {
+                if (current is T) return current
+                current = current.cause
+            }
+            return null
+        }
+
+        private const val MAX_CAUSE_DEPTH = 16
+    }
+}

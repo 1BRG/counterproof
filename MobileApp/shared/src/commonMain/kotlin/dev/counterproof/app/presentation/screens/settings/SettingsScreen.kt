@@ -518,8 +518,8 @@ object SettingsPreviewData {
         loading = false,
         isDesktop = false,
         provider = AiProviderKind.ANTHROPIC,
-        defaultModel = "claude-sonnet-4-5",
-        modelSuggestions = listOf("claude-sonnet-4-5", "claude-haiku-4-5"),
+        defaultModel = "claude-sonnet-5-5",
+        modelSuggestions = listOf("claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5", "claude-fable-5-2"),
         keys = AiProviderKind.cloud.map { ApiKeyUi(it, if (it == AiProviderKind.ANTHROPIC) "••••1234" else null) },
         defaultParallelism = 3,
     )

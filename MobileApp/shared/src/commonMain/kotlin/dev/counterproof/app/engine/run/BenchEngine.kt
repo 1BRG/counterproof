@@ -330,6 +330,12 @@ class BenchEngine(val parallelism: Int = 1, private val guardCheck: GuardCheck =
         is Split.Guarded -> SplitSummary(CapsuleSplitKind.GUARD, listOf(split.violation.lane), text = split.violation.detail)
     }
 
+    /**
+     * Admission only: the schema, then the contract (100,000 fuel), exactly as [run] admits [probe] before any lane runs.
+     * Read-only; no lane runs and nothing is recorded. A schema violation names the schema parameter.
+     */
+    fun checkContract(case: CompiledCase, probe: Probe): ContractResult = admit(case, probe, VmState(), null)
+
     /** The empty probe a case opens with: every parameter at its schema default. */
     fun initialProbe(case: CompiledCase): Probe = case.schema.defaultProbe()
 

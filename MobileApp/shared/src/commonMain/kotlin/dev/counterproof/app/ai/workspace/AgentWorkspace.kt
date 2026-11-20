@@ -9,8 +9,10 @@ import dev.counterproof.app.ai.executor.RecordedTurn
 import dev.counterproof.app.engine.casefile.CompiledCase
 import dev.counterproof.app.engine.kite.Kite
 import dev.counterproof.app.engine.probe.Probe
+import dev.counterproof.app.engine.proximity.GaugeSession
 import dev.counterproof.app.engine.run.BenchEngine
 import dev.counterproof.app.engine.run.RecordedRun
+import dev.counterproof.app.engine.run.RunOutcome
 import dev.counterproof.app.engine.util.StableHash
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -46,17 +48,54 @@ data class SubmittedVariant(val label: String, val source: String, val rationale
  */
 class AgentWorkspace(
     val engine: BenchEngine,
-    var case: CompiledCase,
+    case: CompiledCase,
     val budget: AgentBudget,
     /** Null when sources are shown unchanged (Ollama, replays of plain recordings, or de-identification off). */
     val deidentifier: Deidentifier?,
     val mode: WorkspaceMode,
     private val emit: (AgentEvent) -> Unit,
 ) {
+    /** The case the tools work on. Replacing it (the Foundry adds lanes) starts a fresh [gaugeSession] and sources. */
+    var case: CompiledCase = case
+        set(value) {
+            field = value
+            gaugeSession = engine.session(value)
+            sources = null
+        }
+
+    /**
+     * The coverage session `run_probe` commits to, exactly like a person's Bench session: its frontier grows across
+     * probes, and sealed lanes stay unrevealed.
+     */
+    var gaugeSession: GaugeSession = engine.session(case)
+        private set
+
     var lastProbe: Probe? = null
 
     /** Set by `submit_witness`. */
     var acceptedWitness: Probe? = null
+
+    /** The explanation `submit_witness` was accepted with. */
+    var witnessExplanation: String? = null
+
+    /** Probes `run_probe` ran (each counts, valid or not). */
+    var probesTried: Int = 0
+        private set
+
+    /** Probes `run_probe` ran that the contract accepted. */
+    var validProbesTried: Int = 0
+        private set
+
+    /** The 1-based number, among [probesTried], of the first probe that split; null until one does. */
+    var firstWitnessProbe: Int? = null
+        private set
+
+    /** [validProbesTried] when the first split was found; null until then. */
+    var validProbesToFirstWitness: Int? = null
+        private set
+
+    /** The outcome of the most recent probe that split (`run_probe` or `submit_witness`). */
+    var lastSplitOutcome: RunOutcome? = null
 
     /** Set by `submit_report`. */
     var report: DetectiveReport? = null
@@ -64,6 +103,8 @@ class AgentWorkspace(
 
     /** Detective: the witness, recorded at Forensic level before the agent starts. */
     var forensic: RecordedRun? = null
+
+    private var sources: CaseSources? = null
 
     private val toolLock = Mutex()
     private val turns = mutableListOf<RecordedTurn>()
@@ -139,6 +180,41 @@ class AgentWorkspace(
         emit(AgentEvent.ToolReturned(ordinal, name, preview(result), reproduced))
         result
     }
+
+    /** Counts one probe run by `run_probe` (after it ran) and remembers the first split. */
+    fun recordProbe(outcome: RunOutcome) {
+        probesTried++
+        if (outcome.valid) validProbesTried++
+        if (outcome.split != null) {
+            lastSplitOutcome = outcome
+            if (firstWitnessProbe == null) {
+                firstWitnessProbe = probesTried
+                validProbesToFirstWitness = validProbesTried
+            }
+        }
+    }
+
+    /** The contract as the agent sees it: directives stripped, de-identified when [deidentifier] is set. */
+    val contractSource: AgentSource get() = caseSources().contract
+
+    /** Lane [index] as the agent sees it (callers never show a sealed lane's text). */
+    fun laneSource(index: Int): AgentSource = caseSources().lanes[index]
+
+    /** The agent-facing name of the case's original [name] (unchanged without a [deidentifier]). */
+    fun agentName(name: String): String = deidentifier?.toDeidentifiedName(name) ?: name
+
+    /** The original name of agent-facing [name]; unknown names are returned unchanged. */
+    fun originalName(name: String): String = deidentifier?.toOriginalName(name) ?: name
+
+    /** Code-like engine text (gate conditions, rule messages) in agent-facing names. */
+    fun agentText(text: String): String = deidentifier?.translateTextToDeidentified(text) ?: text
+
+    private fun caseSources(): CaseSources = sources ?: CaseSources(
+        contract = AgentSource.of(case.spec.contractSource, deidentifier),
+        lanes = case.spec.laneSources.map { AgentSource.of(it, deidentifier) },
+    ).also { sources = it }
+
+    private class CaseSources(val contract: AgentSource, val lanes: List<AgentSource>)
 
     /** Records one live model turn and reports it. */
     fun recordTurn(message: Message.Assistant) {

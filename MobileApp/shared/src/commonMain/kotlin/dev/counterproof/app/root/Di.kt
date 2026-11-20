@@ -1,5 +1,6 @@
 package dev.counterproof.app.root
 
+import dev.counterproof.app.ai.agents.AgentRunner
 import dev.counterproof.app.ai.provider.ExecutorFactory
 import dev.counterproof.app.data.BackgroundExecutor
 import dev.counterproof.app.data.corpus.CorpusInstaller
@@ -25,6 +26,7 @@ import dev.counterproof.app.domain.usecase.ConcludeSessionUseCase
 import dev.counterproof.app.domain.usecase.DistillResultCache
 import dev.counterproof.app.domain.usecase.DistillSuiteUseCase
 import dev.counterproof.app.domain.usecase.InstallCorpusUseCase
+import dev.counterproof.app.domain.usecase.RunAgentUseCase
 import dev.counterproof.app.domain.usecase.RunBoutUseCase
 import dev.counterproof.app.domain.usecase.SealWitnessUseCase
 import dev.counterproof.app.domain.usecase.VerifyCapsuleUseCase
@@ -96,9 +98,23 @@ private val engineModule = module {
     single { get<List<Prober>>().filterIsInstance<SaboteurProber>().first() }
 }
 
-// The AI layer: Koog executors built from the provider settings (agents and the runner arrive in Epic 11B).
+// The AI layer: Koog executors built from the provider settings, and the runner that runs and replays the agents.
 private val aiModule = module {
     single { ExecutorFactory() }
+    single {
+        AgentRunner(
+            executors = get(),
+            settings = get(),
+            cases = get(),
+            runs = get(),
+            sessions = get(),
+            witnesses = get(),
+            ratings = get(),
+            engine = get(),
+            glicko = get(),
+            engineDispatcher = Dispatchers.Default, // CPU-bound: every tool runs the engine
+        )
+    }
 }
 
 // Infrastructure + repositories: scopes/dispatchers, preferences, network and loggers.
@@ -141,6 +157,8 @@ private val dataModule = module {
 private val useCaseModule = module {
     factoryOf(::InstallCorpusUseCase)
     factoryOf(::ClearUserDataUseCase)
+    // The presentation layer's only door to the Koog agents (Lab, agent runs).
+    factoryOf(::RunAgentUseCase)
     // Single: its mutex serialises concurrent conclusions of the same session.
     single { ConcludeSessionUseCase(get(), get(), get(), get(), get(), get()) }
     factory {

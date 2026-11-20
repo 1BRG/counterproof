@@ -12,8 +12,16 @@ import dev.counterproof.app.domain.model.AiProviderKind
 
 /**
  * Model ids per provider (blueprint Section 6.2): the default the Lab uses when Settings leaves the model blank, a short
- * curated list Settings offers as suggestions, and [resolve], which maps an id to Koog's own [LLModel] constant or
- * builds a tool-calling [LLModel] for any other id.
+ * curated list Settings offers as suggestions, and [resolve], which maps an id to an [LLModel].
+ *
+ * The cloud lists are the models active in November 2026, built by [cloudModel] rather than taken from Koog 1.3.0's
+ * constants: those name `claude-sonnet-4-5` (shut down 30 November 2026) and the `gemini-2.5-*` family (retired or
+ * rerouted 1 December 2026). Koog's constants stay only as [legacy] lookups, so ids stored in older settings or
+ * recordings still resolve to the model they were made with. Ollama keeps Koog's own constants.
+ *
+ * Every cloud model built here follows two capability rules, so Koog never sends a parameter the model rejects:
+ * Anthropic models omit [LLMCapability.ToolChoice] (Claude 5.5 rejects a forced `tool_choice` with adaptive thinking on),
+ * and Anthropic and OpenAI models omit [LLMCapability.Temperature] (adaptive-thinking and reasoning models reject it).
  */
 object ModelCatalog {
     /** Context window assumed for a custom cloud model id. */
@@ -22,6 +30,11 @@ object ModelCatalog {
     /** Context window assumed for a custom Ollama model (a conservative local default). */
     const val CUSTOM_OLLAMA_CONTEXT: Long = 32_768L
 
+    const val GOOGLE_CONTEXT: Long = 1_000_000L
+    const val ANTHROPIC_CONTEXT: Long = 1_000_000L
+    const val OPENAI_CONTEXT: Long = 1_050_000L
+    const val OPENROUTER_CONTEXT: Long = 1_000_000L
+
     /** Used in replay, where the executor ignores the model. */
     val REPLAY_MODEL: LLModel = LLModel(
         provider = LLMProvider.Ollama,
@@ -29,41 +42,22 @@ object ModelCatalog {
         capabilities = listOf(LLMCapability.Completion, LLMCapability.Tools),
     )
 
-    private val defaults: Map<AiProviderKind, LLModel> by lazy {
-        mapOf(
-            AiProviderKind.OPENAI to OpenAIModels.Chat.GPT4o,
-            AiProviderKind.ANTHROPIC to AnthropicModels.Sonnet_4_5,
-            AiProviderKind.GOOGLE to GoogleModels.Gemini2_5Pro,
-            AiProviderKind.OPENROUTER to OpenRouterModels.Claude4_5Sonnet,
-            AiProviderKind.OLLAMA to OllamaModels.Meta.LLAMA_3_2,
-        )
-    }
+    /** Curated cloud ids, the default first (November 2026). */
+    private val cloudIds: Map<AiProviderKind, List<String>> = mapOf(
+        AiProviderKind.GOOGLE to listOf("gemini-3.8-flash", "gemini-4-hydrogen", "gemini-4-neon", "gemini-3.5-flash-lite"),
+        AiProviderKind.ANTHROPIC to listOf("claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5", "claude-fable-5-2"),
+        AiProviderKind.OPENAI to listOf("gpt-6.2-sol", "gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-astra"),
+        AiProviderKind.OPENROUTER to listOf(
+            "anthropic/claude-sonnet-5.5",
+            "google/gemini-3.8-flash",
+            "google/gemini-4-argon",
+            "openai/gpt-6.2-sol",
+            "openai/gpt-6-luna",
+        ),
+    )
 
     private val curated: Map<AiProviderKind, List<LLModel>> by lazy {
-        mapOf(
-            AiProviderKind.OPENAI to listOf(
-                OpenAIModels.Chat.GPT4o,
-                OpenAIModels.Chat.GPT4_1,
-                OpenAIModels.Chat.GPT4_1Mini,
-                OpenAIModels.Chat.GPT5Mini,
-                OpenAIModels.Chat.GPT5,
-            ),
-            AiProviderKind.ANTHROPIC to listOf(
-                AnthropicModels.Sonnet_4_5,
-                AnthropicModels.Haiku_4_5,
-                AnthropicModels.Opus_4_5,
-            ),
-            AiProviderKind.GOOGLE to listOf(
-                GoogleModels.Gemini2_5Pro,
-                GoogleModels.Gemini2_5Flash,
-                GoogleModels.Gemini2_5FlashLite,
-            ),
-            AiProviderKind.OPENROUTER to listOf(
-                OpenRouterModels.Claude4_5Sonnet,
-                OpenRouterModels.GPT4o,
-                OpenRouterModels.Gemini2_5Pro,
-                OpenRouterModels.DeepSeekV30324,
-            ),
+        cloudIds.mapValues { (kind, ids) -> ids.map { cloudModel(kind, it, contextOf(kind)) } } + mapOf(
             AiProviderKind.OLLAMA to listOf(
                 OllamaModels.Meta.LLAMA_3_2,
                 OllamaModels.Meta.LLAMA_3_2_3B,
@@ -72,8 +66,29 @@ object ModelCatalog {
         )
     }
 
+    /** Koog 1.3.0's own constants for ids that older settings or recordings may still name; never suggested. */
+    private val legacy: Map<AiProviderKind, List<LLModel>> by lazy {
+        mapOf(
+            AiProviderKind.OPENAI to listOf(
+                OpenAIModels.Chat.GPT4o,
+                OpenAIModels.Chat.GPT4_1,
+                OpenAIModels.Chat.GPT4_1Mini,
+                OpenAIModels.Chat.GPT5Mini,
+                OpenAIModels.Chat.GPT5,
+            ),
+            AiProviderKind.ANTHROPIC to listOf(AnthropicModels.Sonnet_4_5, AnthropicModels.Haiku_4_5, AnthropicModels.Opus_4_5),
+            AiProviderKind.GOOGLE to listOf(GoogleModels.Gemini2_5Pro, GoogleModels.Gemini2_5Flash, GoogleModels.Gemini2_5FlashLite),
+            AiProviderKind.OPENROUTER to listOf(
+                OpenRouterModels.Claude4_5Sonnet,
+                OpenRouterModels.GPT4o,
+                OpenRouterModels.Gemini2_5Pro,
+                OpenRouterModels.DeepSeekV30324,
+            ),
+        )
+    }
+
     /** The model used when Settings leaves the model blank; empty for [AiProviderKind.NONE]. */
-    fun defaultModelId(kind: AiProviderKind): String = defaults[kind]?.id.orEmpty()
+    fun defaultModelId(kind: AiProviderKind): String = curated[kind]?.firstOrNull()?.id.orEmpty()
 
     /** Suggested model ids for [kind], the default first; empty for [AiProviderKind.NONE]. */
     fun suggestions(kind: AiProviderKind): List<String> = curated[kind].orEmpty().map { it.id }
@@ -93,8 +108,8 @@ object ModelCatalog {
     }
 
     /**
-     * The [LLModel] for [config]: Koog's constant when the id is a known one for that provider, otherwise a custom model
-     * with completion and tool-calling capability (agents only work through tools). [AiProviderConfig.ReplayOnly] gets
+     * The [LLModel] for [config]: a curated model, else Koog's legacy constant for that id, else a custom model with
+     * completion and tool-calling capability (agents only work through tools). [AiProviderConfig.ReplayOnly] gets
      * [REPLAY_MODEL].
      */
     fun resolve(config: AiProviderConfig): LLModel = when (config) {
@@ -107,24 +122,44 @@ object ModelCatalog {
     fun resolve(kind: AiProviderKind, modelId: String): LLModel {
         if (kind == AiProviderKind.NONE) return REPLAY_MODEL
         val id = modelId.trim().ifEmpty { defaultModelId(kind) }
-        val known = curated[kind].orEmpty() + listOfNotNull(defaults[kind])
-        return known.firstOrNull { it.id == id } ?: custom(kind, id)
+        return curated[kind].orEmpty().firstOrNull { it.id == id }
+            ?: legacy[kind].orEmpty().firstOrNull { it.id == id }
+            ?: custom(kind, id)
     }
 
-    private fun custom(kind: AiProviderKind, id: String): LLModel {
-        val provider = requireNotNull(providerOf(kind))
+    /**
+     * A tool-calling cloud model for [kind] under the capability rules above: completion and tools always; tool choice
+     * except for Anthropic; temperature except for Anthropic and OpenAI; the chat-completions endpoint for the
+     * OpenAI-compatible clients (OpenAI, OpenRouter), which Koog's OpenAI client requires.
+     */
+    fun cloudModel(kind: AiProviderKind, id: String, contextLength: Long = CUSTOM_CLOUD_CONTEXT): LLModel {
+        require(kind.isCloud) { "Not a cloud provider: ${kind.id}" }
         val capabilities = buildList {
             add(LLMCapability.Completion)
             add(LLMCapability.Tools)
-            add(LLMCapability.ToolChoice)
-            add(LLMCapability.Temperature)
-            if (kind == AiProviderKind.OPENAI) add(LLMCapability.OpenAIEndpoint.Completions)
+            if (kind != AiProviderKind.ANTHROPIC) add(LLMCapability.ToolChoice)
+            if (kind != AiProviderKind.ANTHROPIC && kind != AiProviderKind.OPENAI) add(LLMCapability.Temperature)
+            if (kind == AiProviderKind.OPENAI || kind == AiProviderKind.OPENROUTER) add(LLMCapability.OpenAIEndpoint.Completions)
         }
-        return LLModel(
-            provider = provider,
+        return LLModel(provider = requireNotNull(providerOf(kind)), id = id, capabilities = capabilities, contextLength = contextLength)
+    }
+
+    private fun contextOf(kind: AiProviderKind): Long = when (kind) {
+        AiProviderKind.GOOGLE -> GOOGLE_CONTEXT
+        AiProviderKind.ANTHROPIC -> ANTHROPIC_CONTEXT
+        AiProviderKind.OPENAI -> OPENAI_CONTEXT
+        AiProviderKind.OPENROUTER -> OPENROUTER_CONTEXT
+        else -> CUSTOM_CLOUD_CONTEXT
+    }
+
+    private fun custom(kind: AiProviderKind, id: String): LLModel = if (kind == AiProviderKind.OLLAMA) {
+        LLModel(
+            provider = LLMProvider.Ollama,
             id = id,
-            capabilities = capabilities,
-            contextLength = if (kind == AiProviderKind.OLLAMA) CUSTOM_OLLAMA_CONTEXT else CUSTOM_CLOUD_CONTEXT,
+            capabilities = listOf(LLMCapability.Completion, LLMCapability.Tools, LLMCapability.ToolChoice, LLMCapability.Temperature),
+            contextLength = CUSTOM_OLLAMA_CONTEXT,
         )
+    } else {
+        cloudModel(kind, id)
     }
 }
