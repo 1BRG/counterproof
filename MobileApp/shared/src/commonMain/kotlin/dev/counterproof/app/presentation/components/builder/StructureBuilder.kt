@@ -48,9 +48,9 @@ fun valueText(value: ProbeValue): String = ProbeCodec.render(ProbeCodec.encode(v
  * chosen by [ParamType], and the [BrushStrip] underneath. With [reduction] set the builder is read-only and plays the
  * reduction frames in a [ReductionTheatre].
  *
- * Arrays use [ArrayBarsEditor], scalars [ScalarStepper] (and a Boolean toggle), interval lists [IntervalsEditor] and
- * strings [StringCellsEditor]. Trees and graphs arrive in Epic 10; until then they show their value and are set with
- * brushes.
+ * Arrays use [ArrayBarsEditor], scalars [ScalarStepper] (and a Boolean toggle), interval lists [IntervalsEditor],
+ * strings [StringCellsEditor], trees [TreeCanvasEditor] and graphs [GraphCanvasEditor] (view-only above
+ * [ForceLayout.MAX_INTERACTIVE_NODES] nodes, where brushes set them).
  */
 @Composable
 fun StructureBuilder(
@@ -92,7 +92,8 @@ fun StructureBuilder(
             ParamEditor(
                 param = param,
                 readOnly = !enabled,
-                highlight = highlight.filter { it.param == index }.mapTo(HashSet()) { it.index },
+                highlight = highlight.filter { it.param == index && it.index >= 0 }.mapTo(HashSet()) { it.index },
+                reduceMotion = reduceMotion,
                 onChange = { onChange(index, it) },
                 onCommit = onCommit,
             )
@@ -106,6 +107,7 @@ private fun ParamEditor(
     param: ParamUi,
     readOnly: Boolean,
     highlight: Set<Int>,
+    reduceMotion: Boolean,
     onChange: (ProbeValue) -> Unit,
     onCommit: () -> Unit,
 ) {
@@ -197,6 +199,30 @@ private fun ParamEditor(
             onCommit = onCommit,
             readOnly = readOnly,
             highlight = highlight,
+        )
+
+        is ParamType.TreeP -> TreeCanvasEditor(
+            parent = (param.value as? ProbeValue.TreeV)?.parent.orEmpty(),
+            minNodes = type.minNodes,
+            maxNodes = min(type.maxNodes, param.builderMax ?: type.maxNodes),
+            label = param.name,
+            onChange = { onChange(ProbeValue.TreeV(it)) },
+            onCommit = onCommit,
+            readOnly = readOnly,
+            highlight = highlight,
+            reduceMotion = reduceMotion,
+        )
+
+        is ParamType.GraphP -> GraphCanvasEditor(
+            graph = param.value as? ProbeValue.GraphV ?: ProbeValue.GraphV(0, emptyList(), type.directed),
+            type = type,
+            maxNodes = min(type.maxNodes, param.builderMax ?: type.maxNodes),
+            label = param.name,
+            onChange = { onChange(it) },
+            onCommit = onCommit,
+            readOnly = readOnly,
+            highlight = highlight,
+            reduceMotion = reduceMotion,
         )
 
         else -> Box(Modifier.fillMaxWidth().heightIn(min = 96.dp).padding(8.dp), contentAlignment = Alignment.Center) {

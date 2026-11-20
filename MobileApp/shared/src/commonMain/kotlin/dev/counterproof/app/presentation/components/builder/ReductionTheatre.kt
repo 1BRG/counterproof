@@ -46,8 +46,9 @@ import kotlin.math.max
 /**
  * Plays the shrinker's frames in a read-only builder (blueprint Section 7.2): between two frames the bars tween to
  * their new heights and slots, and removed elements fade and collapse. The caption reads "drop-chunks · 9 to 2
- * elements". Array parameters animate; interval lists and strings show the frame in a read-only [IntervalsEditor] or
- * [StringCellsEditor]; any other parameter shows its value.
+ * elements". Array parameters animate; interval lists, strings, trees and graphs show the frame in a read-only
+ * [IntervalsEditor], [StringCellsEditor], [TreeCanvasEditor] or [GraphCanvasEditor] (snapping); any other parameter
+ * shows its value.
  */
 @Composable
 fun ReductionTheatre(
@@ -85,6 +86,12 @@ fun ReductionTheatre(
             IntervalsEditor(current.items, type.min, type.max, type.minCount, type.maxCount, param.name, onChange = {}, onCommit = {}, readOnly = true)
         } else if (current is ProbeValue.StrV && type is ParamType.StrP) {
             StringCellsEditor(current.value, type.alphabet, type.minLength, type.maxLength, param.name, onChange = {}, onCommit = {}, readOnly = true)
+        } else if (current is ProbeValue.TreeV && type is ParamType.TreeP) {
+            // Frames snap: the tree re-lays out as nodes drop away.
+            TreeCanvasEditor(current.parent, type.minNodes, type.maxNodes, param.name, onChange = {}, onCommit = {}, readOnly = true, reduceMotion = true)
+        } else if (current is ProbeValue.GraphV && type is ParamType.GraphP) {
+            // Surviving nodes keep their places and the layout settles at once on each frame.
+            GraphCanvasEditor(current, type, type.maxNodes, param.name, onChange = {}, onCommit = {}, readOnly = true, reduceMotion = true)
         } else if (cur == null || range == null) {
             Box(Modifier.fillMaxWidth().heightIn(min = 96.dp), contentAlignment = Alignment.Center) {
                 MonoText(current?.let { valueText(it) } ?: "", style = MonoType.value, maxLines = 3)
