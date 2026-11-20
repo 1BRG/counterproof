@@ -53,6 +53,8 @@ data class BenchUiState(
     val debrief: DebriefSummaryUi? = null,
     /** The capsule the Inspector's Capsule tab shows (sealed here, or requested through the Inspector router). */
     val lastCapsuleId: String? = null,
+    /** A Lineage case opened from the Lineage screen: the pair `(S_i, S_i+1)` being separated; null = any pair. */
+    val lineagePair: Int? = null,
 ) {
     /** Seal needs a stored witness and an idle Bench. */
     val canSeal: Boolean get() = witness != null && busy == BenchBusy.Idle
@@ -62,6 +64,18 @@ data class BenchUiState(
 
     /** The open case is a Stress claim: its budget is judged in the Wind Tunnel. */
     val isStress: Boolean get() = case?.claim == ClaimKind.STRESS
+
+    /** The open case is a Lineage claim: each adjacent pair of revisions must be separated (the Lineage screen). */
+    val isLineage: Boolean get() = case?.claim == ClaimKind.LINEAGE
+
+    /** "S1 zero seed → S2 prefix only" for a focused Lineage pair; null otherwise. */
+    val lineagePairText: String?
+        get() {
+            val p = lineagePair ?: return null
+            val a = lanes.getOrNull(p) ?: return null
+            val b = lanes.getOrNull(p + 1) ?: return null
+            return "${a.label} → ${b.label}"
+        }
 
     /** No case is open and nothing is loading. */
     val isEmpty: Boolean get() = !loading && case == null && error == null
@@ -233,6 +247,9 @@ sealed interface BenchUiEvent {
     /** The dock's "Open Rulings" on an Arbitrate case: the Rulings tab on Expanded, else [BenchEffect.OpenRulings]. */
     data class OpenRulings(val windowClass: AppWindowClass = AppWindowClass.Compact) : BenchUiEvent
 
+    /** The dock's "Open Lineage" on a Lineage case: [BenchEffect.OpenLineage] (always pushed). */
+    data object OpenLineage : BenchUiEvent
+
     /** The dock's "Open Wind Tunnel" on a Stress case: the Tunnel tab on Expanded, else [BenchEffect.OpenTunnel]. */
     data class OpenTunnel(val windowClass: AppWindowClass = AppWindowClass.Compact) : BenchUiEvent
 
@@ -278,6 +295,9 @@ sealed interface BenchEffect {
 
     /** Push the Wind Tunnel route of [caseId] (Compact and Medium, or a case that is not the Bench's). */
     data class OpenTunnel(val caseId: String) : BenchEffect
+
+    /** Push the Lineage route of [caseId]. */
+    data class OpenLineage(val caseId: String) : BenchEffect
     data class Message(val text: String) : BenchEffect
 }
 

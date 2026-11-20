@@ -1,0 +1,442 @@
+package dev.counterproof.app.presentation.screens.bout
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.counterproof.app.data.repository.CaseRepository
+import dev.counterproof.app.data.repository.SessionRepository
+import dev.counterproof.app.data.repository.SettingsRepository
+import dev.counterproof.app.data.repository.WitnessRepository
+import dev.counterproof.app.domain.model.BoutStep
+import dev.counterproof.app.domain.model.BoutWinner
+import dev.counterproof.app.domain.model.PreparedBout
+import dev.counterproof.app.domain.model.SessionOutcome
+import dev.counterproof.app.domain.usecase.ConcludeSessionUseCase
+import dev.counterproof.app.domain.usecase.RunBoutUseCase
+import dev.counterproof.app.engine.debrief.AttemptGrade
+import dev.counterproof.app.engine.probe.ProbeSize
+import dev.counterproof.app.engine.run.BenchEngine
+import dev.counterproof.app.engine.shrink.ShrinkFrame
+import dev.counterproof.app.presentation.components.common.VisibleSource
+import dev.counterproof.app.presentation.screens.bench.AttemptChipUi
+import dev.counterproof.app.presentation.screens.bench.BenchBusy
+import dev.counterproof.app.presentation.screens.bench.BenchUiEvent
+import dev.counterproof.app.presentation.screens.bench.BenchUiState
+import dev.counterproof.app.presentation.screens.bench.BenchViewModel
+import dev.counterproof.app.presentation.screens.bench.BenchViewModel.Companion.withProbe
+import dev.counterproof.app.presentation.screens.bench.BenchViewModel.Companion.withReading
+import dev.counterproof.app.presentation.screens.bench.BrushUi
+import dev.counterproof.app.presentation.screens.bench.ParamUi
+import dev.counterproof.app.presentation.screens.bench.RatingUi
+import dev.counterproof.app.presentation.screens.bench.WitnessUi
+import dev.counterproof.app.presentation.screens.bench.state.ProbeEditorState
+import dev.counterproof.app.presentation.screens.bench.state.RunController
+import dev.counterproof.app.util.extensions.nowEpochMillis
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.time.TimeSource
+
+/**
+ * A Bout (blueprint Sections 6.1 and 7.1): the person probes [caseId] on a Bench of their own while the prober
+ * [proberId]'s session, computed up front by [RunBoutUseCase.prepare], is revealed one step every `paceMs`.
+ *
+ * **Who wins.** The first side to split, on the wall clock of this screen. The person's split counts from the moment
+ * the probe was released: a commit still running when the prober's split step is revealed is waited for, and wins if
+ * it splits. A forfeit reveals the prober's remaining steps: a loss when it splits, else a draw. A person's split is
+ * reduced (without the theatre) and stored as the session's witness before the Bout is settled through
+ * [RunBoutUseCase.conclude], which rates the session against the case and records the extra result against the prober.
+ *
+ * **Leaving.** Back during a live Bout with committed probes forfeits it; without a probe it simply leaves (nothing is
+ * rated). The conclusion runs on [leaveScope] (the application scope) when given, so it completes after the screen is
+ * gone; a ViewModel cleared mid-Bout forfeits the same way.
+ */
+class BoutViewModel(
+    private val caseId: String,
+    private val proberId: String,
+    private val runBout: RunBoutUseCase,
+    private val cases: CaseRepository,
+    private val engine: BenchEngine,
+    private val sessions: SessionRepository,
+    private val witnesses: WitnessRepository,
+    private val concludeSession: ConcludeSessionUseCase,
+    private val settings: SettingsRepository,
+    private val engineDispatcher: CoroutineDispatcher,
+    private val leaveScope: CoroutineScope? = null,
+    private val clock: () -> Long = ::nowEpochMillis,
+    private val timeSource: TimeSource = TimeSource.Monotonic,
+    private val platform: String = BenchViewModel.platformName(),
+) : ViewModel() {
+    private val _uiState = MutableStateFlow(BoutUiState())
+    val uiState: StateFlow<BoutUiState> = _uiState.asStateFlow()
+
+    private val _effects = Channel<BoutEffect>(Channel.BUFFERED)
+    val effects: Flow<BoutEffect> = _effects.receiveAsFlow()
+
+    // Main thread only.
+    private var bout: PreparedBout? = null
+    private var controller: RunController? = null
+    private var editor: ProbeEditorState? = null
+    private var sources: Map<Int, VisibleSource> = emptyMap()
+    private var revealJob: Job? = null
+    private var revealed = 0
+    private var proberSplitRevealed = false
+    private var commitInFlight = false
+    private var pendingCommit = false
+    private var currentOrdinal: Int? = null
+    private var lastCommitAt = 0L
+    private var settled = false
+
+    init {
+        viewModelScope.launch {
+            settings.settings.filterNotNull().collect { s ->
+                updateBench { it.copy(reduceMotion = s.reduceMotion, rigor = RatingUi(s.rigor.rating.roundToInt(), s.rigor.deviation.roundToInt())) }
+            }
+        }
+        viewModelScope.launch { load() }
+    }
+
+    fun onUiEvent(event: BoutUiEvent) {
+        when (event) {
+            is BoutUiEvent.Bench -> onBench(event.event)
+
+            BoutUiEvent.Forfeit -> forfeit()
+
+            BoutUiEvent.OpenDebrief -> _uiState.value.sessionId?.takeIf { _uiState.value.canOpenDebrief }?.let { _effects.trySend(BoutEffect.OpenDebrief(it)) }
+
+            BoutUiEvent.Back -> {
+                if (_uiState.value.live && controller?.currentSessionId != null) forfeit()
+                _effects.trySend(BoutEffect.Close)
+            }
+        }
+    }
+
+    override fun onCleared() {
+        // viewModelScope is already cancelled: only the application scope can still settle a Bout left mid-race.
+        if (leaveScope != null && _uiState.value.live && controller?.currentSessionId != null) forfeit()
+        super.onCleared()
+    }
+
+    // ── Loading ─────────────────────────────────────────────────────────────────
+
+    private suspend fun load() {
+        val seed = settings.current().sessionSeed
+        val prepared = runBout.prepare(caseId, proberId, seed).getOrElse { e ->
+            _uiState.update { it.copy(loading = false, error = "The Bout could not start: ${e.message ?: e::class.simpleName}") }
+            return
+        }
+        val compiled = prepared.case
+        val spec = cases.loadSpec(caseId).getOrNull()
+        val summary = cases.getCase(caseId).getOrNull()
+        val laneInfos = cases.getLanes(caseId).getOrNull().orEmpty()
+        val run = RunController(
+            engine = engine,
+            case = compiled,
+            sessions = sessions,
+            witnesses = witnesses,
+            concludeSession = concludeSession,
+            sessionSeed = seed,
+            platform = platform,
+            engineDispatcher = engineDispatcher,
+            clock = clock,
+            timeSource = timeSource,
+        )
+        val edit = ProbeEditorState(run.initialProbe())
+        sources = compiled.lanes.associate { lane -> lane.index to VisibleSource.of(spec?.laneSources?.getOrNull(lane.index).orEmpty()) }
+        bout = prepared
+        controller = run
+        editor = edit
+        lastCommitAt = clock()
+        val closed = summary?.isClosed == true
+        _uiState.update { s ->
+            s.copy(
+                loading = false,
+                bench = s.bench.copy(
+                    loading = false,
+                    case = BenchViewModel.header(compiled, summary),
+                    lanes = BenchViewModel.lanes(compiled, sources, laneInfos, closed = closed),
+                    params = compiled.schema.params.mapIndexed { i, p ->
+                        ParamUi(p.name, p.type, edit.probe.value.values[i], p.builderMax, run.brushes(i).map { b -> BrushUi(b.id, b.label) })
+                    },
+                ),
+                opponent = BoutOpponentUi(
+                    proberId = prepared.prober.id,
+                    displayName = prepared.prober.displayName,
+                    rigor = prepared.prober.rigor.rating.roundToInt(),
+                    totalProbes = prepared.steps.size,
+                    done = prepared.steps.isEmpty(),
+                ),
+            )
+        }
+        viewModelScope.launch { run.readings(edit.probe).collect { r -> updateBench { it.withReading(r, ::displayLine) } } }
+        revealJob = viewModelScope.launch { reveal(prepared) }
+    }
+
+    private fun displayLine(lane: Int, line: Int): Int? = (sources[lane] ?: VisibleSource.Identity).displayLine(line)
+
+    // ── The prober's side ───────────────────────────────────────────────────────
+
+    /** Reveals the precomputed steps at the prober's pace; its split ends the Bout unless a commit is still running. */
+    private suspend fun reveal(prepared: PreparedBout) {
+        for (step in prepared.steps) {
+            delay(prepared.paceMs)
+            if (settled) return
+            showStep(step, prepared.steps.size)
+            if (step.split) {
+                proberSplitRevealed = true
+                // A probe released before this moment is still running: its result decides.
+                if (!commitInFlight) settle(BoutWinner.Prober)
+                return
+            }
+        }
+    }
+
+    private fun showStep(step: BoutStep, total: Int) {
+        revealed = step.ordinal
+        _uiState.update { s ->
+            val o = s.opponent ?: return@update s
+            s.copy(
+                opponent = o.copy(
+                    revealedProbes = step.ordinal,
+                    bestProximity = max(o.bestProximity, if (step.split) 1f else step.proximity),
+                    split = o.split || step.split,
+                    done = step.ordinal >= total,
+                    lastNote = step.note,
+                ),
+            )
+        }
+    }
+
+    // ── The person's side ───────────────────────────────────────────────────────
+
+    private fun onBench(event: BenchUiEvent) {
+        val live = _uiState.value.live
+        when (event) {
+            is BenchUiEvent.ProbeChanged -> withEditor { e ->
+                if (!live || bench.busy == BenchBusy.Reducing) return@withEditor
+                e.edit(event.param, event.value)
+                updateBench { it.copy(params = it.params.withProbe(e.probe.value), reduction = null) }
+            }
+
+            BenchUiEvent.ProbeCommitted -> withEditor { e ->
+                if (!live) return@withEditor
+                when {
+                    idle() -> if (e.commit()) runCommit(viaBrush = null)
+                    e.isDirty -> pendingCommit = true
+                }
+            }
+
+            BenchUiEvent.RunPressed -> withEditor { e ->
+                if (live && idle()) {
+                    e.commit()
+                    runCommit(viaBrush = null)
+                }
+            }
+
+            is BenchUiEvent.BrushApplied -> if (live) onBrush(event.param, event.brushId)
+
+            is BenchUiEvent.ParamSelected -> updateBench { it.copy(selectedParam = event.index.coerceIn(0, max(0, it.params.size - 1))) }
+
+            is BenchUiEvent.LaneSelected -> updateBench { it.copy(selectedLane = event.index.coerceIn(0, max(0, it.lanes.size - 1))) }
+
+            is BenchUiEvent.LaneVisibilityToggled -> updateBench { s ->
+                val lanes = s.lanes.map { if (it.index == event.index) it.copy(visible = !it.visible) else it }
+                if (lanes.none { it.visible }) s else s.copy(lanes = lanes)
+            }
+
+            is BenchUiEvent.PanelSelected -> updateBench { it.copy(panel = event.panel) }
+
+            is BenchUiEvent.InspectorSelected -> updateBench { it.copy(inspector = event.tab) }
+
+            is BenchUiEvent.HistorySelected -> withEditor { e ->
+                if (!live || !idle()) return@withEditor
+                val attempt = controller?.attempts?.getOrNull(event.ordinal - 1) ?: return@withEditor
+                currentOrdinal = event.ordinal
+                e.set(attempt.probe)
+                updateBench { it.copy(params = it.params.withProbe(attempt.probe), history = history(), reduction = null) }
+            }
+
+            BenchUiEvent.Undo -> withEditor { e -> if (live && idle()) e.undo()?.let { p -> updateBench { it.copy(params = it.params.withProbe(p), canUndo = e.canUndo, canRedo = e.canRedo) } } }
+
+            BenchUiEvent.Redo -> withEditor { e -> if (live && idle()) e.redo()?.let { p -> updateBench { it.copy(params = it.params.withProbe(p), canUndo = e.canUndo, canRedo = e.canRedo) } } }
+
+            BenchUiEvent.RevealGate -> if (live) onReveal()
+
+            is BenchUiEvent.OpenDebrief -> onUiEvent(BoutUiEvent.OpenDebrief)
+
+            // Reduce, Seal, trace, fuzz, Tunnel, Lineage, capsule import and Abandon belong to the Bench, not a Bout.
+            else -> Unit
+        }
+    }
+
+    private fun onBrush(param: Int, brushId: String) = withEditor { e ->
+        val run = controller ?: return@withEditor
+        if (!idle()) return@withEditor
+        val current = e.probe.value
+        val spec = bench.params.getOrNull(param) ?: return@withEditor
+        val target = max(RunController.elementsOf(current.values[param]), BenchViewModel.DEFAULT_BRUSH_SIZE)
+        val size = spec.builderMax?.let { min(target, it) } ?: target
+        val next = run.applyBrush(current, param, brushId, size) ?: return@withEditor
+        e.set(next)
+        updateBench { it.copy(params = it.params.withProbe(next), selectedParam = param, reduction = null) }
+        if (e.commit()) runCommit(viaBrush = brushId)
+    }
+
+    private fun onReveal() = withEditor { e ->
+        val run = controller ?: return@withEditor
+        val gauge = bench.gauge
+        val lane = gauge.gateLane ?: return@withEditor
+        if (bench.revealsLeft <= 0 || gauge.gateText != null) return@withEditor
+        updateBench { it.copy(revealsLeft = it.revealsLeft - 1) }
+        viewModelScope.launch {
+            run.reveal(lane)
+            val probe = e.probe.value
+            val reading = run.gauge(probe)
+            if (e.probe.value == probe) updateBench { it.withReading(reading, ::displayLine) }
+            _uiState.update { it.copy(sessionId = run.currentSessionId) }
+        }
+    }
+
+    /** Runs the committed probe. Whether it beat the prober is decided from the moment it was released. */
+    private fun runCommit(viaBrush: String?) {
+        val run = controller ?: return
+        val e = editor ?: return
+        if (!idle() || !_uiState.value.live) return
+        val probe = e.committed
+        val now = clock()
+        val think = (now - lastCommitAt).coerceAtLeast(0)
+        lastCommitAt = now
+        val releasedFirst = !proberSplitRevealed
+        commitInFlight = true
+        updateBench { it.copy(busy = BenchBusy.Running, canUndo = e.canUndo, canRedo = e.canRedo) }
+        viewModelScope.launch {
+            val commit = try {
+                run.commit(probe, viaBrush, think)
+            } finally {
+                commitInFlight = false
+            }
+            val ordinal = commit.attempt.ordinal
+            currentOrdinal = ordinal
+            val onBuilder = e.probe.value == probe
+            updateBench {
+                (if (onBuilder) it.withReading(commit.outcome.reading, ::displayLine) else it).copy(
+                    busy = BenchBusy.Idle,
+                    history = history(),
+                    split = BenchViewModel.splitUi(run.case, commit.outcome),
+                )
+            }
+            _uiState.update { it.copy(sessionId = run.currentSessionId) }
+            val pending = pendingCommit
+            pendingCommit = false
+            when {
+                settled -> Unit
+                commit.outcome.split != null && releasedFirst -> settle(BoutWinner.Human, humanSplit = ordinal)
+                proberSplitRevealed -> settle(BoutWinner.Prober)
+                pending && e.commit() -> runCommit(viaBrush = null)
+            }
+        }
+    }
+
+    // ── Ending ──────────────────────────────────────────────────────────────────
+
+    /** Gives up: the prober's remaining steps are revealed and decide between a loss and a draw. */
+    private fun forfeit() {
+        val prepared = bout ?: return
+        if (!_uiState.value.live || commitInFlight) return
+        revealJob?.cancel()
+        prepared.steps.drop(revealed).forEach { showStep(it, prepared.steps.size) }
+        _uiState.update { it.copy(forfeited = true) }
+        settle(if (prepared.foundSplit) BoutWinner.Prober else BoutWinner.Draw)
+    }
+
+    /**
+     * Ends the Bout for [winner] once: the person's split (ordinal [humanSplit]) is reduced and stored as the witness,
+     * then [RunBoutUseCase.conclude] rates both results.
+     */
+    private fun settle(winner: BoutWinner, humanSplit: Int? = null) {
+        if (settled) return
+        val prepared = bout ?: return
+        val run = controller ?: return
+        settled = true
+        revealJob?.cancel()
+        val proberProbes = if (winner == BoutWinner.Human) revealed else prepared.steps.size.coerceAtLeast(revealed)
+        _uiState.update { s -> s.copy(concluding = true, opponent = s.opponent?.copy(done = true)) }
+        (leaveScope ?: viewModelScope).launch {
+            if (humanSplit != null) storeWitness(run, humanSplit)
+            val conclusion = runBout.conclude(prepared, run.currentSessionId, winner, proberProbes)
+            val c = conclusion.getOrNull()
+            _uiState.update { s ->
+                s.copy(
+                    concluding = false,
+                    sessionId = run.currentSessionId,
+                    result = BoutResultUi(
+                        winner = winner,
+                        humanProbes = c?.humanProbes ?: run.attempts.size,
+                        proberProbes = proberProbes,
+                        ratingBefore = c?.ratingBefore?.rating?.roundToInt(),
+                        ratingAfter = c?.ratingAfter?.rating?.roundToInt(),
+                    ),
+                    bench = s.bench.copy(
+                        case = s.bench.case?.let { h ->
+                            val closedNow = c?.caseConclusion?.outcome == SessionOutcome.WITNESS
+                            h.copy(closed = h.closed || closedNow, resilience = c?.caseConclusion?.resilienceAfter?.rating?.roundToInt() ?: h.resilience)
+                        },
+                        rigor = c?.ratingAfter?.let { RatingUi(it.rating.roundToInt(), it.deviation.roundToInt()) } ?: s.bench.rigor,
+                    ),
+                )
+            }
+            conclusion.exceptionOrNull()?.let { e -> _effects.trySend(BoutEffect.Message("Could not record the Bout: ${e.message}")) }
+        }
+    }
+
+    /** Reduces the winning split without the theatre and stores it as the session's witness. */
+    private suspend fun storeWitness(run: RunController, ordinal: Int) {
+        val attempt = run.attempts.getOrNull(ordinal - 1) ?: return
+        var last: ShrinkFrame? = null
+        run.reduce(ordinal)?.collect { last = it }
+        val final = last
+        val witness = if (final != null) run.recordWitness(ordinal, final) else run.recordInterruptedWitness(ordinal, null) ?: return
+        updateBench {
+            it.copy(
+                history = history(),
+                witness = WitnessUi(
+                    id = witness.id,
+                    foundElements = attempt.elements,
+                    minimalElements = ProbeSize.of(witness.minimalProbe).elements,
+                    minimal = witness.isMinimal,
+                    minimalText = RunController.probeText(witness.minimalProbe),
+                ),
+            )
+        }
+    }
+
+    // ── Helpers ─────────────────────────────────────────────────────────────────
+
+    private val bench: BenchUiState get() = _uiState.value.bench
+
+    private inline fun updateBench(block: (BenchUiState) -> BenchUiState) {
+        _uiState.update { it.copy(bench = block(it.bench)) }
+    }
+
+    private inline fun withEditor(block: (ProbeEditorState) -> Unit) {
+        editor?.let(block)
+    }
+
+    private fun idle(): Boolean = bench.busy == BenchBusy.Idle
+
+    private fun history(): List<AttemptChipUi> = controller?.attempts.orEmpty().map { a ->
+        AttemptChipUi(a.ordinal, AttemptGrade.fromName(a.grade), a.proximity, isCurrent = a.ordinal == currentOrdinal)
+    }
+}

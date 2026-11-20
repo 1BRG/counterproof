@@ -40,6 +40,7 @@ import dev.counterproof.app.designsystem.theme.AppTheme
 import dev.counterproof.app.domain.model.SessionOutcome
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.debrief_bout
+import dev.counterproof.app.generated.resources.debrief_bout_vs
 import dev.counterproof.app.generated.resources.debrief_compare_equal
 import dev.counterproof.app.generated.resources.debrief_compare_larger
 import dev.counterproof.app.generated.resources.debrief_compare_smaller
@@ -75,6 +76,7 @@ import dev.counterproof.app.generated.resources.rulings_missed_truth
 import dev.counterproof.app.presentation.components.bench.GradeChip
 import dev.counterproof.app.presentation.components.common.MonoText
 import dev.counterproof.app.presentation.navigation.AppWindowClass
+import dev.counterproof.app.presentation.navigation.BoutScreenRoute
 import dev.counterproof.app.presentation.navigation.CapsuleScreenRoute
 import dev.counterproof.app.presentation.navigation.DistillScreenRoute
 import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
@@ -151,6 +153,12 @@ internal fun rememberDebriefShell(
                 is DebriefEffect.OpenDistill -> {
                     leave()
                     navigator.navigate(DistillScreenRoute(effect.caseId))
+                }
+
+                // A Bout is always pushed.
+                is DebriefEffect.OpenBout -> {
+                    leave()
+                    navigator.navigate(BoutScreenRoute(effect.caseId, effect.proberId))
                 }
 
                 DebriefEffect.ShowBench -> showBench()
@@ -392,9 +400,9 @@ private fun Actions(state: DebriefUiState, onUiEvent: (DebriefUiEvent) -> Unit) 
         OutlinedButton(onClick = { onUiEvent(DebriefUiEvent.Distill) }, enabled = state.canDistill, modifier = touch) {
             Text(stringResource(Res.string.debrief_distill), style = MonoType.value, color = BenchTokens.TextPrimary)
         }
-        // Seam: Bouts (Epic 10).
-        OutlinedButton(onClick = { onUiEvent(DebriefUiEvent.StartBout) }, enabled = false, modifier = touch) {
-            Text(stringResource(Res.string.debrief_bout), style = MonoType.value)
+        OutlinedButton(onClick = { onUiEvent(DebriefUiEvent.StartBout) }, enabled = state.canBout, modifier = touch) {
+            val label = state.boutOpponentName?.let { stringResource(Res.string.debrief_bout_vs, it) } ?: stringResource(Res.string.debrief_bout)
+            Text(label, style = MonoType.value, color = if (state.canBout) BenchTokens.TextPrimary else BenchTokens.TextMuted)
         }
     }
 }

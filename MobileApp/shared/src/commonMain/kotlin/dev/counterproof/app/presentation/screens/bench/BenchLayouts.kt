@@ -48,7 +48,10 @@ import dev.counterproof.app.generated.resources.bench_inspector_rulings_refute
 import dev.counterproof.app.generated.resources.bench_inspector_trace
 import dev.counterproof.app.generated.resources.bench_inspector_tunnel
 import dev.counterproof.app.generated.resources.bench_inspector_tunnel_non_stress
+import dev.counterproof.app.generated.resources.bench_lineage_hint
+import dev.counterproof.app.generated.resources.bench_lineage_pair
 import dev.counterproof.app.generated.resources.bench_open_debrief
+import dev.counterproof.app.generated.resources.bench_open_lineage
 import dev.counterproof.app.generated.resources.bench_open_replay
 import dev.counterproof.app.generated.resources.bench_open_rulings
 import dev.counterproof.app.generated.resources.bench_open_tunnel
@@ -83,9 +86,12 @@ import org.jetbrains.compose.resources.stringResource
  *   The header is one line (tap for the case's details) and the gaps are halved, so the active pane gets the height.
  * - [BenchMedium]: Lanes over Trace on the left, Probe with the dock on the right.
  * - [BenchExpanded]: three panes with draggable splitters: Lanes 30%, Probe with Gauge and Run bar 36%, Inspector 34%.
+ *
+ * [DockHeader] content (the Bout's opponent strip) is drawn in the dock above the probe history; while it is set the
+ * dock leaves out its case-type rows (Rulings, Wind Tunnel, Lineage), which would leave the screen mid-Bout.
  */
 @Composable
-internal fun BenchCompact(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, modifier: Modifier = Modifier) {
+internal fun BenchCompact(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, modifier: Modifier = Modifier, dockHeader: DockHeader? = null) {
     val windowClass = AppWindowClass.Compact
     Column(modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(CompactGap)) {
         CompactCaseHeader(state)
@@ -97,12 +103,12 @@ internal fun BenchCompact(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit
                 BenchPanel.Trace -> TracePanel(state, onUiEvent, AppWindowClass.Compact)
             }
         }
-        ControlDock(state, onUiEvent, windowClass, gap = CompactGap)
+        ControlDock(state, onUiEvent, windowClass, gap = CompactGap, dockHeader = dockHeader)
     }
 }
 
 @Composable
-internal fun BenchMedium(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, modifier: Modifier = Modifier) {
+internal fun BenchMedium(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, modifier: Modifier = Modifier, dockHeader: DockHeader? = null) {
     val windowClass = AppWindowClass.Medium
     Row(modifier.fillMaxSize().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(0.45f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -113,7 +119,7 @@ internal fun BenchMedium(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit,
         }
         Column(Modifier.weight(0.55f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.weight(1f)) { ProbePane(state, onUiEvent) }
-            ControlDock(state, onUiEvent, windowClass)
+            ControlDock(state, onUiEvent, windowClass, dockHeader = dockHeader)
         }
     }
 }
@@ -124,10 +130,11 @@ internal fun BenchExpanded(
     onUiEvent: (BenchUiEvent) -> Unit,
     modifier: Modifier = Modifier,
     slots: BenchInspectorSlots = BenchInspectorSlots(),
+    dockHeader: DockHeader? = null,
 ) {
     val trace = state.trace
     Column(modifier.fillMaxSize()) {
-        BenchExpandedPanes(state, onUiEvent, slots, Modifier.weight(1f))
+        BenchExpandedPanes(state, onUiEvent, slots, dockHeader, Modifier.weight(1f))
         // Trace Replay's timeline docks across the bottom of all three panes (blueprint Section 1.3).
         if (trace != null) {
             HorizontalDivider(color = BenchTokens.Grid)
@@ -137,7 +144,7 @@ internal fun BenchExpanded(
 }
 
 @Composable
-private fun BenchExpandedPanes(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, slots: BenchInspectorSlots, modifier: Modifier) {
+private fun BenchExpandedPanes(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, slots: BenchInspectorSlots, dockHeader: DockHeader?, modifier: Modifier) {
     SplitPane(
         weights = listOf(0.30f, 0.36f, 0.34f),
         modifier = modifier.fillMaxSize(),
@@ -151,7 +158,7 @@ private fun BenchExpandedPanes(state: BenchUiState, onUiEvent: (BenchUiEvent) ->
             {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.weight(1f)) { ProbePane(state, onUiEvent) }
-                    ControlDock(state, onUiEvent, AppWindowClass.Expanded)
+                    ControlDock(state, onUiEvent, AppWindowClass.Expanded, dockHeader = dockHeader)
                 }
             },
             { InspectorPane(state, onUiEvent, slots, Modifier.padding(end = 12.dp)) },
@@ -314,7 +321,7 @@ private fun TracePanel(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, w
  * Compact. Seal and the Debrief row pass [windowClass] so the ViewModel picks the Inspector tab or the sheet / route.
  */
 @Composable
-private fun ControlDock(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, windowClass: AppWindowClass, gap: Dp = 8.dp) {
+private fun ControlDock(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, windowClass: AppWindowClass, gap: Dp = 8.dp, dockHeader: DockHeader? = null) {
     val current = state.history.lastOrNull { it.isCurrent } ?: state.history.lastOrNull()
     Column(Modifier.fillMaxWidth().padding(bottom = gap / 2), verticalArrangement = Arrangement.spacedBy(gap)) {
         VerdictBanner(
@@ -327,8 +334,13 @@ private fun ControlDock(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, 
             reducing = state.busy == BenchBusy.Reducing,
         )
         state.debrief?.let { DebriefRow(it, onOpen = { onUiEvent(BenchUiEvent.OpenDebrief(windowClass)) }) }
-        if (state.isArbitrate) ArbitrateRow(onOpen = { onUiEvent(BenchUiEvent.OpenRulings(windowClass)) })
-        if (state.isStress && windowClass != AppWindowClass.Expanded) StressRow(onOpen = { onUiEvent(BenchUiEvent.OpenTunnel(windowClass)) })
+        if (dockHeader == null) {
+            if (state.isArbitrate) ArbitrateRow(onOpen = { onUiEvent(BenchUiEvent.OpenRulings(windowClass)) })
+            if (state.isStress && windowClass != AppWindowClass.Expanded) StressRow(onOpen = { onUiEvent(BenchUiEvent.OpenTunnel(windowClass)) })
+            if (state.isLineage) LineageRow(state.lineagePairText, onOpen = { onUiEvent(BenchUiEvent.OpenLineage) })
+        } else {
+            dockHeader()
+        }
         ProbeHistoryStrip(state.history, onSelect = { onUiEvent(BenchUiEvent.HistorySelected(it)) })
         val gauge = state.gauge
         ProximityGauge(
@@ -421,6 +433,33 @@ private fun StressRow(onOpen: () -> Unit) {
         }
     }
 }
+
+/** Lineage cases: the focused pair ("Pair S1 -> S2") or the hint, with Open Lineage (the revision ladder). */
+@Composable
+private fun LineageRow(pairText: String?, onOpen: () -> Unit) {
+    val label = stringResource(Res.string.bench_open_lineage)
+    val text = pairText?.let { stringResource(Res.string.bench_lineage_pair, it) } ?: stringResource(Res.string.bench_lineage_hint)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(BenchTokens.SurfaceRaised)
+            .padding(horizontal = 8.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = "Lineage"
+                stateDescription = text
+            },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        MonoText(text, modifier = Modifier.weight(1f), style = MonoType.caption.copy(color = BenchTokens.TextPrimary), maxLines = 2)
+        TextButton(onClick = onOpen) {
+            Text(label, style = MonoType.caption, color = BenchTokens.TextPrimary, maxLines = 1)
+        }
+    }
+}
+
+/** Content drawn in the Bench dock above the probe history (the Bout's opponent strip). */
+typealias DockHeader = @Composable () -> Unit
 
 /**
  * The live panels the ViewModel overload of `BenchScreen` plugs into the Expanded Inspector's Debrief and Capsule tabs

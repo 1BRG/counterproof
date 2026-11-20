@@ -259,7 +259,8 @@
     <string name="debrief_open_replay">Open replay</string>
     <string name="debrief_next_case">Next case</string>
     <string name="debrief_distill">Distill</string>
-    <string name="debrief_bout">Bout · soon</string>
+    <string name="debrief_bout">Bout</string>
+    <string name="debrief_bout_vs">Bout vs %1$s</string>
     <string name="bench_open_debrief">Debrief</string>
     <string name="bench_debrief_summary">Efficiency %1$s · Rigor %2$s</string>
     <string name="bench_inspector_debrief_pending">Split the lanes and the session's Debrief appears here.</string>
@@ -378,4 +379,33 @@
     <string name="tunnel_closed">Case closed</string>
     <string name="tunnel_needs_points">needs 4 points from n = 32</string>
     <string name="tunnel_seal_hint">The recipe replays the same probe on any device: seal it as a proof capsule.</string>
+    <string name="bench_open_lineage">Open Lineage</string>
+    <string name="bench_lineage_hint">Separate each revision from the next: the Lineage ladder shows every pair.</string>
+    <string name="bench_lineage_pair">Pair %1$s</string>
+    <string name="bout_title">Bout · %1$s</string>
+    <string name="bout_loading">The prober is warming up…</string>
+    <string name="bout_opponent">%1$s · Rigor %2$d</string>
+    <string name="bout_revealed">%1$d probes · best %2$s</string>
+    <string name="bout_status_probing">probing</string>
+    <string name="bout_status_split">split the lanes</string>
+    <string name="bout_status_exhausted">out of ideas</string>
+    <string name="bout_forfeit">Forfeit</string>
+    <string name="bout_result_human">You split first</string>
+    <string name="bout_result_prober">%1$s split first</string>
+    <string name="bout_result_draw">Draw: neither side split</string>
+    <string name="bout_result_probes">You %1$d probes · %2$s %3$d probes</string>
+    <string name="bout_result_rigor">Rigor %1$d → %2$d</string>
+    <string name="bout_open_debrief">Debrief</string>
+    <string name="bout_leave">Leave</string>
+    <string name="lineage_title">Lineage</string>
+    <string name="lineage_loading">Loading the revisions…</string>
+    <string name="lineage_hint">Each revision claims to fix the one before. Find a probe that tells each pair apart.</string>
+    <string name="lineage_revisions">Revisions</string>
+    <string name="lineage_pairs">Pairs</string>
+    <string name="lineage_progress">%1$d of %2$d pairs separated</string>
+    <string name="lineage_pair">%1$s → %2$s</string>
+    <string name="lineage_pair_found">Separated by %1$s</string>
+    <string name="lineage_pair_open">Not separated yet</string>
+    <string name="lineage_pair_active">On the Bench</string>
+    <string name="lineage_open">Probe this pair</string>
 </resources>

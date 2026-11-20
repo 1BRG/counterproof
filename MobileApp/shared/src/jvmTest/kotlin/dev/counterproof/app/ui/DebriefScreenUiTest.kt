@@ -87,16 +87,25 @@ class DebriefScreenUiTest {
     }
 
     @Test
-    fun `seal, replay, next case and distill emit their events, bout is a seam`() = runComposeUiTest {
+    fun `seal, replay, next case and distill emit their events, bout needs an opponent`() = runComposeUiTest {
         val events = debrief()
 
         onNodeWithText("Seal").performScrollTo().performClick()
         onNodeWithText("Open replay").performScrollTo().performClick()
         onNodeWithText("Next case").performScrollTo().performClick()
         onNodeWithText("Distill").performScrollTo().assertIsEnabled().performClick()
-        onNodeWithText("Bout · soon").performScrollTo().assertIsNotEnabled()
+        onNodeWithText("Bout").performScrollTo().assertIsNotEnabled()
 
         assertEquals(listOf(DebriefUiEvent.Seal, DebriefUiEvent.OpenReplay, DebriefUiEvent.NextCase, DebriefUiEvent.Distill), events)
+    }
+
+    @Test
+    fun `bout names the suggested prober and starts`() = runComposeUiTest {
+        val events = debrief(DebriefPreviewData.concluded.copy(boutOpponentId = "gradient", boutOpponentName = "Gradient"))
+
+        onNodeWithText("Bout vs Gradient").performScrollTo().assertIsEnabled().performClick()
+
+        assertEquals(listOf<DebriefUiEvent>(DebriefUiEvent.StartBout), events)
     }
 
     @Test

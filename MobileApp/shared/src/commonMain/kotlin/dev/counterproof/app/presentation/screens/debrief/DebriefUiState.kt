@@ -76,8 +76,14 @@ data class DebriefUiState(
     /** Arbitrate sessions: the session's rulings, oldest first (truth masked until the case is closed). */
     val rulings: List<DebriefRulingUi> = emptyList(),
     val caseClosed: Boolean = false,
+    /** The prober a Bout on this case would face (the one rated closest to your Rigor); null on Arbitrate cases. */
+    val boutOpponentId: String? = null,
+    val boutOpponentName: String? = null,
 ) {
     val canDistill: Boolean get() = caseId != null
+
+    /** Probers play Refute, Stress and Lineage cases. */
+    val canBout: Boolean get() = caseId != null && boutOpponentId != null && claim != ClaimKind.ARBITRATE
 
     val isArbitrate: Boolean get() = claim == ClaimKind.ARBITRATE
 
@@ -112,7 +118,7 @@ sealed interface DebriefUiEvent {
     /** Distill the case's witnesses and rulings into a `kotlin.test` suite ([DebriefEffect.OpenDistill]). */
     data object Distill : DebriefUiEvent
 
-    /** Epic 10 seam: start a Bout against a prober (disabled until then). */
+    /** Start a Bout on this case against the suggested prober ([DebriefEffect.OpenBout]). */
     data object StartBout : DebriefUiEvent
 
     /** Close the sheet, pop the route, or leave the Inspector tab (handled by the host). */
@@ -126,6 +132,9 @@ sealed interface DebriefEffect {
 
     /** Push the Distill route for [caseId]. */
     data class OpenDistill(val caseId: String) : DebriefEffect
+
+    /** Push the Bout route: [caseId] against prober [proberId]. */
+    data class OpenBout(val caseId: String, val proberId: String) : DebriefEffect
 
     /** The next case is open on the Bench: dismiss the Debrief and show the Bench. */
     data object ShowBench : DebriefEffect

@@ -17,6 +17,8 @@ import dev.counterproof.app.domain.usecase.capsulePlatformName
 import dev.counterproof.app.engine.capsule.CapsuleCodec
 import dev.counterproof.app.presentation.screens.bench.BenchScreen
 import dev.counterproof.app.presentation.screens.bench.BenchViewModel
+import dev.counterproof.app.presentation.screens.bout.BoutScreen
+import dev.counterproof.app.presentation.screens.bout.BoutViewModel
 import dev.counterproof.app.presentation.screens.capsule.CapsuleScreen
 import dev.counterproof.app.presentation.screens.capsule.CapsuleViewModel
 import dev.counterproof.app.presentation.screens.debrief.DebriefScreen
@@ -29,6 +31,8 @@ import dev.counterproof.app.presentation.screens.lab.LabScreen
 import dev.counterproof.app.presentation.screens.lab.LabViewModel
 import dev.counterproof.app.presentation.screens.ledger.LedgerScreen
 import dev.counterproof.app.presentation.screens.ledger.LedgerViewModel
+import dev.counterproof.app.presentation.screens.lineage.LineageScreen
+import dev.counterproof.app.presentation.screens.lineage.LineageViewModel
 import dev.counterproof.app.presentation.screens.replay.ReplayScreen
 import dev.counterproof.app.presentation.screens.replay.ReplayViewModel
 import dev.counterproof.app.presentation.screens.rulings.RulingsScreen
@@ -169,6 +173,18 @@ private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
         val viewModel = koinViewModel<TunnelViewModel>(parameters = { parametersOf(key.caseId) })
         val router = rememberInspectorRouter()
         TunnelScreen(viewModel = viewModel, onBack = { navigator.goBack() }, onOpenCapsule = { router.open(CapsuleScreenRoute(it)) })
+    }
+
+    entry<BoutScreenRoute> { key ->
+        val viewModel = koinViewModel<BoutViewModel>(parameters = { parametersOf(key.caseId, key.proberId) })
+        // The Debrief of a Bout session is pushed on top of it (the Bout's Bench is not the Bench tab's).
+        BoutScreen(viewModel = viewModel, onBack = { navigator.goBack() }, onOpenDebrief = { navigator.navigate(DebriefScreenRoute(it)) })
+    }
+
+    entry<LineageScreenRoute> { key ->
+        val viewModel = koinViewModel<LineageViewModel>(parameters = { parametersOf(key.caseId) })
+        val router = rememberInspectorRouter()
+        LineageScreen(viewModel = viewModel, onBack = { navigator.goBack() }, onShowBench = { router.showBench() })
     }
 
     // Add new screen entries below — generate_screen.sh inserts here.

@@ -1,5 +1,6 @@
 package dev.counterproof.app.data
 
+import dev.counterproof.app.data.repository.BenchFocus
 import dev.counterproof.app.data.repository.BenchSessionHolder
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -23,6 +24,26 @@ class BenchSessionHolderTest {
         holder.requestFuzzToggle("b")
         holder.close()
         assertNull(holder.fuzzToggle.value, "an empty Bench drops it too")
+    }
+
+    @Test
+    fun aLineagePairIsPartOfTheFocusAndReopeningOnAnotherPairIsANewFocus() {
+        val holder = BenchSessionHolder()
+        holder.open("lineage", lineagePair = 0)
+        val first = holder.focus.value
+        assertEquals(BenchFocus("lineage", 0), first)
+        assertEquals("lineage", holder.openCaseId.value)
+        assertEquals(0, holder.lineagePair)
+
+        holder.open("lineage", lineagePair = 1)
+        assertEquals(BenchFocus("lineage", 1), holder.focus.value)
+        assertEquals(1, holder.lineagePair)
+
+        holder.open("other")
+        assertNull(holder.lineagePair, "a plain open has no pair")
+        holder.close()
+        assertNull(holder.focus.value)
+        assertNull(holder.openCaseId.value)
     }
 
     @Test

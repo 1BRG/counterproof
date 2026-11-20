@@ -15,7 +15,10 @@ import dev.counterproof.app.domain.model.RatingHistoryEntry
 import dev.counterproof.app.domain.model.RatingSnapshot
 import dev.counterproof.app.domain.model.Witness
 import dev.counterproof.app.domain.usecase.ArbitrateUseCase
+import dev.counterproof.app.domain.usecase.RunBoutUseCase
 import dev.counterproof.app.domain.usecase.SealWitnessUseCase
+import dev.counterproof.app.engine.bots.Prober
+import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.engine.debrief.AttemptClassifier
 import dev.counterproof.app.engine.debrief.AttemptFacts
 import dev.counterproof.app.engine.debrief.AttemptGrade
@@ -47,7 +50,8 @@ import kotlin.math.roundToInt
  * Events: [DebriefUiEvent.Seal] seals the session's best witness and asks the host to open the capsule;
  * [DebriefUiEvent.NextCase] opens the next unsolved case in corpus order (else the next case) through
  * [BenchSessionHolder]; [DebriefUiEvent.OpenReplay] asks the host to replay the witness; [DebriefUiEvent.Distill] asks
- * it to open Distill for the case. Bout is a seam.
+ * it to open Distill for the case; [DebriefUiEvent.StartBout] asks it to open a Bout on the case against the prober of
+ * [roster] rated closest to your current Rigor (none on Arbitrate cases).
  *
  * Arbitrate sessions list their rulings from [rulings] (this session's, oldest first), each masked through
  * `Ruling.revealedIf` with `ArbitrateUseCase.revealsTruth`, so the stored truth never shows before the case is closed
@@ -62,6 +66,7 @@ class DebriefViewModel(
     private val sealWitness: SealWitnessUseCase,
     private val benchSession: BenchSessionHolder,
     private val rulings: RulingRepository? = null,
+    private val roster: List<Prober> = emptyList(),
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(DebriefUiState(sessionId = sessionId))
     val uiState: StateFlow<DebriefUiState> = _uiState.asStateFlow()
@@ -83,8 +88,15 @@ class DebriefViewModel(
 
             DebriefUiEvent.Distill -> _uiState.value.caseId?.let { _effects.trySend(DebriefEffect.OpenDistill(it)) }
 
-            // Seam: Bouts land with Epic 10; Back is the host's.
-            DebriefUiEvent.StartBout, DebriefUiEvent.Back -> Unit
+            DebriefUiEvent.StartBout -> {
+                val s = _uiState.value
+                val caseId = s.caseId
+                val proberId = s.boutOpponentId
+                if (s.canBout && caseId != null && proberId != null) _effects.trySend(DebriefEffect.OpenBout(caseId, proberId))
+            }
+
+            // Back is the host's.
+            DebriefUiEvent.Back -> Unit
         }
     }
 
@@ -114,6 +126,8 @@ class DebriefViewModel(
         val ruled = caseRulings
             .filter { it.sessionId == sessionId }
             .map { it.revealedIf(revealed) }
+        val claim = manifest?.claim ?: summary?.claim
+        val opponent = if (claim == null || claim == ClaimKind.ARBITRATE) null else RunBoutUseCase.suggestOpponent(roster, ratings.currentRigor().rating)
 
         _uiState.update {
             it.copy(
@@ -121,7 +135,9 @@ class DebriefViewModel(
                 caseId = session.caseId,
                 caseTitle = manifest?.title ?: summary?.title ?: session.caseId,
                 family = manifest?.family ?: summary?.family.orEmpty(),
-                claim = manifest?.claim ?: summary?.claim,
+                claim = claim,
+                boutOpponentId = opponent?.id,
+                boutOpponentName = opponent?.displayName,
                 outcome = session.outcome,
                 finished = session.isFinished,
                 attempts = attempts.map { a ->

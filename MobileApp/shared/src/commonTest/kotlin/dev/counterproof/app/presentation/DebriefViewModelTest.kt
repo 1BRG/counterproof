@@ -15,6 +15,7 @@ import dev.counterproof.app.domain.usecase.UseCaseTestEnv.Companion.MINIMAL
 import dev.counterproof.app.domain.usecase.UseCaseTestEnv.Companion.RAW
 import dev.counterproof.app.domain.usecase.UseCaseTestEnv.Companion.ints
 import dev.counterproof.app.domain.usecase.UseCaseTestEnv.Companion.useCaseEnv
+import dev.counterproof.app.engine.bots.BotRoster
 import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.engine.debrief.AttemptGrade
 import dev.counterproof.app.engine.rating.RatingBands
@@ -293,6 +294,28 @@ class DebriefViewModelTest {
         s = closed.uiState.value
         assertTrue(s.caseClosed)
         assertEquals(true, s.rulings.single().matchedTruth, "revealed once the case is closed")
+    }
+
+    @Test
+    fun `start bout opens a bout against the prober rated closest to your rigor`() = runTest {
+        val e = env()
+        val sid = e.concludedSession()
+        val vm = DebriefViewModel(sid, e.use.sessions, e.use.witnesses, e.use.cases, e.use.ratings, e.sealer, e.holder, roster = BotRoster.default())
+        val effects = effectsOf(vm)
+        advanceUntilIdle()
+
+        val s = vm.uiState.value
+        assertTrue(s.canBout)
+        // Rigor rose above 1500 after the witness: Gradient (1500) is the closest prober.
+        assertEquals("gradient", s.boutOpponentId)
+        assertEquals("Gradient", s.boutOpponentName)
+        vm.onUiEvent(DebriefUiEvent.StartBout)
+        assertEquals(listOf<DebriefEffect>(DebriefEffect.OpenBout("longest-run", "gradient")), effects)
+
+        // Without a roster there is nobody to play.
+        val none = e.viewModel(sid)
+        advanceUntilIdle()
+        assertFalse(none.uiState.value.canBout)
     }
 
     @Test

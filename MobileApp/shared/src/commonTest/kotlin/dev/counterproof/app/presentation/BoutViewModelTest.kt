@@ -1,0 +1,267 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
+package dev.counterproof.app.presentation
+
+import dev.counterproof.app.domain.model.BenchSession
+import dev.counterproof.app.domain.model.BoutWinner
+import dev.counterproof.app.domain.model.RatingSnapshot
+import dev.counterproof.app.domain.model.SessionOutcome
+import dev.counterproof.app.domain.usecase.RunBoutUseCase
+import dev.counterproof.app.engine.bots.Prober
+import dev.counterproof.app.engine.bots.ProberSession
+import dev.counterproof.app.engine.bots.ProberStep
+import dev.counterproof.app.engine.casefile.CompiledCase
+import dev.counterproof.app.engine.probe.Probe
+import dev.counterproof.app.engine.probe.ProbeValue
+import dev.counterproof.app.engine.rating.Glicko2
+import dev.counterproof.app.engine.rating.RatingState
+import dev.counterproof.app.engine.run.BenchEngine
+import dev.counterproof.app.presentation.BenchAppEnv.Companion.freshSettings
+import dev.counterproof.app.presentation.screens.bench.BenchUiEvent
+import dev.counterproof.app.presentation.screens.bout.BoutEffect
+import dev.counterproof.app.presentation.screens.bout.BoutUiEvent
+import dev.counterproof.app.presentation.screens.bout.BoutUiState
+import dev.counterproof.app.presentation.screens.bout.BoutViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.TestTimeSource
+
+/**
+ * Bouts on the real `longest-run` case (`[0, 0]` splits, `[1, 2]` and `[3, 9, 4]` do not) against a scripted prober
+ * revealing one probe every 100 ms of virtual time, with the real repositories and use cases.
+ */
+class BoutViewModelTest {
+    private val main = StandardTestDispatcher()
+
+    @BeforeTest
+    fun setUp() {
+        Dispatchers.setMain(main)
+    }
+
+    @AfterTest
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    /** Evaluates [probes] in order through the engine and stops after the first split, like a real prober session. */
+    private class ScriptedProber(private val probes: List<Probe>) : Prober {
+        override val id = ID
+        override val displayName = "Scripted"
+        override val rigor: RatingState = Prober.provisional(1500.0)
+        override val probesPerSecond = 10.0
+        override val maxProbes = 400
+
+        override fun open(case: CompiledCase, engine: BenchEngine, seed: Long, lineagePair: Int?): ProberSession = object : ProberSession {
+            private var i = 0
+            private var done = false
+            override val probesUsed: Int get() = i
+
+            override fun next(): ProberStep? {
+                if (done || i >= probes.size) return null
+                val probe = probes[i++]
+                val outcome = engine.run(case, probe)
+                if (outcome.split != null) done = true
+                return ProberStep(probe, outcome, "scripted $i")
+            }
+        }
+
+        companion object {
+            const val ID = "scripted"
+        }
+    }
+
+    private class Env(val app: BenchAppEnv, val vm: BoutViewModel, val effects: List<BoutEffect>) {
+        val state: BoutUiState get() = vm.uiState.value
+
+        fun send(vararg events: BenchUiEvent) = events.forEach { vm.onUiEvent(BoutUiEvent.Bench(it)) }
+    }
+
+    private suspend fun TestScope.env(proberProbes: List<Probe>, proberId: String = ScriptedProber.ID): Env {
+        val app = BenchAppEnv(main, freshSettings())
+        app.installLongestRun()
+        val runBout = RunBoutUseCase(
+            cases = app.cases,
+            engine = app.engine,
+            roster = listOf(ScriptedProber(proberProbes)),
+            sessions = app.sessions,
+            ratings = app.ratings,
+            concludeSession = app.concludeSession,
+            glicko = Glicko2(),
+            engineDispatcher = main,
+            clock = { app.now },
+        )
+        val vm = BoutViewModel(
+            caseId = CASE,
+            proberId = proberId,
+            runBout = runBout,
+            cases = app.cases,
+            engine = app.engine,
+            sessions = app.sessions,
+            witnesses = app.witnesses,
+            concludeSession = app.concludeSession,
+            settings = app.settings,
+            engineDispatcher = main,
+            clock = { app.now++ },
+            timeSource = TestTimeSource(),
+            platform = "desktop",
+        )
+        val effects = mutableListOf<BoutEffect>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.effects.toList(effects) }
+        // Loaded, but no virtual time has passed: the prober has revealed nothing yet.
+        runCurrent()
+        return Env(app, vm, effects)
+    }
+
+    private suspend fun Env.history() = app.ratings.observeHistory(BenchSession.ACTOR_ME).first()
+
+    @Test
+    fun theBoutOpensOnTheBenchStateWithTheOpponentHidden() = runTest {
+        val e = env(listOf(ints(1), ints(1, 2), MINIMAL))
+
+        val s = e.state
+        assertFalse(s.loading)
+        assertEquals(CASE, s.bench.case?.id)
+        assertEquals(ints(0).values, s.bench.params.map { it.value }, "the person starts from the schema-minimal probe")
+        val o = assertNotNull(s.opponent)
+        assertEquals("Scripted", o.displayName)
+        assertEquals(1500, o.rigor)
+        assertEquals(3, o.totalProbes)
+        assertEquals(0, o.revealedProbes)
+        assertTrue(s.live)
+
+        advanceTimeBy(150)
+        runCurrent()
+        assertEquals(1, e.state.opponent?.revealedProbes, "one step every 100 ms")
+        assertEquals("scripted 1", e.state.opponent?.lastNote)
+    }
+
+    @Test
+    fun theFirstHumanSplitWinsAndStoresTheReducedWitness() = runTest {
+        val e = env(listOf(ints(1), ints(1, 2), MINIMAL))
+
+        e.send(BenchUiEvent.ProbeChanged(0, RAW.values.single()), BenchUiEvent.ProbeCommitted)
+        runCurrent()
+
+        val s = e.state
+        val result = assertNotNull(s.result)
+        assertEquals(BoutWinner.Human, result.winner)
+        assertEquals(1, result.humanProbes)
+        assertEquals(0, result.proberProbes)
+        assertEquals(1500, result.ratingBefore)
+        assertTrue(result.ratingAfter!! > 1500)
+        assertFalse(s.live)
+        assertTrue(s.canOpenDebrief)
+        val witness = assertNotNull(s.bench.witness)
+        assertTrue(witness.minimal)
+        assertEquals("[0, 0]", witness.minimalText)
+        assertEquals(listOf("s1", "s1#bout"), e.history().map { it.sessionId })
+        assertEquals(SessionOutcome.WITNESS, e.app.sessions.get("s1").getOrThrow()?.outcome)
+        assertTrue(s.bench.case!!.closed)
+
+        // The prober's later split changes nothing.
+        advanceUntilIdle()
+        assertEquals(BoutWinner.Human, e.state.result?.winner)
+        assertEquals(0, e.state.opponent?.revealedProbes)
+
+        e.vm.onUiEvent(BoutUiEvent.OpenDebrief)
+        runCurrent()
+        assertEquals(BoutEffect.OpenDebrief("s1"), e.effects.last())
+    }
+
+    @Test
+    fun theProbersSplitEndsTheBoutAndALaterProbeIsRefused() = runTest {
+        val e = env(listOf(ints(1), ints(1, 2), MINIMAL))
+        e.send(BenchUiEvent.ProbeChanged(0, ints(1, 2).values.single()), BenchUiEvent.ProbeCommitted)
+        runCurrent()
+        assertNull(e.state.result, "no split yet")
+
+        advanceUntilIdle()
+        val result = assertNotNull(e.state.result)
+        assertEquals(BoutWinner.Prober, result.winner)
+        assertEquals(3, result.proberProbes)
+        assertEquals(1, result.humanProbes)
+        assertTrue(result.ratingAfter!! < 1500)
+        assertTrue(e.state.opponent!!.split)
+        assertEquals(SessionOutcome.ABANDONED, e.app.sessions.get("s1").getOrThrow()?.outcome)
+        assertEquals(listOf("s1", "s1#bout"), e.history().map { it.sessionId })
+
+        e.send(BenchUiEvent.ProbeChanged(0, MINIMAL.values.single()), BenchUiEvent.ProbeCommitted)
+        advanceUntilIdle()
+        assertEquals(1, e.app.sessions.attempts("s1").getOrThrow().size, "the Bout is over: nothing more is committed")
+    }
+
+    @Test
+    fun forfeitingIsADrawAgainstAProberThatNeverSplitsAndALossOtherwise() = runTest {
+        val draw = env(listOf(ints(1), ints(1, 2)))
+        draw.vm.onUiEvent(BoutUiEvent.Forfeit)
+        runCurrent()
+        assertEquals(BoutWinner.Draw, draw.state.result?.winner)
+        assertTrue(draw.state.forfeited)
+        assertEquals(2, draw.state.opponent?.revealedProbes, "a forfeit reveals the rest of the prober's session")
+        assertTrue(draw.state.opponent!!.done)
+        val row = draw.history().single()
+        assertTrue(row.sessionId!!.startsWith("bout:"), "no probe was committed: the Bout's own key")
+        assertFalse(draw.state.canOpenDebrief)
+
+        val loss = env(listOf(ints(1), MINIMAL))
+        loss.vm.onUiEvent(BoutUiEvent.Forfeit)
+        runCurrent()
+        assertEquals(BoutWinner.Prober, loss.state.result?.winner)
+        assertTrue(loss.history().single().rating.rating < RatingSnapshot.Default.rating)
+    }
+
+    @Test
+    fun backWithoutAProbeLeavesUnratedAndBackMidBoutForfeits() = runTest {
+        val idle = env(listOf(ints(1), MINIMAL))
+        idle.vm.onUiEvent(BoutUiEvent.Back)
+        runCurrent()
+        assertEquals(BoutEffect.Close, idle.effects.last())
+        assertNull(idle.state.result)
+        assertTrue(idle.history().isEmpty(), "opening a Bout and leaving costs nothing")
+
+        val busy = env(listOf(ints(1), ints(1, 2), MINIMAL))
+        busy.send(BenchUiEvent.ProbeChanged(0, ints(3, 9, 4).values.single()), BenchUiEvent.ProbeCommitted)
+        runCurrent()
+        busy.vm.onUiEvent(BoutUiEvent.Back)
+        runCurrent()
+        assertEquals(BoutEffect.Close, busy.effects.last())
+        assertEquals(BoutWinner.Prober, busy.state.result?.winner, "left mid-race against a prober that splits: a loss")
+        assertTrue(busy.state.forfeited)
+    }
+
+    @Test
+    fun anUnknownProberShowsAnError() = runTest {
+        val e = env(listOf(MINIMAL), proberId = "nobody")
+        assertFalse(e.state.loading)
+        assertNotNull(e.state.error)
+        assertFalse(e.state.live)
+    }
+
+    private companion object {
+        const val CASE = "longest-run"
+
+        fun ints(vararg xs: Int) = Probe(ProbeValue.IntArrV(xs.toList()))
+
+        val RAW = ints(7, 3, 3, 9, 4, 4, 8, 1, 6)
+        val MINIMAL = ints(0, 0)
+    }
+}

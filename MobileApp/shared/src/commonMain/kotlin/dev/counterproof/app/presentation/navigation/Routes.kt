@@ -70,4 +70,14 @@ data class DistillScreenRoute(val caseId: String, val suiteId: String? = null) :
 @SerialName("Tunnel")
 data class TunnelScreenRoute(val caseId: String) : ScreenRoute
 
+/** A Bout on [caseId] against the local prober [proberId] (always pushed). */
+@Serializable
+@SerialName("Bout")
+data class BoutScreenRoute(val caseId: String, val proberId: String) : ScreenRoute
+
+/** The revision ladder of a Lineage case; a pair opens the Bench focused on it (always pushed). */
+@Serializable
+@SerialName("Lineage")
+data class LineageScreenRoute(val caseId: String) : ScreenRoute
+
 // Add new routes below — generate_screen.sh inserts here.

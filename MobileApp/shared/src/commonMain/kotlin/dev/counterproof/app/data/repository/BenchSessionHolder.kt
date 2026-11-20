@@ -6,7 +6,10 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * App-wide holder of the case open on the Bench. The Docket, the Daily Case and the Lineage screen open a case by
- * writing here; the Bench observes [openCaseId]. A Koin `single`.
+ * writing here; the Bench observes [focus] (others may watch [openCaseId]). A Koin `single`.
+ *
+ * The Lineage screen opens a Lineage case focused on one adjacent pair of revisions `(S_i, S_i+1)`: [focus] carries
+ * that pair index, so reopening the same case on another pair is a new focus the Bench reacts to.
  *
  * On Expanded windows Debrief, Capsule, Replay, Rulings and Tunnel are not pushed: the `InspectorRouter` posts an
  * [InspectorRequest] here and the Bench shows it in its right-hand Inspector (blueprint Section 7.1). The request is
@@ -21,6 +24,14 @@ class BenchSessionHolder {
     /** The id of the case on the Bench, or null when the Bench is empty. */
     val openCaseId: StateFlow<String?> = _openCaseId.asStateFlow()
 
+    private val _focus = MutableStateFlow<BenchFocus?>(null)
+
+    /** The case on the Bench and, for a Lineage case opened from the Lineage screen, its pair; null when empty. */
+    val focus: StateFlow<BenchFocus?> = _focus.asStateFlow()
+
+    /** The Lineage pair the Bench is focused on, or null (any pair). */
+    val lineagePair: Int? get() = _focus.value?.lineagePair
+
     private val _inspectorRequest = MutableStateFlow<InspectorRequest?>(null)
 
     /** The newest Inspector request the Bench has not shown yet. */
@@ -33,14 +44,19 @@ class BenchSessionHolder {
 
     private var fuzzSerial = 0L
 
-    /** Opens [caseId] on the Bench; a fuzz request for another case that nobody consumed is dropped. */
-    fun open(caseId: String) {
+    /**
+     * Opens [caseId] on the Bench, focused on Lineage pair [lineagePair] (null = the first pair that separates); a fuzz
+     * request for another case that nobody consumed is dropped.
+     */
+    fun open(caseId: String, lineagePair: Int? = null) {
+        _focus.value = BenchFocus(caseId, lineagePair)
         _openCaseId.value = caseId
         _fuzzToggle.value?.takeIf { it.caseId != caseId }?.let { consumeFuzzToggle(it) }
     }
 
     /** Empties the Bench and drops any unconsumed fuzz request. */
     fun close() {
+        _focus.value = null
         _openCaseId.value = null
         _fuzzToggle.value?.let { consumeFuzzToggle(it) }
     }
@@ -65,6 +81,9 @@ class BenchSessionHolder {
         _fuzzToggle.compareAndSet(toggle, null)
     }
 }
+
+/** What the Bench shows: [caseId], focused on Lineage pair [lineagePair] `(S_i, S_i+1)` when set. */
+data class BenchFocus(val caseId: String, val lineagePair: Int? = null)
 
 /** What the Expanded Bench Inspector should show. */
 sealed interface InspectorRequest {

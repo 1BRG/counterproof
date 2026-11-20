@@ -16,6 +16,7 @@ import dev.counterproof.app.domain.model.LaneInfo
 import dev.counterproof.app.domain.model.SessionOutcome
 import dev.counterproof.app.domain.usecase.ConcludeSessionUseCase
 import dev.counterproof.app.domain.usecase.SealWitnessUseCase
+import dev.counterproof.app.engine.casefile.Claim
 import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.engine.casefile.CompileOutcome
 import dev.counterproof.app.engine.casefile.CompiledCase
@@ -150,12 +151,12 @@ class BenchViewModel(
         }
         viewModelScope.launch { ghost.ghost.collect { g -> _uiState.update { it.copy(ghost = g) } } }
         viewModelScope.launch {
-            sessionHolder.openCaseId.collectLatest { id ->
+            sessionHolder.focus.collectLatest { focus ->
                 // collectLatest has already cancelled the previous case's scope; its session is concluded here.
                 if (ghost.skip()) markIntroSeen()
                 open?.let(::concludeLeft)
                 open = null
-                if (id == null) _uiState.update { fresh(it, loading = false) } else openCase(id)
+                if (focus == null) _uiState.update { fresh(it, loading = false) } else openCase(focus.caseId, focus.lineagePair)
             }
         }
         viewModelScope.launch {
@@ -275,6 +276,11 @@ class BenchViewModel(
                 showRulings(case.id, event.windowClass)
             }
 
+            BenchUiEvent.OpenLineage -> {
+                val case = _uiState.value.case?.takeIf { _uiState.value.isLineage } ?: return
+                _effects.trySend(BenchEffect.OpenLineage(case.id))
+            }
+
             is BenchUiEvent.OpenTunnel -> {
                 val case = _uiState.value.case?.takeIf { _uiState.value.isStress } ?: return
                 if (event.windowClass == AppWindowClass.Expanded) {
@@ -297,7 +303,11 @@ class BenchViewModel(
 
     // ── Case lifecycle ──────────────────────────────────────────────────────────
 
-    private suspend fun openCase(id: String): Unit = coroutineScope {
+    /**
+     * Opens case [id]. A Lineage case opened from the Lineage screen is focused on [lineagePair] `(S_i, S_i+1)`: only
+     * that pair splits, and only its two revisions are shown.
+     */
+    private suspend fun openCase(id: String, lineagePair: Int?): Unit = coroutineScope {
         _uiState.update { fresh(it, loading = true) }
         val spec = cases.loadSpec(id).getOrNull()
         if (spec == null) {
@@ -318,6 +328,7 @@ class BenchViewModel(
         }
         val appSettings = settings.current()
         settings.update { it.copy(lastCaseId = id) }
+        val pair = lineagePair?.takeIf { p -> (compiled.claim as? Claim.Lineage)?.pairs?.indices?.contains(p) == true }
 
         val controller = RunController(
             engine = engine,
@@ -331,6 +342,7 @@ class BenchViewModel(
             clock = clock,
             timeSource = timeSource,
             onHaptic = ::haptic,
+            lineagePair = pair,
         )
         val editor = ProbeEditorState(controller.initialProbe())
         val closed = summary?.isClosed == true
@@ -353,7 +365,9 @@ class BenchViewModel(
             it.copy(
                 loading = false,
                 case = header(compiled, summary),
-                lanes = lanes(compiled, sources, laneInfos, closed = closed),
+                lanes = lanes(compiled, sources, laneInfos, closed = closed, lineagePair = pair),
+                selectedLane = pair ?: 0,
+                lineagePair = pair,
                 params = compiled.schema.params.mapIndexed { i, p ->
                     ParamUi(p.name, p.type, editor.probe.value.values[i], p.builderMax, controller.brushes(i).map { b -> BrushUi(b.id, b.label) })
                 },
@@ -776,14 +790,14 @@ class BenchViewModel(
         }
 
         /** A clean state for a new case that keeps the settings-derived fields. */
-        private fun fresh(current: BenchUiState, loading: Boolean) = BenchUiState(
+        internal fun fresh(current: BenchUiState, loading: Boolean) = BenchUiState(
             loading = loading,
             ghost = current.ghost,
             rigor = current.rigor,
             reduceMotion = current.reduceMotion,
         )
 
-        private fun header(case: CompiledCase, summary: CaseSummary?): CaseHeaderUi {
+        internal fun header(case: CompiledCase, summary: CaseSummary?): CaseHeaderUi {
             val m = case.manifest
             return CaseHeaderUi(
                 id = m.id,
@@ -796,7 +810,8 @@ class BenchViewModel(
             )
         }
 
-        private fun lanes(case: CompiledCase, sources: Map<Int, VisibleSource>, stored: List<LaneInfo>, closed: Boolean): List<LaneUi> = case.lanes.map { lane ->
+        /** The lanes as shown; with a Lineage [lineagePair] only revisions `(S_i, S_i+1)` are visible. */
+        internal fun lanes(case: CompiledCase, sources: Map<Int, VisibleSource>, stored: List<LaneInfo>, closed: Boolean, lineagePair: Int? = null): List<LaneUi> = case.lanes.map { lane ->
             val info = stored.firstOrNull { it.ordinal == lane.index }
             LaneUi(
                 index = lane.index,
@@ -804,14 +819,15 @@ class BenchViewModel(
                 role = lane.role,
                 sealed = lane.sealed,
                 struck = info?.isStruck == true,
+                visible = lineagePair == null || lane.index == lineagePair || lane.index == lineagePair + 1,
                 lines = if (lane.sealed && !closed) emptyList() else sources[lane.index]?.lines.orEmpty(),
             )
         }
 
-        private fun List<ParamUi>.withProbe(probe: Probe): List<ParamUi> = mapIndexed { i, p -> probe.values.getOrNull(i)?.let { p.copy(value = it) } ?: p }
+        internal fun List<ParamUi>.withProbe(probe: Probe): List<ParamUi> = mapIndexed { i, p -> probe.values.getOrNull(i)?.let { p.copy(value = it) } ?: p }
 
         /** [r] on the Gauge; its gate line is renumbered like the visible source by [displayLine] (lane, line). */
-        private fun BenchUiState.withReading(r: GaugeReading, displayLine: (Int, Int) -> Int?): BenchUiState = copy(
+        internal fun BenchUiState.withReading(r: GaugeReading, displayLine: (Int, Int) -> Int?): BenchUiState = copy(
             gauge = GaugeUi(
                 proximity = r.proximity,
                 gateIndex = r.gateIndex,
@@ -828,7 +844,7 @@ class BenchViewModel(
             outputs = r.outputs.map { OutputChipUi(it.lane, it.text, it.trapped, it.block) },
         )
 
-        private fun splitUi(case: CompiledCase, outcome: RunOutcome): SplitUi? {
+        internal fun splitUi(case: CompiledCase, outcome: RunOutcome): SplitUi? {
             val split = outcome.split ?: return null
             val text = outcome.lanes.joinToString(" · ") { "${case.lanes[it.lane].label} ${it.valueText}" }
             return SplitUi(RunController.splitKindOf(split), text)

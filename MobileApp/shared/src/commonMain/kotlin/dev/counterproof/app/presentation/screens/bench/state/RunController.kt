@@ -52,6 +52,7 @@ import kotlin.time.TimeSource
  *   Out of Contract; delivered through [onHaptic] (possibly off the main thread).
  * - **Commits.** [commit] runs with [RunConfig.Standard] on the same thread, opens the Room session on the first commit,
  *   stores the attempt and regrades the whole session with [AttemptClassifier].
+ * - **Lineage.** With a [lineagePair], the Gauge, commits and reductions split only on that pair of revisions.
  * - **Reduction.** [reduce] streams [ShrinkFrame]s for a committed witness; [recordWitness] stores the [Witness] and
  *   regrades (a witness that does not shrink becomes a Minimal Witness).
  */
@@ -68,9 +69,11 @@ class RunController(
     private val clock: () -> Long,
     private val timeSource: TimeSource = TimeSource.Monotonic,
     private val onHaptic: (HapticKind) -> Unit = {},
+    /** The Lineage pair `(S_i, S_i+1)` this session separates; null = the first pair that separates. */
+    val lineagePair: Int? = null,
 ) {
     private val gaugeDispatcher = engineDispatcher.limitedParallelism(1)
-    private val gaugeSession = engine.session(case)
+    private val gaugeSession = engine.session(case).also { it.lineagePair = lineagePair }
 
     // Confined to gaugeDispatcher.
     private var gaugeConfig = RunConfig.Gauge

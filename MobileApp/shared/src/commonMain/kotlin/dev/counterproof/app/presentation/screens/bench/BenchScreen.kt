@@ -33,6 +33,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.counterproof.app.designsystem.components.ScreenWithToolbar
+import dev.counterproof.app.designsystem.generated.resources.UiRes
+import dev.counterproof.app.designsystem.generated.resources.ic_back
 import dev.counterproof.app.designsystem.theme.AppTheme
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.bench_empty_description
@@ -47,6 +49,7 @@ import dev.counterproof.app.presentation.components.common.benchKeyMap
 import dev.counterproof.app.presentation.components.replay.traceActionFor
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.navigation.CapsuleScreenRoute
+import dev.counterproof.app.presentation.navigation.LineageScreenRoute
 import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
 import dev.counterproof.app.presentation.navigation.LocalNavigator
 import dev.counterproof.app.presentation.navigation.ReplayScreenRoute
@@ -100,6 +103,8 @@ fun BenchScreen(
                 is BenchEffect.OpenRulings -> navigator.navigate(RulingsScreenRoute(effect.caseId))
 
                 is BenchEffect.OpenTunnel -> navigator.navigate(TunnelScreenRoute(effect.caseId))
+
+                is BenchEffect.OpenLineage -> navigator.navigate(LineageScreenRoute(effect.caseId))
 
                 is BenchEffect.OpenDebrief -> if (currentWindowClass != AppWindowClass.Expanded) debriefSheet = effect.sessionId
 
@@ -167,6 +172,9 @@ fun BenchScreen(
 /**
  * Pure overload for `@Preview`, store screenshots and headless UI tests. [windowClass] picks the layout
  * ([BenchCompact], [BenchMedium] or [BenchExpanded]); the keyboard map is installed on the root.
+ *
+ * The Bout reuses it as its content: [title] replaces the case title, [onBack] adds a back arrow, and [dockHeader]
+ * (the opponent strip) is drawn in the dock above the probe history.
  */
 @Composable
 fun BenchScreen(
@@ -175,6 +183,9 @@ fun BenchScreen(
     windowClass: AppWindowClass,
     modifier: Modifier = Modifier,
     inspectorSlots: BenchInspectorSlots = BenchInspectorSlots(),
+    title: String? = null,
+    onBack: (() -> Unit)? = null,
+    dockHeader: DockHeader? = null,
 ) {
     val case = uiState.case
     if (case == null) {
@@ -204,14 +215,16 @@ fun BenchScreen(
                 .focusable()
                 .ghostTakeOver(active = uiState.ghost != null) { onUiEvent(BenchUiEvent.GhostSkipped) }
                 .benchKeyMap(textEntry) { action -> handleKey(action, state, windowClass, onUiEvent) },
-            title = case.title,
+            title = title ?: case.title,
             includeBottomInsets = true,
+            navigationIcon = if (onBack != null) UiRes.drawable.ic_back else null,
+            onNavigationIconClick = { onBack?.invoke() },
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
                 when (windowClass) {
-                    AppWindowClass.Compact -> BenchCompact(uiState, onUiEvent)
-                    AppWindowClass.Medium -> BenchMedium(uiState, onUiEvent)
-                    AppWindowClass.Expanded -> BenchExpanded(uiState, onUiEvent, slots = inspectorSlots)
+                    AppWindowClass.Compact -> BenchCompact(uiState, onUiEvent, dockHeader = dockHeader)
+                    AppWindowClass.Medium -> BenchMedium(uiState, onUiEvent, dockHeader = dockHeader)
+                    AppWindowClass.Expanded -> BenchExpanded(uiState, onUiEvent, slots = inspectorSlots, dockHeader = dockHeader)
                 }
             }
         }

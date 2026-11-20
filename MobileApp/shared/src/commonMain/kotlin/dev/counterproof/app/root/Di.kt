@@ -21,6 +21,7 @@ import dev.counterproof.app.domain.usecase.ConcludeSessionUseCase
 import dev.counterproof.app.domain.usecase.DistillResultCache
 import dev.counterproof.app.domain.usecase.DistillSuiteUseCase
 import dev.counterproof.app.domain.usecase.InstallCorpusUseCase
+import dev.counterproof.app.domain.usecase.RunBoutUseCase
 import dev.counterproof.app.domain.usecase.SealWitnessUseCase
 import dev.counterproof.app.domain.usecase.VerifyCapsuleUseCase
 import dev.counterproof.app.engine.bots.BotRoster
@@ -34,12 +35,14 @@ import dev.counterproof.app.engine.rating.Glicko2
 import dev.counterproof.app.engine.run.BenchEngine
 import dev.counterproof.app.engine.tunnel.CurveFitter
 import dev.counterproof.app.presentation.screens.bench.BenchViewModel
+import dev.counterproof.app.presentation.screens.bout.BoutViewModel
 import dev.counterproof.app.presentation.screens.capsule.CapsuleViewModel
 import dev.counterproof.app.presentation.screens.debrief.DebriefViewModel
 import dev.counterproof.app.presentation.screens.distill.DistillViewModel
 import dev.counterproof.app.presentation.screens.docket.DocketViewModel
 import dev.counterproof.app.presentation.screens.lab.LabViewModel
 import dev.counterproof.app.presentation.screens.ledger.LedgerViewModel
+import dev.counterproof.app.presentation.screens.lineage.LineageViewModel
 import dev.counterproof.app.presentation.screens.replay.ReplayViewModel
 import dev.counterproof.app.presentation.screens.rulings.RulingsViewModel
 import dev.counterproof.app.presentation.screens.tunnel.TunnelViewModel
@@ -162,6 +165,19 @@ private val useCaseModule = module {
             cache = get(),
         )
     }
+    // Single: its mutex serialises Bout conclusions (a Back and the ViewModel's clearing may both settle one).
+    single {
+        RunBoutUseCase(
+            cases = get(),
+            engine = get(),
+            roster = get(),
+            sessions = get(),
+            ratings = get(),
+            concludeSession = get(),
+            glicko = get(),
+            engineDispatcher = Dispatchers.Default, // CPU-bound: the prober's whole session runs up front
+        )
+    }
     factory {
         VerifyCapsuleUseCase(
             capsules = get(),
@@ -198,6 +214,7 @@ private val presentationModule = module {
             sealWitness = get(),
             benchSession = get(),
             rulings = get(),
+            roster = get(),
         )
     }
     viewModel { (capsuleId: String) ->
@@ -264,6 +281,35 @@ private val presentationModule = module {
             engineDispatcher = Dispatchers.Default, // CPU-bound: every sweep point is a lane run
             fitter = get(),
             saboteur = get(),
+        )
+    }
+
+    // A Bout: the person's own Bench on the case plus the prober's precomputed session.
+    viewModel { (caseId: String, proberId: String) ->
+        BoutViewModel(
+            caseId = caseId,
+            proberId = proberId,
+            runBout = get(),
+            cases = get(),
+            engine = get(),
+            sessions = get(),
+            witnesses = get(),
+            concludeSession = get(),
+            settings = get(),
+            engineDispatcher = Dispatchers.Default, // CPU-bound; RunController narrows it to one thread for the Gauge
+            leaveScope = get<ApplicationScope>(), // a Bout left mid-race is still forfeited and rated
+        )
+    }
+
+    // The revision ladder of a Lineage case.
+    viewModel { (caseId: String) ->
+        LineageViewModel(
+            caseId = caseId,
+            cases = get(),
+            engine = get(),
+            witnesses = get(),
+            benchSession = get(),
+            engineDispatcher = Dispatchers.Default, // re-runs stored witnesses under each pair
         )
     }
 
