@@ -39,6 +39,7 @@ import dev.counterproof.app.presentation.screens.lab.LabViewModel
 import dev.counterproof.app.presentation.screens.ledger.LedgerViewModel
 import dev.counterproof.app.presentation.screens.replay.ReplayViewModel
 import dev.counterproof.app.presentation.screens.rulings.RulingsViewModel
+import dev.counterproof.app.presentation.screens.tunnel.TunnelViewModel
 import dev.counterproof.app.util.AppUtil
 import dev.counterproof.app.util.ApplicationScope
 import dev.counterproof.app.util.defaultAsyncDispatcher
@@ -225,6 +226,7 @@ private val presentationModule = module {
             settings = get(),
             appUtil = get(),
             benchSession = get(),
+            witnesses = get(),
         )
     }
     // An empty suite id distills the case now; otherwise the stored suite opens.
@@ -237,6 +239,23 @@ private val presentationModule = module {
             cases = get(),
             appUtil = get(),
             settings = get(),
+        )
+    }
+
+    // The Wind Tunnel of a case: sweeps, fits, the Stress verdict and the breach's session.
+    viewModel { (caseId: String) ->
+        TunnelViewModel(
+            caseId = caseId,
+            cases = get(),
+            engine = get(),
+            tunnels = get(),
+            sessions = get(),
+            witnesses = get(),
+            concludeSession = get(),
+            sealWitness = get(),
+            settings = get(),
+            engineDispatcher = Dispatchers.Default, // CPU-bound: every sweep point is a lane run
+            fitter = get(),
         )
     }
 

@@ -341,9 +341,11 @@ private fun LaneSummary(state: RulingsUiState) {
 
 @Composable
 private fun GuardAlerts(state: RulingsUiState) {
-    state.guardAlerts.takeLast(2).forEach { a ->
+    // Complexity strikes (one per struck lane) always show; of the fuzzer's GuardBroken alerts, the newest two.
+    val (strikes, broken) = state.guardAlerts.partition { it.lane != null }
+    (strikes + broken.takeLast(2)).forEach { a ->
         MonoText(
-            "⚠ Every active lane breaks ${a.guard} on ${a.probeText}",
+            a.text,
             modifier = Modifier
                 .fillMaxWidth()
                 .border(1.dp, BenchTokens.TextMuted, RoundedCornerShape(8.dp))

@@ -83,7 +83,7 @@ class RulingsViewModelTest {
         val appUtil = RecordingAppUtil()
         val holder = BenchSessionHolder()
 
-        fun viewModel(caseId: String, maxEpochs: Int = 8) = RulingsViewModel(
+        fun viewModel(caseId: String, maxEpochs: Int = 8, withWitnesses: Boolean = false) = RulingsViewModel(
             caseId = caseId,
             arbitrate = a.arbitrate,
             rulings = a.rulings,
@@ -91,6 +91,7 @@ class RulingsViewModelTest {
             settings = settings,
             appUtil = appUtil,
             benchSession = holder,
+            witnesses = if (withWitnesses) a.witnesses else null,
             timeSource = SteppingTimeSource(),
             clock = { a.now },
             configure = { it.copy(batchSize = 64, batchesPerEpoch = 4, maxEpochs = maxEpochs) },
@@ -490,5 +491,40 @@ class RulingsViewModelTest {
         live = LiveClasses.apply(live, FuzzEvent.ClassDropped(2, "k2"))
         assertEquals(listOf(1), live.keys.toList())
         assertEquals(live, LiveClasses.apply(live, FuzzEvent.Finished(StopReason.Stable, 10)))
+    }
+
+    @Test
+    fun `sort-variants strikes lanes 1 to 3 by the complexity guard and explains why, on open and on reopen`() = runTest(timeout = 3.minutes) {
+        val e = env(SORT_VARIANTS)
+        val vm = e.viewModel(SORT_VARIANTS, withWitnesses = true)
+        advanceUntilIdle()
+
+        var s = vm.state
+        assertNull(s.error)
+        assertEquals(listOf(1, 2, 3), s.struck.map { it.index }, "insertion, bubble and first-pivot quicksort fit n^2")
+        assertEquals(listOf(0, 4), s.survivors.map { it.index })
+        assertEquals(listOf(1, 2, 3), s.guardAlerts.map { it.lane })
+        assertTrue(s.guardAlerts.all { it.guard == "Complexity-bounded" && it.detail.isNotEmpty() })
+        assertTrue(s.guardAlerts.all { it.probeText.contains(" · n = ") }, "the alerts name the sweep recipe: ${s.guardAlerts}")
+        assertTrue(s.guardAlerts.all { it.text.startsWith("⚠ Lane ") })
+
+        // Reopened: the struck lanes are not swept again, so their stored GUARD witnesses explain them.
+        val again = e.viewModel(SORT_VARIANTS, withWitnesses = true)
+        advanceUntilIdle()
+        s = again.state
+        assertEquals(listOf(1, 2, 3), s.struck.map { it.index })
+        assertTrue(assertNotNull(again.currentSession).guardWitnesses.isEmpty(), "no lane was swept on reopen")
+        assertEquals(listOf(1, 2, 3), s.guardAlerts.map { it.lane })
+        assertTrue(s.guardAlerts.all { it.guard == "Complexity-bounded" && it.probeText.contains(" · n = ") })
+
+        // Without the witness repository (the old wiring) a reopen has nothing to explain the strikes with.
+        val bare = e.viewModel(SORT_VARIANTS)
+        advanceUntilIdle()
+        assertTrue(bare.state.guardAlerts.isEmpty())
+        assertEquals(listOf(1, 2, 3), bare.state.struck.map { it.index })
+    }
+
+    private companion object {
+        const val SORT_VARIANTS = "sort-variants"
     }
 }

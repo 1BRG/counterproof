@@ -1,0 +1,501 @@
+@file:OptIn(ExperimentalUuidApi::class)
+
+package dev.counterproof.app.presentation.screens.tunnel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.counterproof.app.data.repository.CaseRepository
+import dev.counterproof.app.data.repository.SessionRepository
+import dev.counterproof.app.data.repository.SettingsRepository
+import dev.counterproof.app.data.repository.TunnelRepository
+import dev.counterproof.app.data.repository.WitnessRepository
+import dev.counterproof.app.domain.model.ActorKind
+import dev.counterproof.app.domain.model.BenchSession
+import dev.counterproof.app.domain.model.ProbeAttempt
+import dev.counterproof.app.domain.model.SessionOutcome
+import dev.counterproof.app.domain.model.SplitKind
+import dev.counterproof.app.domain.model.TunnelRun
+import dev.counterproof.app.domain.model.Witness
+import dev.counterproof.app.domain.usecase.ConcludeSessionUseCase
+import dev.counterproof.app.domain.usecase.SealWitnessUseCase
+import dev.counterproof.app.engine.casefile.Claim
+import dev.counterproof.app.engine.casefile.CompileOutcome
+import dev.counterproof.app.engine.casefile.CompiledCase
+import dev.counterproof.app.engine.distill.KotlinTestEmitter
+import dev.counterproof.app.engine.probe.ProbeSize
+import dev.counterproof.app.engine.probe.brush.BrushRegistry
+import dev.counterproof.app.engine.run.BenchEngine
+import dev.counterproof.app.engine.tunnel.BudgetChecker
+import dev.counterproof.app.engine.tunnel.BudgetVerdict
+import dev.counterproof.app.engine.tunnel.ComplexityGuard
+import dev.counterproof.app.engine.tunnel.CurveFitter
+import dev.counterproof.app.engine.tunnel.FitResult
+import dev.counterproof.app.engine.tunnel.ProbeRecipe
+import dev.counterproof.app.engine.tunnel.SizeSweep
+import dev.counterproof.app.engine.tunnel.SweepPoint
+import dev.counterproof.app.presentation.components.tunnel.TunnelBudgetUi
+import dev.counterproof.app.presentation.components.tunnel.TunnelMarker
+import dev.counterproof.app.presentation.components.tunnel.TunnelPlotMath
+import dev.counterproof.app.presentation.components.tunnel.TunnelSeriesUi
+import dev.counterproof.app.presentation.components.tunnel.tunnelPoints
+import dev.counterproof.app.presentation.screens.bench.BenchViewModel
+import dev.counterproof.app.util.extensions.nowEpochMillis
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
+
+/**
+ * The Wind Tunnel of one case (blueprint Sections 4.5 and 7.1).
+ *
+ * - **Opening.** Loads and compiles the case on [engineDispatcher], reads the session seed and reduced motion, restores
+ *   the newest stored [TunnelRun] of every `(lane, family)` (its fit and budget verdict recomputed from the stored
+ *   points, so curve constants, truncation and the witness recipe come back without a schema change) and watches the
+ *   case's `COST` witnesses and closed flag.
+ * - **Families.** The manifest's `sweepFamilies`, else every brush of the size parameter's type except the fixed-size
+ *   ones ([ComplexityGuard.FIXED_SIZE_FAMILIES]). Up to two featured families plus `random` start selected.
+ * - **Sweeps.** [TunnelUiEvent.RunSweep] / [TunnelUiEvent.RunFamily] stream `BenchEngine.sweep` point by point on
+ *   [engineDispatcher], refit with [fitter] and re-judge with [BudgetChecker] after every point, and store each finished
+ *   sweep (id `tunnel:<case>:<lane>:<family>:<seed>`, so a re-run replaces it). [TunnelUiEvent.StopSweep] and
+ *   [cancelSweep] cancel between runs; the partial series stays on screen unsaved.
+ * - **Stress breaches.** A finished sweep of a Stress case whose verdict has a witness recipe expands it, stores the
+ *   `COST` witness (recipe, probe = minimal probe = the expansion, minimal; once per recipe) and, the first time in this
+ *   Tunnel, opens a `HUMAN` / `"me"` session, records the breaching probe as one valid split attempt (`viaBrush` =
+ *   family) and concludes it as `WITNESS` through [ConcludeSessionUseCase], which closes the case and rates it. A recipe
+ *   already stored on a closed case is reused without a new session, so re-sweeping never re-rates.
+ * - **Seal recipe** seals the verdict's witness through [SealWitnessUseCase] and emits [TunnelEffect.OpenCapsule].
+ */
+class TunnelViewModel(
+    private val caseId: String,
+    private val cases: CaseRepository,
+    private val engine: BenchEngine,
+    private val tunnels: TunnelRepository,
+    private val sessions: SessionRepository,
+    private val witnesses: WitnessRepository,
+    private val concludeSession: ConcludeSessionUseCase,
+    private val sealWitness: SealWitnessUseCase,
+    private val settings: SettingsRepository,
+    private val engineDispatcher: CoroutineDispatcher,
+    private val fitter: CurveFitter = CurveFitter(),
+    private val clock: () -> Long = ::nowEpochMillis,
+    private val newId: () -> String = { Uuid.random().toString() },
+    private val platform: String = BenchViewModel.platformName(),
+) : ViewModel() {
+    private val _uiState = MutableStateFlow(TunnelUiState(caseId = caseId))
+    val uiState: StateFlow<TunnelUiState> = _uiState.asStateFlow()
+
+    private val _effects = Channel<TunnelEffect>(Channel.BUFFERED)
+    val effects: Flow<TunnelEffect> = _effects.receiveAsFlow()
+
+    /** One `(lane, family)` sweep as measured: its points, fit and budget verdict. */
+    private class SeriesData(
+        val lane: Int,
+        val family: String,
+        val seed: Long,
+        val points: List<SweepPoint>,
+        val fit: FitResult?,
+        val verdict: BudgetVerdict?,
+        val running: Boolean,
+    )
+
+    // Main thread only.
+    private var case: CompiledCase? = null
+    private var seed: Long = BenchEngine.SWEEP_SEED
+    private var budget: TunnelBudgetUi? = null
+    private var lanes: List<Int> = emptyList()
+    private var familyIds: List<String> = emptyList()
+    private var familyLabels: Map<String, String> = emptyMap()
+    private var selected: Set<String> = emptySet()
+    private val series = LinkedHashMap<String, SeriesData>()
+    private var hidden: Set<String> = emptySet()
+
+    /** The guide series the user picked; until then the failing series (else the first) carries the guides. */
+    private var pickedKey: String? = null
+    private var costWitnesses: List<Witness> = emptyList()
+    private var runningFamily: String? = null
+    private var sweepJob: Job? = null
+
+    /** The player's session opened by this Tunnel for its first breach; concluded once. */
+    private var sessionId: String? = null
+    private var concluded = false
+    private var attemptOrdinal = 0
+
+    init {
+        viewModelScope.launch {
+            settings.settings.filterNotNull().collect { s -> _uiState.update { it.copy(reduceMotion = s.reduceMotion) } }
+        }
+        viewModelScope.launch { load() }
+    }
+
+    fun onUiEvent(event: TunnelUiEvent) {
+        when (event) {
+            is TunnelUiEvent.FamilyToggled -> {
+                if (event.family !in familyIds) return
+                selected = if (event.family in selected) selected - event.family else selected + event.family
+                publish()
+            }
+
+            is TunnelUiEvent.RunFamily -> if (event.family in familyIds) runSweep(listOf(event.family))
+
+            TunnelUiEvent.RunSweep -> runSweep(familyIds.filter { it in selected })
+
+            TunnelUiEvent.StopSweep -> cancelSweep()
+
+            is TunnelUiEvent.SeriesVisibilityToggled -> {
+                if (event.key !in series) return
+                hidden = if (event.key in hidden) hidden - event.key else hidden + event.key
+                publish()
+            }
+
+            is TunnelUiEvent.SeriesSelected -> if (event.key in series) {
+                pickedKey = event.key
+                _uiState.update { it.copy(selectedSeriesKey = event.key) }
+            }
+
+            is TunnelUiEvent.PointHovered -> _uiState.update { it.copy(hovered = event.point) }
+
+            TunnelUiEvent.SealRecipe -> seal()
+
+            TunnelUiEvent.MessageShown -> _uiState.update { it.copy(message = null) }
+
+            // The Saboteur is a seam until the probers land (Epic 10); Back is the host's.
+            TunnelUiEvent.RunSaboteur, TunnelUiEvent.Back -> Unit
+        }
+    }
+
+    /** Cancels the sweep in flight (the Bench Inspector calls it when the Tunnel panel leaves the screen). */
+    fun cancelSweep() {
+        sweepJob?.cancel()
+        sweepJob = null
+    }
+
+    // ── Opening ───────────────────────────────────────────────────────────────
+
+    private suspend fun load() {
+        val spec = cases.loadSpec(caseId).getOrNull()
+        if (spec == null) {
+            _uiState.update { it.copy(loading = false, error = "Case $caseId is not installed.") }
+            return
+        }
+        val compiled = when (val r = withContext(engineDispatcher) { engine.compile(spec) }) {
+            is CompileOutcome.Success -> r.case
+
+            is CompileOutcome.Failure -> {
+                _uiState.update { it.copy(loading = false, error = "Case $caseId does not compile.") }
+                return
+            }
+        }
+        val sizeParam = SizeSweep.sizeParamName(compiled)
+        val sizes = SizeSweep.defaultSizes(compiled)
+        val header = { s: TunnelUiState ->
+            s.copy(caseTitle = compiled.manifest.title, statement = compiled.manifest.statement, claim = compiled.manifest.claim, sizeParam = sizeParam, sizes = sizes)
+        }
+        if (sizeParam == null || sizes.isEmpty()) {
+            _uiState.update { header(it).copy(loading = false, error = "${compiled.manifest.title} has no size parameter to sweep.") }
+            return
+        }
+        case = compiled
+        seed = settings.current().sessionSeed
+        budget = (compiled.claim as? Claim.Stress)?.budget?.let(::TunnelBudgetUi)
+        lanes = (compiled.claim as? Claim.Stress)?.stressed ?: compiled.lanes.indices.toList()
+        val type = compiled.param(sizeParam)?.type
+        val brushes = type?.let { BrushRegistry.forType(it) }.orEmpty()
+        familyIds = compiled.manifest.sweepFamilies.ifEmpty { brushes.map { it.id }.filter { it !in ComplexityGuard.FIXED_SIZE_FAMILIES } }
+        familyLabels = familyIds.associateWith { id -> brushes.firstOrNull { it.id == id }?.label ?: id }
+        selected = defaultSelection(familyIds, compiled.manifest.featuredBrushes)
+
+        // Stored sweeps: the newest per (lane, family), refitted and re-judged from their points.
+        val defaults = SizeSweep.defaults(compiled)
+        for (run in tunnels.observeByCase(caseId).first()) {
+            val key = TunnelSeriesUi.keyOf(run.laneOrdinal, run.family)
+            if (key in series || run.points.isEmpty()) continue
+            val fit = fitter.fit(run.points)
+            val verdict = budget?.let { BudgetChecker.check(it.budget, run.points, run.family, run.seed, defaults, fit) }
+            series[key] = SeriesData(run.laneOrdinal, run.family, run.seed, run.points, fit, verdict, running = false)
+        }
+        _uiState.update { header(it).copy(loading = false, error = null, budget = budget) }
+        publish()
+
+        viewModelScope.launch {
+            witnesses.observeByCase(caseId).collect { all ->
+                costWitnesses = all.filter { it.splitKind == SplitKind.COST }.sortedByDescending { it.createdAt }
+                publish()
+            }
+        }
+        viewModelScope.launch {
+            cases.observeCase(caseId).collect { c -> _uiState.update { it.copy(closed = c?.isClosed == true) } }
+        }
+    }
+
+    // ── Sweeps ────────────────────────────────────────────────────────────────
+
+    private fun runSweep(families: List<String>) {
+        val c = case ?: return
+        if (families.isEmpty() || sweepJob?.isActive == true || _uiState.value.loading) return
+        _uiState.update { it.copy(running = true, message = null) }
+        sweepJob = viewModelScope.launch {
+            try {
+                for (family in families) for (lane in lanes) sweepOne(c, lane, family)
+            } finally {
+                runningFamily = null
+                for ((key, data) in series.entries.toList()) {
+                    if (data.running) series[key] = SeriesData(data.lane, data.family, data.seed, data.points, data.fit, data.verdict, running = false)
+                }
+                _uiState.update { it.copy(running = false) }
+                publish()
+            }
+        }
+    }
+
+    private suspend fun sweepOne(c: CompiledCase, lane: Int, family: String) {
+        val key = TunnelSeriesUi.keyOf(lane, family)
+        val sweepSeed = seed
+        val defaults = SizeSweep.defaults(c)
+        runningFamily = family
+        series[key] = SeriesData(lane, family, sweepSeed, emptyList(), null, null, running = true)
+        hidden = hidden - key
+        publish()
+        val points = ArrayList<SweepPoint>()
+        // Rendezvous: the engine measures at most one size ahead, and a cancelled collector drops what it measured.
+        engine.sweep(c, lane, family, _uiState.value.sizes, sweepSeed).buffer(Channel.RENDEZVOUS).flowOn(engineDispatcher).collect { p ->
+            currentCoroutineContext().ensureActive()
+            points += p
+            val snapshot = points.toList()
+            val fit = fitter.fit(snapshot)
+            val verdict = budget?.let { BudgetChecker.check(it.budget, snapshot, family, sweepSeed, defaults, fit) }
+            series[key] = SeriesData(lane, family, sweepSeed, snapshot, fit, verdict, running = true)
+            publish()
+        }
+        val done = series[key] ?: return
+        series[key] = SeriesData(lane, family, sweepSeed, done.points, done.fit, done.verdict, running = false)
+        publish()
+        if (done.points.isEmpty()) return
+        val fit = done.fit
+        tunnels.save(
+            TunnelRun(
+                id = "tunnel:$caseId:$lane:$family:$sweepSeed",
+                caseId = caseId,
+                laneOrdinal = lane,
+                family = family,
+                seed = sweepSeed,
+                points = done.points,
+                fittedClass = fit?.best,
+                runnerUpClass = fit?.runnerUp,
+                confident = fit?.confident ?: false,
+                exponent = fit?.exponent,
+                r2 = fit?.r2,
+                overBudgetAtN = done.verdict?.overBudgetAtN,
+                createdAt = clock(),
+            ),
+        ).onFailure { e -> _uiState.update { it.copy(message = "Could not store the $family sweep: ${e.message}") } }
+        val verdict = done.verdict
+        val recipe = verdict?.witnessRecipe
+        if (c.claim is Claim.Stress && verdict != null && recipe != null) recordBreach(c, lane, family, verdict, recipe)
+    }
+
+    /** Stores the breach as a `COST` witness and, once per Tunnel, concludes a player session with it. */
+    private suspend fun recordBreach(c: CompiledCase, lane: Int, family: String, verdict: BudgetVerdict, recipe: ProbeRecipe) {
+        val violation = verdict.violation ?: return
+        val probe = withContext(engineDispatcher) { engine.expand(c, recipe) } ?: return
+        val stored = witnesses.observeByCase(caseId).first().firstOrNull { it.splitKind == SplitKind.COST && it.recipe == recipe }
+        val closed = cases.getCase(caseId).getOrNull()?.isClosed == true
+        // Nothing new: this exact recipe already closed the case.
+        if (stored != null && closed && sessionId == null) return
+
+        var sid = sessionId
+        if (sid == null && !concluded) {
+            sid = sessions.start(caseId, ActorKind.HUMAN, BenchSession.ACTOR_ME, seed, platform).getOrElse { e ->
+                _uiState.update { it.copy(message = "Could not open a session: ${e.message}") }
+                return
+            }.id
+            sessionId = sid
+        }
+        if (sid != null && !concluded) {
+            attemptOrdinal += 1
+            sessions.recordAttempt(
+                ProbeAttempt(
+                    id = SessionRepository.attemptId(sid, attemptOrdinal),
+                    sessionId = sid,
+                    ordinal = attemptOrdinal,
+                    probe = probe,
+                    valid = true,
+                    split = true,
+                    proximity = 1f,
+                    gateIndex = 0,
+                    gateCount = 0,
+                    pathSignature = 0L,
+                    elements = ProbeSize.of(probe).elements,
+                    viaBrush = family,
+                    thinkMillis = 0L,
+                    createdAt = clock(),
+                ),
+            ).onFailure { e -> _uiState.update { it.copy(message = "Could not record the breach: ${e.message}") } }
+        }
+        if (stored == null) {
+            val n = violation.n
+            val detail = TunnelPlotMath.trapLabel(violation.trap)?.let { "lane $lane hit the $it on $family at n = $n" }
+                ?: "lane $lane spent ${KotlinTestEmitter.formatCount(violation.fuel)} fuel on $family at n = $n (budget ${KotlinTestEmitter.formatCount(verdict.budget.at(n))})"
+            witnesses.save(
+                Witness(
+                    id = newId(),
+                    caseId = caseId,
+                    sessionId = sid,
+                    probe = probe,
+                    minimalProbe = probe,
+                    recipe = recipe,
+                    isMinimal = true,
+                    splitKind = SplitKind.COST,
+                    partitionSignature = lane.toString(),
+                    splitText = detail,
+                    reductionEvaluations = 0,
+                    createdAt = clock(),
+                ),
+            ).onFailure { e ->
+                _uiState.update { it.copy(message = "Could not store the witness: ${e.message}") }
+                return
+            }
+        }
+        if (sid != null && !concluded) {
+            concluded = true
+            concludeSession(sid, SessionOutcome.WITNESS, clock()).fold(
+                onSuccess = { r ->
+                    val note = if (r.rated) "case closed" else "witness stored"
+                    _uiState.update { it.copy(message = "$family breaks the budget at n = ${violation.n}: $note") }
+                },
+                onFailure = { e ->
+                    concluded = false
+                    _uiState.update { it.copy(message = "Could not conclude the session: ${e.message}") }
+                },
+            )
+        }
+    }
+
+    // ── Seal ──────────────────────────────────────────────────────────────────
+
+    private fun seal() {
+        val now = _uiState.value
+        val witnessId = now.verdict?.witnessId ?: return
+        if (now.sealing || now.running) return
+        _uiState.update { it.copy(sealing = true, message = null) }
+        viewModelScope.launch {
+            sealWitness(witnessId).fold(
+                onSuccess = { sealed ->
+                    _uiState.update { it.copy(sealing = false) }
+                    _effects.trySend(TunnelEffect.OpenCapsule(sealed.capsule.id))
+                },
+                onFailure = { e -> _uiState.update { it.copy(sealing = false, message = "Could not seal the recipe: ${e.message}") } },
+            )
+        }
+    }
+
+    // ── State ─────────────────────────────────────────────────────────────────
+
+    private fun publish() {
+        val c = case ?: return
+        val familyIndex = familyIds.withIndex().associate { it.value to it.index }
+        val singleLane = c.lanes.size <= 1
+        val ordered = series.values.sortedWith(compareBy<SeriesData> { familyIndex[it.family] ?: Int.MAX_VALUE }.thenBy { it.lane })
+        // Hues (single-lane cases) and markers by the order families were first plotted: stable, distinct up to six.
+        val slot = series.values.map { it.family }.distinct().withIndex().associate { it.value to it.index }
+        val ui = ordered.map { d ->
+            val key = TunnelSeriesUi.keyOf(d.lane, d.family)
+            val index = slot[d.family] ?: 0
+            TunnelSeriesUi(
+                key = key,
+                lane = d.lane,
+                laneLabel = c.lanes.getOrNull(d.lane)?.label ?: "Lane ${d.lane}",
+                family = d.family,
+                familyLabel = familyLabels[d.family] ?: d.family,
+                points = tunnelPoints(d.points, budget),
+                fit = d.fit,
+                visible = key !in hidden,
+                running = d.running,
+                hue = if (singleLane) index else d.lane,
+                marker = TunnelMarker.forIndex(index),
+            )
+        }
+        val failing = ordered.filter { it.verdict?.failed == true }
+            .minWithOrNull(compareBy<SeriesData> { it.verdict?.overBudgetAtN ?: Int.MAX_VALUE }.thenBy { familyIndex[it.family] ?: Int.MAX_VALUE }.thenBy { it.lane })
+        val families = familyIds.map { id ->
+            TunnelFamilyUi(
+                id = id,
+                label = familyLabels[id] ?: id,
+                selected = id in selected,
+                swept = ordered.any { it.family == id && !it.running && it.points.isNotEmpty() },
+                overBudget = ordered.any { it.family == id && it.verdict?.failed == true },
+                running = runningFamily == id && ordered.any { it.family == id && it.running },
+            )
+        }
+        _uiState.update { s ->
+            val keys = ui.map { it.key }
+            val selectedKey = pickedKey?.takeIf { it in keys }
+                ?: failing?.let { TunnelSeriesUi.keyOf(it.lane, it.family) }
+                ?: s.selectedSeriesKey?.takeIf { it in keys }
+                ?: keys.firstOrNull()
+            val focus = failing ?: ordered.firstOrNull { TunnelSeriesUi.keyOf(it.lane, it.family) == selectedKey }
+            s.copy(
+                families = families,
+                series = ui,
+                selectedSeriesKey = selectedKey,
+                verdict = verdict(ordered, failing, focus),
+                hovered = s.hovered?.takeIf { h -> h.seriesKey in keys },
+            )
+        }
+    }
+
+    private fun verdict(all: List<SeriesData>, failing: SeriesData?, focus: SeriesData?): TunnelVerdictUi? {
+        val b = budget ?: return null
+        val storedWithRecipe = costWitnesses.firstOrNull { it.recipe != null }
+        if (all.none { it.points.isNotEmpty() }) {
+            // Nothing swept here yet: a stored Stress witness still states the verdict.
+            val r = storedWithRecipe?.recipe ?: return null
+            return TunnelVerdictUi(withinBudget = false, overBudgetAtN = r.size, failingFamily = r.family, witnessId = storedWithRecipe.id, hasRecipe = true, budgetAtBreak = b.at(r.size))
+        }
+        val v = failing?.verdict
+        val violation = v?.violation
+        val recipe = v?.witnessRecipe
+        val witnessId = recipe?.let { r -> costWitnesses.firstOrNull { it.recipe == r }?.id } ?: storedWithRecipe?.id
+        return TunnelVerdictUi(
+            withinBudget = failing == null,
+            overBudgetAtN = violation?.n,
+            failingFamily = failing?.family?.let { familyLabels[it] ?: it },
+            failingLane = failing?.lane,
+            classExceeded = focus?.verdict?.classExceeded == true,
+            fittedLabel = focus?.fit?.label,
+            witnessId = witnessId,
+            hasRecipe = recipe != null || witnessId != null,
+            fuelAtBreak = violation?.fuel,
+            budgetAtBreak = violation?.let { b.at(it.n) },
+            trapLabel = TunnelPlotMath.trapLabel(violation?.trap),
+        )
+    }
+
+    companion object {
+        /** Up to two featured families (in featured order) plus `random`; else the first families, at most three. */
+        fun defaultSelection(families: List<String>, featured: List<String>): Set<String> {
+            val picks = LinkedHashSet<String>()
+            featured.filter { it in families && it != SizeSweep.RANDOM_FAMILY }.take(2).forEach { picks += it }
+            if (SizeSweep.RANDOM_FAMILY in families) picks += SizeSweep.RANDOM_FAMILY
+            for (f in families) {
+                if (picks.size >= 2) break
+                picks += f
+            }
+            return picks
+        }
+    }
+}

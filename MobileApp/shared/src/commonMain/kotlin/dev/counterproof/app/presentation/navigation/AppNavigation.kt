@@ -33,6 +33,8 @@ import dev.counterproof.app.presentation.screens.replay.ReplayScreen
 import dev.counterproof.app.presentation.screens.replay.ReplayViewModel
 import dev.counterproof.app.presentation.screens.rulings.RulingsScreen
 import dev.counterproof.app.presentation.screens.rulings.RulingsViewModel
+import dev.counterproof.app.presentation.screens.tunnel.TunnelScreen
+import dev.counterproof.app.presentation.screens.tunnel.TunnelViewModel
 import dev.counterproof.app.root.AppGlobalUiState
 import dev.counterproof.app.util.IncomingCapsuleBus
 import dev.counterproof.app.util.UiMessage
@@ -161,6 +163,12 @@ private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
         // Koin parameters are non-null: an empty suite id means "distill now".
         val viewModel = koinViewModel<DistillViewModel>(parameters = { parametersOf(key.caseId, key.suiteId.orEmpty()) })
         DistillScreen(viewModel = viewModel, onBack = { navigator.goBack() })
+    }
+
+    entry<TunnelScreenRoute> { key ->
+        val viewModel = koinViewModel<TunnelViewModel>(parameters = { parametersOf(key.caseId) })
+        val router = rememberInspectorRouter()
+        TunnelScreen(viewModel = viewModel, onBack = { navigator.goBack() }, onOpenCapsule = { router.open(CapsuleScreenRoute(it)) })
     }
 
     // Add new screen entries below — generate_screen.sh inserts here.

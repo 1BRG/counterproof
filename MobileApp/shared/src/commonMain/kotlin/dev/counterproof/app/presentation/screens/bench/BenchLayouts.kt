@@ -43,18 +43,20 @@ import dev.counterproof.app.generated.resources.bench_inspector_capsule
 import dev.counterproof.app.generated.resources.bench_inspector_capsule_pending
 import dev.counterproof.app.generated.resources.bench_inspector_debrief
 import dev.counterproof.app.generated.resources.bench_inspector_debrief_pending
-import dev.counterproof.app.generated.resources.bench_inspector_pending
 import dev.counterproof.app.generated.resources.bench_inspector_rulings
 import dev.counterproof.app.generated.resources.bench_inspector_rulings_refute
 import dev.counterproof.app.generated.resources.bench_inspector_trace
 import dev.counterproof.app.generated.resources.bench_inspector_tunnel
+import dev.counterproof.app.generated.resources.bench_inspector_tunnel_non_stress
 import dev.counterproof.app.generated.resources.bench_open_debrief
 import dev.counterproof.app.generated.resources.bench_open_replay
 import dev.counterproof.app.generated.resources.bench_open_rulings
+import dev.counterproof.app.generated.resources.bench_open_tunnel
 import dev.counterproof.app.generated.resources.bench_outputs
 import dev.counterproof.app.generated.resources.bench_panel_probe
 import dev.counterproof.app.generated.resources.bench_panel_source
 import dev.counterproof.app.generated.resources.bench_panel_trace
+import dev.counterproof.app.generated.resources.bench_stress_hint
 import dev.counterproof.app.generated.resources.bench_trace_pending
 import dev.counterproof.app.generated.resources.capsule_import_title
 import dev.counterproof.app.presentation.components.bench.LaneOutputs
@@ -326,6 +328,7 @@ private fun ControlDock(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, 
         )
         state.debrief?.let { DebriefRow(it, onOpen = { onUiEvent(BenchUiEvent.OpenDebrief(windowClass)) }) }
         if (state.isArbitrate) ArbitrateRow(onOpen = { onUiEvent(BenchUiEvent.OpenRulings(windowClass)) })
+        if (state.isStress && windowClass != AppWindowClass.Expanded) StressRow(onOpen = { onUiEvent(BenchUiEvent.OpenTunnel(windowClass)) })
         ProbeHistoryStrip(state.history, onSelect = { onUiEvent(BenchUiEvent.HistorySelected(it)) })
         val gauge = state.gauge
         ProximityGauge(
@@ -399,6 +402,26 @@ private fun ArbitrateRow(onOpen: () -> Unit) {
     }
 }
 
+/** Stress cases are swept: "Sweep input sizes and find where the lane breaks its budget" with Open Wind Tunnel. */
+@Composable
+private fun StressRow(onOpen: () -> Unit) {
+    val label = stringResource(Res.string.bench_open_tunnel)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(BenchTokens.SurfaceRaised)
+            .padding(horizontal = 8.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "Stress" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        MonoText(stringResource(Res.string.bench_stress_hint), modifier = Modifier.weight(1f), style = MonoType.caption.copy(color = BenchTokens.TextPrimary), maxLines = 2)
+        TextButton(onClick = onOpen) {
+            Text(label, style = MonoType.caption, color = BenchTokens.TextPrimary, maxLines = 1)
+        }
+    }
+}
+
 /**
  * The live panels the ViewModel overload of `BenchScreen` plugs into the Expanded Inspector's Debrief and Capsule tabs
  * (each hosts its own ViewModel). Previews and headless tests leave them null and get a summary instead.
@@ -408,6 +431,8 @@ class BenchInspectorSlots(
     val capsule: (@Composable (capsuleId: String) -> Unit)? = null,
     /** The live Rulings of an Arbitrate case (its ViewModel owns the fuzzer). */
     val rulings: (@Composable (caseId: String) -> Unit)? = null,
+    /** The live Wind Tunnel of a Stress case (its ViewModel owns the sweeps). */
+    val tunnel: (@Composable (caseId: String) -> Unit)? = null,
 )
 
 /** Vertical gap between the Compact column's blocks (8 dp elsewhere). */
@@ -416,7 +441,8 @@ private val CompactGap = 4.dp
 /**
  * Expanded only: Trace, Debrief, Rulings, Tunnel and Capsule tabs. Debrief shows [BenchUiState.lastSessionId] and
  * Capsule [BenchUiState.lastCapsuleId] through [slots] (a summary without them); Rulings host the open Arbitrate case's
- * live Rulings (an Open Rulings row without the slot); Tunnel lands in Epic 9.
+ * live Rulings (an Open Rulings row without the slot); Tunnel hosts the open Stress case's live Wind Tunnel (an Open
+ * Wind Tunnel row without the slot).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -475,7 +501,20 @@ private fun InspectorPane(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit
                     }
                 }
 
-                InspectorTab.Tunnel -> MonoText(stringResource(Res.string.bench_inspector_pending), style = MonoType.caption)
+                InspectorTab.Tunnel -> {
+                    val case = state.case
+                    when {
+                        case == null || !state.isStress -> MonoText(
+                            stringResource(Res.string.bench_inspector_tunnel_non_stress),
+                            style = MonoType.caption,
+                            modifier = Modifier.semantics { contentDescription = "Tunnel unavailable" },
+                        )
+
+                        slots.tunnel != null -> key("tunnel:${case.id}") { slots.tunnel.invoke(case.id) }
+
+                        else -> StressRow(onOpen = { onUiEvent(BenchUiEvent.OpenTunnel(AppWindowClass.Expanded)) })
+                    }
+                }
             }
         }
     }

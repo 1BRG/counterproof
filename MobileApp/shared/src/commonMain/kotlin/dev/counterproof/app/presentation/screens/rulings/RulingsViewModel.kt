@@ -5,8 +5,11 @@ import androidx.lifecycle.viewModelScope
 import dev.counterproof.app.data.repository.BenchSessionHolder
 import dev.counterproof.app.data.repository.RulingRepository
 import dev.counterproof.app.data.repository.SettingsRepository
+import dev.counterproof.app.data.repository.WitnessRepository
 import dev.counterproof.app.domain.model.Ruling
 import dev.counterproof.app.domain.model.RulingDecision
+import dev.counterproof.app.domain.model.SplitKind
+import dev.counterproof.app.domain.model.Witness
 import dev.counterproof.app.domain.usecase.ArbitrateDecision
 import dev.counterproof.app.domain.usecase.ArbitrateUseCase
 import dev.counterproof.app.domain.usecase.ArbitrationSession
@@ -15,6 +18,7 @@ import dev.counterproof.app.domain.usecase.DistillSuiteUseCase
 import dev.counterproof.app.engine.fuzz.EquivalenceClass
 import dev.counterproof.app.engine.fuzz.FuzzConfig
 import dev.counterproof.app.engine.fuzz.FuzzEvent
+import dev.counterproof.app.engine.fuzz.guards.GuardViolation
 import dev.counterproof.app.presentation.components.rulings.ArbitrationSummaryUi
 import dev.counterproof.app.presentation.components.rulings.GuardAlertUi
 import dev.counterproof.app.presentation.components.rulings.RulingText
@@ -30,6 +34,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.time.TimeMark
@@ -61,6 +66,7 @@ class RulingsViewModel(
     private val settings: SettingsRepository,
     private val appUtil: AppUtil,
     private val benchSession: BenchSessionHolder? = null,
+    private val witnesses: WitnessRepository? = null,
     private val timeSource: TimeSource = TimeSource.Monotonic,
     private val clock: () -> Long = ::nowEpochMillis,
     private val configure: (FuzzConfig) -> FuzzConfig = { it },
@@ -160,6 +166,7 @@ class RulingsViewModel(
                 rulingOfClass.clear()
                 frontOverride = null
                 stored = rulings.byCase(caseId).getOrNull().orEmpty()
+                val strikes = complexityAlerts(s)
                 s.concludeIfDone() // a case whose earlier rulings left one lane is already complete
                 _uiState.update {
                     it.copy(
@@ -168,7 +175,7 @@ class RulingsViewModel(
                         caseTitle = s.case.manifest.title,
                         statement = s.case.manifest.statement,
                         fuzz = FuzzStatusUi(),
-                        guardAlerts = emptyList(),
+                        guardAlerts = strikes,
                         distill = null,
                         view = RulingsView.Deck,
                     )
@@ -181,6 +188,19 @@ class RulingsViewModel(
             },
             onFailure = { e -> _uiState.update { it.copy(loading = false, error = "Could not open the arbitration of $caseId: ${e.message ?: e::class.simpleName}") } },
         )
+    }
+
+    /**
+     * Why lanes were struck without a vote (a `ComplexityBounded` guard, Epic 9). On the first open the session carries
+     * the violations; on a reopen the struck lanes are not swept again, so their stored `GUARD` witnesses explain them.
+     */
+    private suspend fun complexityAlerts(s: ArbitrationSession): List<GuardAlertUi> {
+        val fresh = s.guardWitnesses.map { strikeAlert(it) }
+        if (fresh.isNotEmpty() || witnesses == null) return fresh
+        val unvoted = s.lanes.filter { it.isStruck && it.struckByRulingId == null }.map { it.ordinal }.toSet()
+        if (unvoted.isEmpty()) return fresh
+        val stored = witnesses.observeByCase(caseId).first().filter { it.splitKind == SplitKind.GUARD }
+        return unvoted.sorted().mapNotNull { lane -> stored.filter { it.partitionSignature == lane.toString() }.minByOrNull { it.createdAt }?.let { strikeAlert(lane, it) } }
     }
 
     private fun reset() {
@@ -372,6 +392,20 @@ class RulingsViewModel(
         }
     }
 
+    private fun strikeAlert(v: GuardViolation): GuardAlertUi = GuardAlertUi(
+        guard = RulingText.guardLabel(v.guard),
+        detail = v.detail,
+        probeText = v.recipe?.let { "${it.family} · n = ${it.size}" } ?: RunController.probeText(v.probe),
+        lane = v.lane,
+    )
+
+    private fun strikeAlert(lane: Int, w: Witness): GuardAlertUi = GuardAlertUi(
+        guard = COMPLEXITY_GUARD,
+        detail = w.splitText.orEmpty(),
+        probeText = w.recipe?.let { "${it.family} · n = ${it.size}" } ?: RunController.probeText(w.minimalProbe),
+        lane = lane,
+    )
+
     private fun copySuite() {
         val d = _uiState.value.distill ?: return
         if (!d.hasSource) return
@@ -379,6 +413,8 @@ class RulingsViewModel(
         if (isDesktop) _uiState.update { s -> s.copy(distill = s.distill?.copy(message = "Copied")) }
     }
 }
+
+private const val COMPLEXITY_GUARD = "Complexity-bounded"
 
 /**
  * Live classes keyed by their stable `EquivalenceClass.id`: found and updated classes replace the entry with that id

@@ -274,6 +274,15 @@ class BenchViewModel(
                 val case = _uiState.value.case?.takeIf { _uiState.value.isArbitrate } ?: return
                 showRulings(case.id, event.windowClass)
             }
+
+            is BenchUiEvent.OpenTunnel -> {
+                val case = _uiState.value.case?.takeIf { _uiState.value.isStress } ?: return
+                if (event.windowClass == AppWindowClass.Expanded) {
+                    _uiState.update { it.copy(inspector = InspectorTab.Tunnel) }
+                } else {
+                    _effects.trySend(BenchEffect.OpenTunnel(case.id))
+                }
+            }
         }
     }
 
@@ -348,8 +357,13 @@ class BenchViewModel(
                 params = compiled.schema.params.mapIndexed { i, p ->
                     ParamUi(p.name, p.type, editor.probe.value.values[i], p.builderMax, controller.brushes(i).map { b -> BrushUi(b.id, b.label) })
                 },
-                // An Arbitrate case is ruled in the Rulings: the Expanded Inspector opens on them.
-                inspector = if (compiled.manifest.claim == ClaimKind.ARBITRATE) InspectorTab.Rulings else it.inspector,
+                // An Arbitrate case is ruled in the Rulings and a Stress case swept in the Wind Tunnel: the Expanded
+                // Inspector opens on them.
+                inspector = when (compiled.manifest.claim) {
+                    ClaimKind.ARBITRATE -> InspectorTab.Rulings
+                    ClaimKind.STRESS -> InspectorTab.Tunnel
+                    else -> it.inspector
+                },
             )
         }
         // Rulings strike lanes in Room while this case is open (the Rulings run the fuzzer): show them struck at once.
@@ -357,6 +371,22 @@ class BenchViewModel(
             cases.observeLanes(id).collect { infos ->
                 val struck = infos.filter { it.isStruck }.mapTo(HashSet()) { it.ordinal }
                 _uiState.update { s -> s.copy(lanes = s.lanes.map { lane -> if (lane.struck == (lane.index in struck)) lane else lane.copy(struck = lane.index in struck) }) }
+            }
+        }
+        // The Tunnel (or the Rulings) may close the case and re-rate it while it is open here: follow Room.
+        launch {
+            cases.observeCase(id).collect { summary ->
+                if (summary == null) return@collect
+                val closed = summary.isClosed
+                _uiState.update { s ->
+                    val c = s.case ?: return@update s
+                    val resilience = summary.resilience.rating.roundToInt()
+                    if (c.closed == closed && c.resilience == resilience) return@update s
+                    s.copy(
+                        case = c.copy(closed = closed, resilience = resilience),
+                        lanes = if (closed) s.lanes.map { lane -> o.sealedLines[lane.index]?.takeIf { lane.lines.isEmpty() }?.let { lane.copy(lines = it) } ?: lane } else s.lanes,
+                    )
+                }
             }
         }
         launch { controller.readings(editor.probe).collect { r -> _uiState.update { it.withReading(r, o::displayLine) } } }
@@ -700,12 +730,18 @@ class BenchViewModel(
             _effects.trySend(BenchEffect.OpenRulings(request.caseId))
             return
         }
+        // And the Tunnel tab holds the Bench's own Stress case.
+        if (request is InspectorRequest.Tunnel && !(_uiState.value.case?.id == request.caseId && _uiState.value.isStress)) {
+            _effects.trySend(BenchEffect.OpenTunnel(request.caseId))
+            return
+        }
         _uiState.update {
             when (request) {
                 is InspectorRequest.Debrief -> it.copy(lastSessionId = request.sessionId, inspector = InspectorTab.Debrief)
                 is InspectorRequest.Capsule -> it.copy(lastCapsuleId = request.capsuleId, inspector = InspectorTab.Capsule)
                 is InspectorRequest.Replay -> it.copy(inspector = InspectorTab.Trace)
                 is InspectorRequest.Rulings -> it.copy(inspector = InspectorTab.Rulings)
+                is InspectorRequest.Tunnel -> it.copy(inspector = InspectorTab.Tunnel)
             }
         }
     }

@@ -15,7 +15,8 @@ import dev.counterproof.app.presentation.navigation.AppWindowClass
 
 /**
  * The Bench screen (blueprint Section 7.1). Arbitrate cases are fuzzed and ruled in the Rulings (the Inspector's
- * Rulings tab on Expanded, a pushed route otherwise); the Bench shows their struck lanes live from Room.
+ * Rulings tab on Expanded, a pushed route otherwise); the Bench shows their struck lanes live from Room. Stress cases
+ * are swept in the Wind Tunnel (the Inspector's Tunnel tab on Expanded, a pushed route otherwise).
  */
 data class BenchUiState(
     val loading: Boolean = true,
@@ -58,6 +59,9 @@ data class BenchUiState(
 
     /** The open case is fuzzed and ruled rather than probed by hand. */
     val isArbitrate: Boolean get() = case?.claim == ClaimKind.ARBITRATE
+
+    /** The open case is a Stress claim: its budget is judged in the Wind Tunnel. */
+    val isStress: Boolean get() = case?.claim == ClaimKind.STRESS
 
     /** No case is open and nothing is loading. */
     val isEmpty: Boolean get() = !loading && case == null && error == null
@@ -229,6 +233,9 @@ sealed interface BenchUiEvent {
     /** The dock's "Open Rulings" on an Arbitrate case: the Rulings tab on Expanded, else [BenchEffect.OpenRulings]. */
     data class OpenRulings(val windowClass: AppWindowClass = AppWindowClass.Compact) : BenchUiEvent
 
+    /** The dock's "Open Wind Tunnel" on a Stress case: the Tunnel tab on Expanded, else [BenchEffect.OpenTunnel]. */
+    data class OpenTunnel(val windowClass: AppWindowClass = AppWindowClass.Compact) : BenchUiEvent
+
     /**
      * Opens Trace Replay: on [AppWindowClass.Expanded] the Inspector's Trace tab; otherwise the full Replay route of the
      * stored witness, or the Trace panel when there is none.
@@ -268,6 +275,9 @@ sealed interface BenchEffect {
 
     /** Push the Rulings route of [caseId] (Compact and Medium, or a case that is not the Bench's). */
     data class OpenRulings(val caseId: String) : BenchEffect
+
+    /** Push the Wind Tunnel route of [caseId] (Compact and Medium, or a case that is not the Bench's). */
+    data class OpenTunnel(val caseId: String) : BenchEffect
     data class Message(val text: String) : BenchEffect
 }
 

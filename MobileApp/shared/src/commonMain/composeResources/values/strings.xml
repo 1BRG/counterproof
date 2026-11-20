@@ -319,4 +319,26 @@
     <string name="distill_no_matrix">No kill matrix for this suite.</string>
     <string name="distill_matrix_overflow">Showing %1$d of %2$d tests and %3$d of %4$d obligations</string>
     <string name="distill_matrix_legend">Rows: candidate tests · columns: obligations (kill a lane, or separate two)</string>
+    <string name="bench_open_tunnel">Open Wind Tunnel</string>
+    <string name="bench_stress_hint">Stress: sweep input sizes and find where the lane breaks its budget</string>
+    <string name="bench_inspector_tunnel_non_stress">The Wind Tunnel judges Stress cases. Open one from the Docket.</string>
+    <string name="tunnel_title">Wind Tunnel</string>
+    <string name="tunnel_loading">Loading the Wind Tunnel…</string>
+    <string name="tunnel_families">Families</string>
+    <string name="tunnel_run_sweep">Run sweep</string>
+    <string name="tunnel_stop">Stop</string>
+    <string name="tunnel_saboteur">Saboteur · soon</string>
+    <string name="tunnel_seal">Seal recipe</string>
+    <string name="tunnel_sealing">Sealing…</string>
+    <string name="tunnel_verdict">Verdict</string>
+    <string name="tunnel_not_swept">Not swept yet. Pick families and run a sweep.</string>
+    <string name="tunnel_within_budget">Within budget on every swept family</string>
+    <string name="tunnel_over_budget">Over budget at n = %1$d on %2$s</string>
+    <string name="tunnel_budget">Budget %1$s fuel on %2$s</string>
+    <string name="tunnel_no_budget">No budget: only Stress cases have one. Sweeps still show how cost grows.</string>
+    <string name="tunnel_fits">Fits</string>
+    <string name="tunnel_run_family">Run</string>
+    <string name="tunnel_closed">Case closed</string>
+    <string name="tunnel_needs_points">needs 4 points from n = 32</string>
+    <string name="tunnel_seal_hint">The recipe replays the same probe on any device: seal it as a proof capsule.</string>
 </resources>

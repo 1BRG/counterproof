@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * App-wide holder of the case open on the Bench. The Docket, the Daily Case and the Lineage screen open a case by
  * writing here; the Bench observes [openCaseId]. A Koin `single`.
  *
- * On Expanded windows Debrief, Capsule, Replay and Rulings are not pushed: the `InspectorRouter` posts an
+ * On Expanded windows Debrief, Capsule, Replay, Rulings and Tunnel are not pushed: the `InspectorRouter` posts an
  * [InspectorRequest] here and the Bench shows it in its right-hand Inspector (blueprint Section 7.1). The request is
  * held until the Bench [consumes][consumeInspectorRequest] it, so a Bench that is not on screen yet still picks it up.
  *
@@ -72,6 +72,7 @@ sealed interface InspectorRequest {
     data class Capsule(val capsuleId: String) : InspectorRequest
     data class Replay(val witnessId: String) : InspectorRequest
     data class Rulings(val caseId: String) : InspectorRequest
+    data class Tunnel(val caseId: String) : InspectorRequest
 }
 
 /** A start/pause request for the fuzzer of [caseId]; [serial] makes two presses two requests. */

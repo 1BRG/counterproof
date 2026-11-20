@@ -87,8 +87,16 @@ data class ClassRowUi(
         }
 }
 
-/** A `GuardBroken` alert: every active lane agreed and every one broke [guard]. */
-data class GuardAlertUi(val guard: String, val detail: String, val probeText: String)
+/**
+ * A guard alert. With [lane] null it is a `GuardBroken` alert: every active lane agreed and every one broke [guard].
+ * With [lane] set it is a complexity-guard strike: that lane was struck without a vote when the arbitration opened,
+ * and [probeText] names the sweep recipe that exposed it ("sorted-up · n = 256").
+ */
+data class GuardAlertUi(val guard: String, val detail: String, val probeText: String, val lane: Int? = null) {
+    /** The alert's one-line text. */
+    val text: String
+        get() = if (lane != null) "⚠ Lane $lane struck by $guard on $probeText: $detail" else "⚠ Every active lane breaks $guard on $probeText"
+}
 
 /** The Arbitration Complete card: who survived and, on a closed case, what the stored truth says. */
 data class ArbitrationSummaryUi(

@@ -51,6 +51,7 @@ import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
 import dev.counterproof.app.presentation.navigation.LocalNavigator
 import dev.counterproof.app.presentation.navigation.ReplayScreenRoute
 import dev.counterproof.app.presentation.navigation.RulingsScreenRoute
+import dev.counterproof.app.presentation.navigation.TunnelScreenRoute
 import dev.counterproof.app.presentation.navigation.rememberInspectorRouter
 import dev.counterproof.app.presentation.screens.capsule.CapsulePanel
 import dev.counterproof.app.presentation.screens.capsule.CapsuleViewModel
@@ -58,6 +59,8 @@ import dev.counterproof.app.presentation.screens.debrief.DebriefPanel
 import dev.counterproof.app.presentation.screens.debrief.DebriefViewModel
 import dev.counterproof.app.presentation.screens.rulings.RulingsPanel
 import dev.counterproof.app.presentation.screens.rulings.RulingsViewModel
+import dev.counterproof.app.presentation.screens.tunnel.TunnelPanel
+import dev.counterproof.app.presentation.screens.tunnel.TunnelViewModel
 import dev.counterproof.app.presentation.theme.BenchTokens
 import dev.counterproof.app.root.AppGlobalUiState
 import dev.counterproof.app.util.StoreDevice
@@ -96,6 +99,8 @@ fun BenchScreen(
 
                 is BenchEffect.OpenRulings -> navigator.navigate(RulingsScreenRoute(effect.caseId))
 
+                is BenchEffect.OpenTunnel -> navigator.navigate(TunnelScreenRoute(effect.caseId))
+
                 is BenchEffect.OpenDebrief -> if (currentWindowClass != AppWindowClass.Expanded) debriefSheet = effect.sessionId
 
                 // An empty id is Import mode, which is always pushed.
@@ -124,6 +129,11 @@ fun BenchScreen(
             rulings = { caseId ->
                 val rulings = koinViewModel<RulingsViewModel>(key = "rulings:$caseId", parameters = { parametersOf(caseId) })
                 RulingsPanel(viewModel = rulings)
+            },
+            tunnel = { caseId ->
+                val tunnel = koinViewModel<TunnelViewModel>(key = "tunnel:$caseId", parameters = { parametersOf(caseId) })
+                // A sealed recipe shows in the Inspector's Capsule tab (Expanded is the only host of this panel).
+                TunnelPanel(viewModel = tunnel, onOpenCapsule = { router.open(CapsuleScreenRoute(it)) })
             },
         )
     }

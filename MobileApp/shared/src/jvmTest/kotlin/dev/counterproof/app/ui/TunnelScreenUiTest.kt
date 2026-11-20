@@ -1,0 +1,173 @@
+package dev.counterproof.app.ui
+
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.runComposeUiTest
+import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.engine.casefile.ClaimKind
+import dev.counterproof.app.presentation.navigation.AppWindowClass
+import dev.counterproof.app.presentation.screens.bench.BenchInspectorSlots
+import dev.counterproof.app.presentation.screens.bench.BenchPreviewData
+import dev.counterproof.app.presentation.screens.bench.BenchScreen
+import dev.counterproof.app.presentation.screens.bench.BenchUiEvent
+import dev.counterproof.app.presentation.screens.bench.BenchUiState
+import dev.counterproof.app.presentation.screens.bench.InspectorTab
+import dev.counterproof.app.presentation.screens.tunnel.TunnelPreviewData
+import dev.counterproof.app.presentation.screens.tunnel.TunnelScreen
+import dev.counterproof.app.presentation.screens.tunnel.TunnelUiEvent
+import dev.counterproof.app.presentation.screens.tunnel.TunnelUiState
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** The Wind Tunnel screen in both layouts, and the Bench's Stress wiring (dock row and Expanded Inspector tab), headlessly. */
+@OptIn(ExperimentalTestApi::class)
+class TunnelScreenUiTest {
+    private fun ComposeUiTest.tunnel(state: TunnelUiState, windowClass: AppWindowClass): MutableList<TunnelUiEvent> {
+        val events = mutableListOf<TunnelUiEvent>()
+        setContent {
+            AppTheme(isDarkMode = true) {
+                TunnelScreen(uiState = state, onUiEvent = { events += it }, windowClass = windowClass)
+            }
+        }
+        waitForIdle()
+        return events
+    }
+
+    private fun described(text: String) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, text)
+
+    private fun stateContains(text: String) = SemanticsMatcher("state description contains $text") { it.config.getOrNull(SemanticsProperties.StateDescription)?.contains(text) == true }
+
+    @Test
+    fun `compact shows the budget, families, plot and verdict in one column and sends its events`() = runComposeUiTest {
+        val events = tunnel(TunnelPreviewData.quicksort, AppWindowClass.Compact)
+
+        onNodeWithContentDescription("Tunnel budget").assert(described("Budget 64·n log n fuel on a"))
+        onNodeWithContentDescription("Wind tunnel plot").assert(described("2 series · Sorted ↑ n^2, Random n log n · over budget at n = 64"))
+        onNodeWithContentDescription("Family Sorted ↑").assert(described("selected, swept, over budget"))
+        onNodeWithText("Saboteur · soon").assertIsNotEnabled()
+
+        onNodeWithContentDescription("Family Sorted ↓").performClick()
+        onNodeWithText("Run sweep").performClick()
+        onNodeWithContentDescription("Tunnel verdict").performScrollTo()
+            .assert(described("Over budget at n = 64 on Sorted ↑ · 35,362 fuel against a budget of 24,576 · Fit n^2, above n log n"))
+        onNodeWithText("Seal recipe").performScrollTo().assertIsEnabled().performClick()
+        onNodeWithContentDescription("Tunnel readout").assert(stateContains("n = 64"))
+
+        assertEquals(
+            listOf(TunnelUiEvent.FamilyToggled("sorted-down"), TunnelUiEvent.RunSweep, TunnelUiEvent.SealRecipe),
+            events,
+        )
+    }
+
+    @Test
+    fun `expanded puts the fit table and verdict beside the plot, and each fit row reruns its family`() = runComposeUiTest {
+        val events = tunnel(TunnelPreviewData.quicksort, AppWindowClass.Expanded)
+
+        onNodeWithContentDescription("Fit Sorted ↑").assert(stateContains("over at n = 64"))
+        onNodeWithContentDescription("Fit Random").assertExists()
+        onNodeWithContentDescription("Tunnel verdict").assertExists()
+        // Each fit row's Run reruns its family; the legend toggles and picks guides.
+        onNode(hasText("Run") and hasAnyAncestor(hasContentDescription("Fit Random"))).performClick()
+        onNodeWithContentDescription("Series Random").performClick()
+        onNodeWithContentDescription("Guide lines through Random").performClick()
+
+        assertEquals(TunnelUiEvent.RunFamily("random"), events.first())
+        assertTrue(TunnelUiEvent.SeriesVisibilityToggled("0:random") in events, "$events")
+        assertTrue(TunnelUiEvent.SeriesSelected("0:random") in events, "$events")
+    }
+
+    @Test
+    fun `a running sweep offers stop and disables seal, and loading and trapped states render`() = runComposeUiTest {
+        var state: TunnelUiState by mutableStateOf(TunnelPreviewData.streaming)
+        val events = mutableListOf<TunnelUiEvent>()
+        setContent {
+            AppTheme(isDarkMode = true) {
+                TunnelScreen(uiState = state, onUiEvent = { events += it }, windowClass = AppWindowClass.Compact)
+            }
+        }
+        waitForIdle()
+        onNodeWithText("Stop").performClick()
+        onNodeWithText("Run sweep").assertDoesNotExist()
+        onNodeWithContentDescription("Family Sorted ↑").assert(described("selected, sweeping"))
+        onNodeWithContentDescription("Tunnel verdict").performScrollTo().assert(described("Within budget on every swept family · Fit n log n"))
+        assertEquals(listOf<TunnelUiEvent>(TunnelUiEvent.StopSweep), events)
+
+        state = TunnelPreviewData.trapped
+        waitForIdle()
+        onNodeWithContentDescription("Tunnel verdict").performScrollTo()
+            .assert(described("Over budget at n = 2048 on Bamboo · Hit the stack limit (budget 196,608 fuel) · Fit at least n"))
+
+        state = TunnelPreviewData.empty
+        waitForIdle()
+        onNodeWithContentDescription("Tunnel verdict").performScrollTo().assert(described("Not swept yet. Pick families and run a sweep."))
+        onNodeWithText("Seal recipe").assertDoesNotExist()
+
+        state = TunnelPreviewData.loading
+        waitForIdle()
+        onNodeWithText("Loading the Wind Tunnel…").assertExists()
+
+        state = TunnelUiState(loading = false, error = "Sort variants has no size parameter to sweep.")
+        waitForIdle()
+        onNodeWithText("Sort variants has no size parameter to sweep.").assertExists()
+    }
+
+    @Test
+    fun `a stress bench offers open wind tunnel off expanded and hosts the tunnel in the expanded inspector`() = runComposeUiTest {
+        val stress = BenchPreviewData.split.copy(case = BenchPreviewData.split.case!!.copy(claim = ClaimKind.STRESS))
+        var state: BenchUiState by mutableStateOf(stress)
+        var windowClass by mutableStateOf(AppWindowClass.Compact)
+        val events = mutableListOf<BenchUiEvent>()
+        setContent {
+            AppTheme(isDarkMode = true) {
+                BenchScreen(
+                    uiState = state,
+                    onUiEvent = { events += it },
+                    windowClass = windowClass,
+                    inspectorSlots = BenchInspectorSlots(tunnel = { caseId -> Text("Tunnel panel for $caseId") }),
+                )
+            }
+        }
+        waitForIdle()
+
+        onNodeWithText("Open Wind Tunnel").performClick()
+        assertEquals(listOf<BenchUiEvent>(BenchUiEvent.OpenTunnel(AppWindowClass.Compact)), events)
+
+        windowClass = AppWindowClass.Medium
+        waitForIdle()
+        onNodeWithText("Open Wind Tunnel").performClick()
+        assertEquals(BenchUiEvent.OpenTunnel(AppWindowClass.Medium), events.last())
+
+        // Expanded: the Inspector's Tunnel tab hosts the live panel; no dock row.
+        events.clear()
+        state = stress.copy(inspector = InspectorTab.Tunnel)
+        windowClass = AppWindowClass.Expanded
+        waitForIdle()
+        onNodeWithText("Tunnel panel for ${stress.case!!.id}").assertExists()
+        onNodeWithText("Open Wind Tunnel").assertDoesNotExist()
+
+        // A Refute case's Tunnel tab explains that the Tunnel judges Stress cases.
+        state = BenchPreviewData.split.copy(inspector = InspectorTab.Tunnel)
+        waitForIdle()
+        onNodeWithContentDescription("Tunnel unavailable").assertExists()
+        onNodeWithText("Tunnel panel for ${stress.case!!.id}").assertDoesNotExist()
+        assertTrue(events.none { it is BenchUiEvent.OpenTunnel })
+    }
+}

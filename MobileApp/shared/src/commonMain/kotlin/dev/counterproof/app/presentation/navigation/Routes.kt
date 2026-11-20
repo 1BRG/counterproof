@@ -65,4 +65,9 @@ data class RulingsScreenRoute(val caseId: String) : ScreenRoute
 @SerialName("Distill")
 data class DistillScreenRoute(val caseId: String, val suiteId: String? = null) : ScreenRoute
 
+/** The Wind Tunnel of a case (pushed on Compact and Medium; the Bench Inspector's Tunnel tab on Expanded). */
+@Serializable
+@SerialName("Tunnel")
+data class TunnelScreenRoute(val caseId: String) : ScreenRoute
+
 // Add new routes below — generate_screen.sh inserts here.

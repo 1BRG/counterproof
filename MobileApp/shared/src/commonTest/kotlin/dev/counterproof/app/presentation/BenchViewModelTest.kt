@@ -10,6 +10,7 @@ import dev.counterproof.app.data.source.preferences.FakeUserPreferences
 import dev.counterproof.app.domain.model.CaseSource
 import dev.counterproof.app.domain.model.LaneInfo
 import dev.counterproof.app.domain.model.LaneStatus
+import dev.counterproof.app.domain.model.RatingSnapshot
 import dev.counterproof.app.domain.usecase.ConcludeSessionUseCase
 import dev.counterproof.app.domain.usecase.SealWitnessUseCase
 import dev.counterproof.app.engine.debrief.AttemptGrade
@@ -785,6 +786,64 @@ class BenchViewModelTest {
         assertFalse(e.vm.uiState.value.isArbitrate)
         assertNull(e.holder.fuzzToggle.value)
         assertTrue(e.effects.none { it is BenchEffect.OpenRulings })
+        assertEquals(InspectorTab.Trace, e.vm.uiState.value.inspector)
+    }
+
+    @Test
+    fun `a stress case opens on the tunnel tab, opens the tunnel by window class and follows its closing live`() = runTest {
+        val e = env(extraCases = listOf("quicksort-first-pivot"))
+        e.holder.open("quicksort-first-pivot")
+        advanceUntilIdle()
+        var s = e.vm.uiState.value
+        assertTrue(s.isStress)
+        assertFalse(s.isArbitrate)
+        assertEquals(InspectorTab.Tunnel, s.inspector, "the Expanded Inspector opens on the Wind Tunnel")
+        assertFalse(assertNotNull(s.case).closed)
+
+        // Off Expanded the Tunnel route is pushed; on Expanded the Inspector tab shows it and nothing is pushed.
+        e.send(BenchUiEvent.OpenTunnel(AppWindowClass.Compact))
+        advanceUntilIdle()
+        assertEquals(listOf<BenchEffect>(BenchEffect.OpenTunnel("quicksort-first-pivot")), e.effects.filterIsInstance<BenchEffect.OpenTunnel>())
+        e.send(BenchUiEvent.InspectorSelected(InspectorTab.Trace), BenchUiEvent.OpenTunnel(AppWindowClass.Expanded))
+        assertEquals(InspectorTab.Tunnel, e.vm.uiState.value.inspector)
+        assertEquals(1, e.effects.filterIsInstance<BenchEffect.OpenTunnel>().size)
+        e.send(BenchUiEvent.OpenTunnel(AppWindowClass.Medium))
+        assertEquals(2, e.effects.filterIsInstance<BenchEffect.OpenTunnel>().size)
+
+        // Router requests: another case's Tunnel is pushed; this case's selects the tab.
+        e.send(BenchUiEvent.InspectorSelected(InspectorTab.Trace))
+        e.holder.inspect(InspectorRequest.Tunnel("string-build"))
+        advanceUntilIdle()
+        assertTrue(BenchEffect.OpenTunnel("string-build") in e.effects)
+        assertEquals(InspectorTab.Trace, e.vm.uiState.value.inspector)
+        e.holder.inspect(InspectorRequest.Tunnel("quicksort-first-pivot"))
+        advanceUntilIdle()
+        assertEquals(InspectorTab.Tunnel, e.vm.uiState.value.inspector)
+        assertNull(e.holder.inspectorRequest.value, "the request was consumed")
+
+        // The Tunnel concludes the case in Room: the Bench shows it closed with its new Resilience at once.
+        val cases = e.db.caseRepository(main)
+        cases.markClosed("quicksort-first-pivot", DAY_100, 80).getOrThrow()
+        cases.updateResilience("quicksort-first-pivot", RatingSnapshot(1176.0, 75.0, 0.06)).getOrThrow()
+        advanceUntilIdle()
+        s = e.vm.uiState.value
+        assertTrue(assertNotNull(s.case).closed)
+        assertEquals(1176, s.case?.resilience)
+    }
+
+    @Test
+    fun `open tunnel and tunnel requests do nothing for the bench on a refute case`() = runTest {
+        val e = opened()
+        e.send(BenchUiEvent.OpenTunnel(AppWindowClass.Compact), BenchUiEvent.OpenTunnel(AppWindowClass.Expanded))
+        advanceUntilIdle()
+        assertFalse(e.vm.uiState.value.isStress)
+        assertTrue(e.effects.none { it is BenchEffect.OpenTunnel })
+        assertEquals(InspectorTab.Trace, e.vm.uiState.value.inspector)
+
+        // A Tunnel request for this Refute case is not shown in the Bench's tab: the route is pushed instead.
+        e.holder.inspect(InspectorRequest.Tunnel("longest-run"))
+        advanceUntilIdle()
+        assertEquals(listOf<BenchEffect>(BenchEffect.OpenTunnel("longest-run")), e.effects.filterIsInstance<BenchEffect.OpenTunnel>())
         assertEquals(InspectorTab.Trace, e.vm.uiState.value.inspector)
     }
 }
