@@ -33,6 +33,7 @@ import dev.counterproof.app.presentation.screens.rulings.RulingsUiState
 import dev.counterproof.app.presentation.screens.rulings.RulingsView
 import dev.counterproof.app.presentation.screens.rulings.RulingsViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -522,6 +523,32 @@ class RulingsViewModelTest {
         advanceUntilIdle()
         assertTrue(bare.state.guardAlerts.isEmpty())
         assertEquals(listOf(1, 2, 3), bare.state.struck.map { it.index })
+    }
+
+    @Test
+    fun `sort-variants reset re-strikes lanes 1 to 3 once, with three alerts, no new guard witnesses and hidden truth`() = runTest(timeout = 3.minutes) {
+        val e = env(SORT_VARIANTS)
+        val vm = e.viewModel(SORT_VARIANTS, withWitnesses = true)
+        advanceUntilIdle()
+        suspend fun guardRows() = e.a.witnesses.observeByCase(SORT_VARIANTS).first()
+        assertEquals(3, guardRows().size)
+
+        vm.onUiEvent(RulingsUiEvent.ResetArbitration)
+        advanceUntilIdle()
+        var s = vm.state
+        assertNull(s.error)
+        assertEquals(listOf(1, 2, 3), s.struck.map { it.index })
+        assertEquals(listOf(1, 2, 3), s.guardAlerts.map { it.lane }, "one alert per struck lane: ${s.guardAlerts}")
+        assertFalse(assertNotNull(vm.currentSession).isTruthRevealed)
+        assertEquals(3, guardRows().size, "the same recipes are not stored twice")
+
+        val again = e.viewModel(SORT_VARIANTS, withWitnesses = true)
+        advanceUntilIdle()
+        s = again.state
+        assertEquals(listOf(1, 2, 3), s.struck.map { it.index })
+        assertEquals(listOf(1, 2, 3), s.guardAlerts.map { it.lane })
+        assertFalse(assertNotNull(again.currentSession).isTruthRevealed)
+        assertEquals(3, guardRows().size)
     }
 
     private companion object {

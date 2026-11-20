@@ -22,6 +22,7 @@ import dev.counterproof.app.engine.casefile.Claim
 import dev.counterproof.app.engine.casefile.CompileOutcome
 import dev.counterproof.app.engine.casefile.CompiledCase
 import dev.counterproof.app.engine.distill.KotlinTestEmitter
+import dev.counterproof.app.engine.probe.Probe
 import dev.counterproof.app.engine.probe.ProbeSize
 import dev.counterproof.app.engine.probe.brush.BrushRegistry
 import dev.counterproof.app.engine.run.BenchEngine
@@ -41,7 +42,9 @@ import dev.counterproof.app.presentation.components.tunnel.tunnelPoints
 import dev.counterproof.app.presentation.screens.bench.BenchViewModel
 import dev.counterproof.app.util.extensions.nowEpochMillis
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -72,12 +75,16 @@ import kotlin.uuid.Uuid
  * - **Sweeps.** [TunnelUiEvent.RunSweep] / [TunnelUiEvent.RunFamily] stream `BenchEngine.sweep` point by point on
  *   [engineDispatcher], refit with [fitter] and re-judge with [BudgetChecker] after every point, and store each finished
  *   sweep (id `tunnel:<case>:<lane>:<family>:<seed>`, so a re-run replaces it). [TunnelUiEvent.StopSweep] and
- *   [cancelSweep] cancel between runs; the partial series stays on screen unsaved.
+ *   [cancelSweep] cancel between runs; the partial series stays on screen unsaved. One sweep at a time: a run asked for
+ *   while a stopped sweep still unwinds its last lane run is ignored. Storing a finished sweep and its breach is not
+ *   cancellable.
  * - **Stress breaches.** A finished sweep of a Stress case whose verdict has a witness recipe expands it, stores the
  *   `COST` witness (recipe, probe = minimal probe = the expansion, minimal; once per recipe) and, the first time in this
  *   Tunnel, opens a `HUMAN` / `"me"` session, records the breaching probe as one valid split attempt (`viaBrush` =
- *   family) and concludes it as `WITNESS` through [ConcludeSessionUseCase], which closes the case and rates it. A recipe
- *   already stored on a closed case is reused without a new session, so re-sweeping never re-rates.
+ *   family) and concludes it as `WITNESS` through [ConcludeSessionUseCase], which closes the case and rates it. Once the
+ *   case is closed with a `COST` witness, later breaches (any family, lane or seed, here or in a reopened Tunnel) are
+ *   stored without a session, so re-sweeping never re-rates; witnesses found after this Tunnel's session concluded
+ *   belong to no session.
  * - **Seal recipe** seals the verdict's witness through [SealWitnessUseCase] and emits [TunnelEffect.OpenCapsule].
  */
 class TunnelViewModel(
@@ -178,10 +185,13 @@ class TunnelViewModel(
         }
     }
 
-    /** Cancels the sweep in flight (the Bench Inspector calls it when the Tunnel panel leaves the screen). */
+    /**
+     * Cancels the sweep in flight (the Bench Inspector calls it when the Tunnel panel leaves the screen). The job is kept:
+     * a lane run on the engine cannot be interrupted, so the sweep completes only after it, and no other sweep starts
+     * before that (the Tunnel shows running until then).
+     */
     fun cancelSweep() {
         sweepJob?.cancel()
-        sweepJob = null
     }
 
     // ── Opening ───────────────────────────────────────────────────────────────
@@ -246,18 +256,27 @@ class TunnelViewModel(
 
     private fun runSweep(families: List<String>) {
         val c = case ?: return
-        if (families.isEmpty() || sweepJob?.isActive == true || _uiState.value.loading) return
+        // A stopped sweep that has not completed (still unwinding its last lane run) holds the Tunnel: two sweeps never
+        // overlap, and its cleanup below never lands on a newer sweep.
+        if (families.isEmpty() || sweepJob?.isCompleted == false || _uiState.value.loading) return
         _uiState.update { it.copy(running = true, message = null) }
-        sweepJob = viewModelScope.launch {
+        // Undispatched: the body (and so its cleanup) runs even when the job is cancelled before its first dispatch.
+        sweepJob = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                for (family in families) for (lane in lanes) sweepOne(c, lane, family)
+                for (family in families) {
+                    for (lane in lanes) {
+                        currentCoroutineContext().ensureActive()
+                        sweepOne(c, lane, family)
+                    }
+                }
             } finally {
                 runningFamily = null
                 for ((key, data) in series.entries.toList()) {
                     if (data.running) series[key] = SeriesData(data.lane, data.family, data.seed, data.points, data.fit, data.verdict, running = false)
                 }
-                _uiState.update { it.copy(running = false) }
+                // Series first, so no state shows the Tunnel idle beside a series still marked running.
                 publish()
+                _uiState.update { it.copy(running = false) }
             }
         }
     }
@@ -285,6 +304,12 @@ class TunnelViewModel(
         series[key] = SeriesData(lane, family, sweepSeed, done.points, done.fit, done.verdict, running = false)
         publish()
         if (done.points.isEmpty()) return
+        // The sweep finished: storing it and its breach is one step a Stop or a dispose must not cut in half (an
+        // opened player session would otherwise never be concluded).
+        withContext(NonCancellable) { persist(c, lane, family, sweepSeed, done) }
+    }
+
+    private suspend fun persist(c: CompiledCase, lane: Int, family: String, sweepSeed: Long, done: SeriesData) {
         val fit = done.fit
         tunnels.save(
             TunnelRun(
@@ -308,14 +333,24 @@ class TunnelViewModel(
         if (c.claim is Claim.Stress && verdict != null && recipe != null) recordBreach(c, lane, family, verdict, recipe)
     }
 
-    /** Stores the breach as a `COST` witness and, once per Tunnel, concludes a player session with it. */
+    /**
+     * Stores the breach as a `COST` witness and, the first time, concludes a player session with it. A case that is
+     * already closed and holds a Stress witness is solved: a later breach (another family or seed, or a reopened Tunnel)
+     * is stored without a session, so it never rates again. Witnesses found after this Tunnel's session was concluded
+     * belong to no session (that session's Debrief shows the breach it committed).
+     */
     private suspend fun recordBreach(c: CompiledCase, lane: Int, family: String, verdict: BudgetVerdict, recipe: ProbeRecipe) {
         val violation = verdict.violation ?: return
         val probe = withContext(engineDispatcher) { engine.expand(c, recipe) } ?: return
-        val stored = witnesses.observeByCase(caseId).first().firstOrNull { it.splitKind == SplitKind.COST && it.recipe == recipe }
+        val known = witnesses.observeByCase(caseId).first().filter { it.splitKind == SplitKind.COST }
+        val stored = known.firstOrNull { it.recipe == recipe }
         val closed = cases.getCase(caseId).getOrNull()?.isClosed == true
-        // Nothing new: this exact recipe already closed the case.
-        if (stored != null && closed && sessionId == null) return
+        if (sessionId == null && closed && known.isNotEmpty()) {
+            if (stored == null && saveWitness(lane, family, verdict, violation, recipe, probe, owner = null)) {
+                _uiState.update { it.copy(message = "$family breaks the budget at n = ${violation.n}: witness stored") }
+            }
+            return
+        }
 
         var sid = sessionId
         if (sid == null && !concluded) {
@@ -346,30 +381,7 @@ class TunnelViewModel(
                 ),
             ).onFailure { e -> _uiState.update { it.copy(message = "Could not record the breach: ${e.message}") } }
         }
-        if (stored == null) {
-            val n = violation.n
-            val detail = TunnelPlotMath.trapLabel(violation.trap)?.let { "lane $lane hit the $it on $family at n = $n" }
-                ?: "lane $lane spent ${KotlinTestEmitter.formatCount(violation.fuel)} fuel on $family at n = $n (budget ${KotlinTestEmitter.formatCount(verdict.budget.at(n))})"
-            witnesses.save(
-                Witness(
-                    id = newId(),
-                    caseId = caseId,
-                    sessionId = sid,
-                    probe = probe,
-                    minimalProbe = probe,
-                    recipe = recipe,
-                    isMinimal = true,
-                    splitKind = SplitKind.COST,
-                    partitionSignature = lane.toString(),
-                    splitText = detail,
-                    reductionEvaluations = 0,
-                    createdAt = clock(),
-                ),
-            ).onFailure { e ->
-                _uiState.update { it.copy(message = "Could not store the witness: ${e.message}") }
-                return
-            }
-        }
+        if (stored == null && !saveWitness(lane, family, verdict, violation, recipe, probe, owner = sid.takeIf { !concluded })) return
         if (sid != null && !concluded) {
             concluded = true
             concludeSession(sid, SessionOutcome.WITNESS, clock()).fold(
@@ -383,6 +395,35 @@ class TunnelViewModel(
                 },
             )
         }
+    }
+
+    /** Stores the `COST` witness of a breach under [owner] (a session, or none); false (with a message) on failure. */
+    private suspend fun saveWitness(lane: Int, family: String, verdict: BudgetVerdict, violation: SweepPoint, recipe: ProbeRecipe, probe: Probe, owner: String?): Boolean {
+        val n = violation.n
+        val detail = TunnelPlotMath.trapLabel(violation.trap)?.let { "lane $lane hit the $it on $family at n = $n" }
+            ?: "lane $lane spent ${KotlinTestEmitter.formatCount(violation.fuel)} fuel on $family at n = $n (budget ${KotlinTestEmitter.formatCount(verdict.budget.at(n))})"
+        return witnesses.save(
+            Witness(
+                id = newId(),
+                caseId = caseId,
+                sessionId = owner,
+                probe = probe,
+                minimalProbe = probe,
+                recipe = recipe,
+                isMinimal = true,
+                splitKind = SplitKind.COST,
+                partitionSignature = lane.toString(),
+                splitText = detail,
+                reductionEvaluations = 0,
+                createdAt = clock(),
+            ),
+        ).fold(
+            onSuccess = { true },
+            onFailure = { e ->
+                _uiState.update { it.copy(message = "Could not store the witness: ${e.message}") }
+                false
+            },
+        )
     }
 
     // ── Seal ──────────────────────────────────────────────────────────────────

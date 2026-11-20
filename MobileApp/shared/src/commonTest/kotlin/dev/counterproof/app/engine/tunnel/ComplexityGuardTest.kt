@@ -154,6 +154,26 @@ class ComplexityGuardTest {
     }
 
     @Test
+    fun aStoredGuardWitnessOfOneLaneDoesNotStandInForAnotherLaneStruckOnTheSameRecipe() = runTest(timeout = 2.minutes) {
+        // Bubble (lane 2) and first-pivot quicksort (lane 3) are both exposed by sorted-up at n = 256.
+        val first = ArbitrateTestEnv(this)
+        first.install(SORT_VARIANTS)
+        first.open(SORT_VARIANTS)
+        val rows = first.witnesses.observeByCase(SORT_VARIANTS).first()
+        val lane2 = rows.single { it.partitionSignature == "2" }
+        assertEquals(lane2.recipe, rows.single { it.partitionSignature == "3" }.recipe, "precondition: one recipe, two lanes")
+
+        // Only lane 2's witness got stored before (an open interrupted between the two lanes).
+        val env = ArbitrateTestEnv(this)
+        env.install(SORT_VARIANTS)
+        env.witnesses.save(lane2.copy(id = "stored-lane-2")).getOrThrow()
+        env.open(SORT_VARIANTS)
+
+        val stored = env.witnesses.observeByCase(SORT_VARIANTS).first().filter { it.splitKind == SplitKind.GUARD }
+        assertEquals(listOf("1", "2", "3"), stored.map { it.partitionSignature }.sorted(), "each struck lane keeps one witness")
+    }
+
+    @Test
     fun casesWithoutAComplexityGuardOpenUntouched() = runTest {
         val env = ArbitrateTestEnv(this)
         env.install(ArbitrateTestEnv.MERGE)

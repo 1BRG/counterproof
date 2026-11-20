@@ -2,6 +2,7 @@
 
 package dev.counterproof.app.presentation
 
+import dev.counterproof.app.data.repository.BenchSessionHolder
 import dev.counterproof.app.data.repository.SettingsRepository
 import dev.counterproof.app.data.source.preferences.FakeUserPreferences
 import dev.counterproof.app.domain.model.ActorKind
@@ -20,6 +21,7 @@ import dev.counterproof.app.fixtures.CaseFixtures
 import dev.counterproof.app.fixtures.FakeBenchDatabase
 import dev.counterproof.app.presentation.components.tunnel.TunnelHoverUi
 import dev.counterproof.app.presentation.components.tunnel.TunnelPlotMath
+import dev.counterproof.app.presentation.screens.debrief.DebriefViewModel
 import dev.counterproof.app.presentation.screens.tunnel.TunnelEffect
 import dev.counterproof.app.presentation.screens.tunnel.TunnelUiEvent
 import dev.counterproof.app.presentation.screens.tunnel.TunnelUiState
@@ -87,8 +89,8 @@ class TunnelViewModelTest {
             newId = { "cap${++ids}" },
         )
 
-        fun viewModel() = TunnelViewModel(
-            caseId = S01,
+        fun viewModel(caseId: String = S01) = TunnelViewModel(
+            caseId = caseId,
             cases = cases,
             engine = engine,
             tunnels = tunnels,
@@ -104,15 +106,15 @@ class TunnelViewModelTest {
         )
     }
 
-    private suspend fun TestScope.env(): Env {
+    private suspend fun TestScope.env(caseId: String = S01): Env {
         val settings = SettingsRepository(FakeUserPreferences(), backgroundScope)
         runCurrent()
         val e = Env(settings, main)
-        e.cases.install(CaseFixtures.loadSpec(S01), CaseSource.BUNDLED, corpusVersion = 4, sortOrder = 0, createdAt = 0).getOrThrow()
+        e.cases.install(CaseFixtures.loadSpec(caseId), CaseSource.BUNDLED, corpusVersion = 4, sortOrder = 0, createdAt = 0).getOrThrow()
         return e
     }
 
-    private suspend fun TestScope.opened(e: Env): TunnelViewModel = e.viewModel().also { advanceUntilIdle() }
+    private suspend fun TestScope.opened(e: Env, caseId: String = S01): TunnelViewModel = e.viewModel(caseId).also { advanceUntilIdle() }
 
     private val TunnelViewModel.state: TunnelUiState get() = uiState.value
 
@@ -362,7 +364,134 @@ class TunnelViewModelTest {
         assertEquals(1, e.tunnels.observeByCase(S01).first().size)
     }
 
+    // ── Audit of Epic 9 ──────────────────────────────────────────────────────
+
+    @Test
+    fun `a breach after the Tunnel closed the case stores its witness but never opens or rates a second session`() = runTest(timeout = 3.minutes) {
+        val e = env()
+        sweep(opened(e), "sorted-up")
+        val history = e.ratings.observeHistory(BenchSession.ACTOR_ME).first()
+        assertEquals(1, history.size)
+        val resilience = assertNotNull(e.cases.getCase(S01).getOrThrow()).resilience
+
+        // Reopened, a different family breaks the budget with a different recipe.
+        val again = opened(e)
+        assertTrue(again.state.closed)
+        sweep(again, "sorted-down")
+
+        assertEquals(64, again.state.verdict?.overBudgetAtN)
+        val stored = e.witnesses.observeByCase(S01).first()
+        assertEquals(setOf("sorted-up", "sorted-down"), stored.mapNotNull { it.recipe?.family }.toSet())
+        assertNull(stored.first { it.recipe?.family == "sorted-down" }.sessionId, "the later witness belongs to no session")
+        assertEquals(1, e.sessions.observeByCase(S01).first().size, "no second player session")
+        assertEquals(history, e.ratings.observeHistory(BenchSession.ACTOR_ME).first(), "Rigor is not rated again")
+        assertEquals(resilience, assertNotNull(e.cases.getCase(S01).getOrThrow()).resilience, "nor is the case's Resilience")
+    }
+
+    @Test
+    fun `one run over two breaching families concludes one session that owns only the witness it recorded`() = runTest(timeout = 3.minutes) {
+        val e = env()
+        val vm = opened(e)
+        vm.onUiEvent(TunnelUiEvent.FamilyToggled("random"))
+        assertEquals(setOf("sorted-up", "sorted-down"), vm.state.selectedFamilies.map { it.id }.toSet())
+        vm.onUiEvent(TunnelUiEvent.RunSweep)
+        advanceUntilIdle()
+
+        assertEquals(2, e.witnesses.observeByCase(S01).first().size)
+        val session = e.sessions.observeByCase(S01).first().single()
+        assertEquals(SessionOutcome.WITNESS, session.outcome)
+        val attempt = e.sessions.attempts(session.id).getOrThrow().single()
+        val owned = e.witnesses.bySession(session.id).getOrThrow()
+        assertEquals(listOf(attempt.viaBrush), owned.map { it.recipe?.family }, "the session's Debrief shows the witness it committed")
+        assertEquals(1, e.ratings.observeHistory(BenchSession.ACTOR_ME).first().size)
+    }
+
+    @Test
+    fun `a run requested while a stopped sweep is still finishing is refused, so sweeps never overlap`() = runTest(timeout = 3.minutes) {
+        val e = env()
+        val vm = opened(e)
+        val states = mutableListOf<TunnelUiState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.toList(states) }
+        // Stop and immediately run another family as soon as the first point is published: the stopped sweep has
+        // not completed yet (its collector still has to unwind).
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.uiState.first { s -> s.series.any { it.points.isNotEmpty() } }
+            vm.onUiEvent(TunnelUiEvent.StopSweep)
+            vm.onUiEvent(TunnelUiEvent.RunFamily("random"))
+        }
+        vm.onUiEvent(TunnelUiEvent.RunFamily("sorted-up"))
+        advanceUntilIdle()
+
+        val s = vm.state
+        assertTrue(s.series.none { it.family == "random" }, "the second run was refused: ${s.series.map { it.key }}")
+        assertTrue(e.tunnels.observeByCase(S01).first().isEmpty())
+        assertTrue(states.none { st -> !st.running && st.series.any { it.running } }, "the Tunnel never reports idle while a series streams")
+        assertFalse(s.running)
+        assertTrue(s.series.none { it.running })
+
+        // Once the stopped sweep completed, runs are accepted again.
+        sweep(vm, "random")
+        assertEquals(listOf("random"), e.tunnels.observeByCase(S01).first().map { it.family })
+    }
+
+    @Test
+    fun `a cancel while a finished breach is being recorded still concludes its session`() = runTest(timeout = 3.minutes) {
+        val e = env()
+        val vm = opened(e)
+        // The panel leaves the screen right after the breach's session is opened.
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            e.sessions.observeByCase(S01).first { it.isNotEmpty() }
+            vm.cancelSweep()
+        }
+        sweep(vm, "sorted-up")
+
+        val session = e.sessions.observeByCase(S01).first().single()
+        assertEquals(SessionOutcome.WITNESS, session.outcome, "the session is not left open")
+        assertEquals(1, e.sessions.attempts(session.id).getOrThrow().size)
+        assertEquals(session.id, e.witnesses.observeByCase(S01).first().single().sessionId)
+        assertTrue(assertNotNull(e.cases.getCase(S01).getOrThrow()).isClosed)
+        assertEquals(1, e.tunnels.observeByCase(S01).first().size, "the finished sweep is stored")
+        assertFalse(vm.state.running)
+    }
+
+    @Test
+    fun `S03 bamboo traps at 2048, concludes its session, seals the recipe and debriefs cleanly`() = runTest(timeout = 3.minutes) {
+        val e = env(S03)
+        val vm = opened(e, S03)
+        val effects = mutableListOf<TunnelEffect>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.effects.toList(effects) }
+        sweep(vm, "bamboo")
+
+        val verdict = assertNotNull(vm.state.verdict)
+        assertEquals(2048, verdict.overBudgetAtN)
+        assertEquals("stack limit", verdict.trapLabel)
+        assertEquals("at least n", verdict.fittedLabel)
+        val witness = e.witnesses.observeByCase(S03).first().single()
+        assertEquals(SplitKind.COST, witness.splitKind)
+        assertEquals(ProbeRecipe("bamboo", 2048, 42L, assertNotNull(witness.recipe).defaults), witness.recipe)
+        val session = e.sessions.observeByCase(S03).first().single()
+        assertEquals(SessionOutcome.WITNESS, session.outcome)
+        assertTrue(vm.state.closed)
+
+        vm.onUiEvent(TunnelUiEvent.SealRecipe)
+        advanceUntilIdle()
+        val open = effects.filterIsInstance<TunnelEffect.OpenCapsule>().single()
+        val capsule = assertNotNull(e.capsules.get(open.capsuleId).getOrThrow())
+        assertTrue(capsule.verifiedHere, capsule.verifyDetail)
+
+        val debrief = DebriefViewModel(session.id, e.sessions, e.witnesses, e.cases, e.ratings, e.seal, BenchSessionHolder())
+        advanceUntilIdle()
+        val d = debrief.uiState.value
+        assertFalse(d.loading)
+        assertNull(d.error)
+        assertEquals(SessionOutcome.WITNESS, d.outcome)
+        assertEquals(2048, d.yourWitnessElements)
+        assertEquals(witness.id, d.witnessId)
+        assertTrue(d.caseClosed)
+    }
+
     private companion object {
         const val S01 = "quicksort-first-pivot"
+        const val S03 = "tree-height-recursive"
     }
 }

@@ -169,4 +169,23 @@ class WindTunnelPlotUiTest {
         onNodeWithContentDescription("Wind tunnel plot").assert(plotState("No sweeps yet"))
         onNodeWithText("Run a sweep to plot fuel against n").assertExists()
     }
+
+    @Test
+    fun `a canvas smaller than its labels draws without throwing`() = runComposeUiTest {
+        // 100 dp is narrower than the insets plus the "stack limit" label; 40 dp is shorter than the insets plus the
+        // budget label: every label clamp then has an empty range.
+        var height by mutableStateOf(40.dp)
+        setContent {
+            AppTheme(isDarkMode = true) {
+                Column(Modifier.width(100.dp)) {
+                    WindTunnelPlot(TunnelPlotPreviewData.trees, TunnelPlotPreviewData.treeBudget, TunnelPlotPreviewData.treeSizes, selectedSeriesKey = null, onHoverPoint = {}, reduceMotion = true, plotHeight = height)
+                }
+            }
+        }
+        waitForIdle()
+        onNodeWithContentDescription("Wind tunnel plot").assert(plotState("2 series · Bamboo at least n, Balanced n · over budget at n = 2048"))
+        height = 0.dp
+        waitForIdle()
+        onNodeWithContentDescription("Wind tunnel plot").assertExists()
+    }
 }

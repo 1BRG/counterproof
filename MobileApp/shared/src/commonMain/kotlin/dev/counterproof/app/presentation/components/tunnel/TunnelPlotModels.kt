@@ -271,6 +271,12 @@ object TunnelPlotMath {
     /** `log10` of the guide [cls] through `(n0, fuel0)` at [n]: `fuel0 · g(n) / g(n0)`. */
     fun guideLog10(cls: ComplexityClass, n0: Int, fuel0: Long, n: Double): Float = (yOf(fuel0) + (CurveFitter.lnG(cls, n) - CurveFitter.lnG(cls, n0.toDouble())) / LN_10).toFloat()
 
+    /**
+     * [v] clamped to `lo..hi`, or [lo] when the range is empty (a canvas smaller than the label being placed, such as a
+     * 0 x 0 or mid-animation measure), where `coerceIn` would throw.
+     */
+    fun clampLabel(v: Float, lo: Float, hi: Float): Float = if (hi < lo) lo else v.coerceIn(lo, hi)
+
     /** The anchor of the guide lines: the first point of [series] that did not trap and spent fuel. */
     fun guideAnchor(series: TunnelSeriesUi?): TunnelPointUi? = series?.points?.firstOrNull { !it.trapped && it.fuel > 0 }
 

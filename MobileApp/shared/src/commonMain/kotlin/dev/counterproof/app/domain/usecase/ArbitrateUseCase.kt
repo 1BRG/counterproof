@@ -139,7 +139,7 @@ class ArbitrateUseCase(
     /**
      * The `ComplexityBounded` guards of [case] judged on each lane of [lanes] (a Wind Tunnel sweep per lane, on
      * [engineDispatcher]): every violating lane is struck in Room with no ruling, and its guard witness (the recipe of
-     * the size that exposed it) is stored once per case. Returns the violations, one per struck lane, in lane order.
+     * the size that exposed it) is stored once per lane and recipe. Returns the violations, one per struck lane, in lane order.
      * Free for cases without a complexity guard.
      */
     private suspend fun strikeComplexityViolations(case: CompiledCase, lanes: Set<Int>): List<GuardViolation> {
@@ -152,12 +152,13 @@ class ArbitrateUseCase(
             }
         }
         if (violations.isEmpty()) return violations
-        val known = witnesses.observeByCase(case.id).first().filter { it.splitKind == SplitKind.GUARD }.mapNotNull { it.recipe }.toSet()
+        // Keyed by lane and recipe: two lanes struck by one recipe (A06's bubble and quicksort on sorted-up) each keep a witness.
+        val known = witnesses.observeByCase(case.id).first().filter { it.splitKind == SplitKind.GUARD }.mapNotNull { w -> w.recipe?.let { w.partitionSignature to it } }.toMutableSet()
         val now = clock()
         for (v in violations) {
             cases.setLaneStatus(LaneInfo.idOf(case.id, v.lane), LaneStatus.STRUCK, rulingId = null).getOrThrow()
             val recipe = v.recipe
-            if (recipe != null && recipe in known) continue
+            if (recipe != null && !known.add(v.lane.toString() to recipe)) continue
             witnesses.save(
                 Witness(
                     id = newId(),

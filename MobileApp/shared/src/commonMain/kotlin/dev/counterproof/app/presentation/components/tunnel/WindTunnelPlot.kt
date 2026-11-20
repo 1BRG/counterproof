@@ -383,7 +383,7 @@ private fun CacheDrawScope.buildPlot(
     val yr = TunnelPlotMath.yRange(shown, budget, xr)
     fun px(x: Float): Float = left + (x - xr[0]) / (xr[1] - xr[0]) * plotW
     fun py(y: Float): Float = bottom - (y - yr[0]) / (yr[1] - yr[0]) * plotH
-    fun pyClamped(y: Float): Float = py(y).coerceIn(top, bottom)
+    fun pyClamped(y: Float): Float = TunnelPlotMath.clampLabel(py(y), top, bottom)
 
     // Grid and axis labels.
     val xTicks = TunnelPlotMath.xTicks(xr)
@@ -436,7 +436,7 @@ private fun CacheDrawScope.buildPlot(
         budgetLabel = label
         val endY = pyClamped(TunnelPlotMath.yOf(budget.at(TunnelPlotMath.nAt(xr[1]))))
         budgetLabelX = right - label.size.width - 4.dp.toPx()
-        budgetLabelY = (endY + 3.dp.toPx()).coerceIn(top, bottom - label.size.height)
+        budgetLabelY = TunnelPlotMath.clampLabel(endY + 3.dp.toPx(), top, bottom - label.size.height)
     }
 
     // Guides through the selected series' first untrapped point.
@@ -451,7 +451,7 @@ private fun CacheDrawScope.buildPlot(
         var j = samples - 1
         while (j > 0 && guideYs[g][j] < top) j--
         guideLabelX[g] = (samplePx[j] - guideLabels[g].size.width - 2.dp.toPx()).coerceAtLeast(left)
-        guideLabelY[g] = (guideYs[g][j] - guideLabels[g].size.height).coerceIn(top, bottom - guideLabels[g].size.height)
+        guideLabelY[g] = TunnelPlotMath.clampLabel(guideYs[g][j] - guideLabels[g].size.height, top, bottom - guideLabels[g].size.height)
     }
 
     // Series: colours, curves (from / to), and points.
@@ -470,6 +470,8 @@ private fun CacheDrawScope.buildPlot(
     val trapped = BooleanArray(total)
     val over = BooleanArray(total)
     val trapLabels = arrayOfNulls<TextLayoutResult>(total)
+    val trapLabelX = FloatArray(total)
+    val trapLabelY = FloatArray(total)
     var k = 0
     for ((si, s) in shown.withIndex()) {
         for (p in s.points) {
@@ -493,6 +495,11 @@ private fun CacheDrawScope.buildPlot(
     val markerR = 4.dp.toPx()
     val markerPaths = Array(TunnelMarker.entries.size) { markerPath(TunnelMarker.entries[it], markerR) }
     val ringR = markerR + 3.5f.dp.toPx()
+    for (i in 0 until total) {
+        val label = trapLabels[i] ?: continue
+        trapLabelX[i] = TunnelPlotMath.clampLabel(xs[i] - label.size.width / 2f, left, right - label.size.width)
+        trapLabelY[i] = top - label.size.height - ringR + 2.dp.toPx()
+    }
     val hairline = 1.dp.toPx()
     val gridColor = BenchTokens.Grid
     val budgetColor = BenchTokens.Signal.copy(alpha = 0.8f)
@@ -554,9 +561,7 @@ private fun CacheDrawScope.buildPlot(
             }
             if (over[i]) drawCircle(signal, ringR, Offset(xs[i], ys[i]), style = ringStroke)
             val label = trapLabels[i]
-            if (label != null) {
-                drawText(label, topLeft = Offset((xs[i] - label.size.width / 2f).coerceIn(left, right - label.size.width), top - label.size.height - ringR + 2.dp.toPx()))
-            }
+            if (label != null) drawText(label, topLeft = Offset(trapLabelX[i], trapLabelY[i]))
         }
 
         // Crosshair on the hovered point.
