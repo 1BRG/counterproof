@@ -85,4 +85,13 @@ data class LineageScreenRoute(val caseId: String) : ScreenRoute
 @SerialName("Settings")
 data object SettingsScreenRoute : ScreenRoute
 
+/**
+ * One agent run (pushed from the Lab). A non-empty [runId] opens that stored or bundled run, ready to inspect or Replay;
+ * an empty [runId] with a [caseId] starts the Adversary on that case at once (live, or a replay of its newest stored run
+ * when no provider is set up).
+ */
+@Serializable
+@SerialName("AgentRun")
+data class AgentRunScreenRoute(val runId: String = "", val caseId: String? = null) : ScreenRoute
+
 // Add new routes below — generate_screen.sh inserts here.

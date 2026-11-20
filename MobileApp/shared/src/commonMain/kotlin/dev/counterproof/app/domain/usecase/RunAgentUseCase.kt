@@ -4,20 +4,79 @@ import dev.counterproof.app.ai.agents.AgentEvent
 import dev.counterproof.app.ai.agents.AgentRequest
 import dev.counterproof.app.ai.agents.AgentRunner
 import dev.counterproof.app.ai.executor.AgentRecordingJson
+import dev.counterproof.app.ai.workspace.AgentWorkspace
 import dev.counterproof.app.data.repository.AgentRunRepository
+import dev.counterproof.app.data.repository.SessionRepository
+import dev.counterproof.app.data.repository.WitnessRepository
+import dev.counterproof.app.domain.model.ActorKind
+import dev.counterproof.app.domain.model.AgentOutcome
+import dev.counterproof.app.domain.model.AgentRun
+import dev.counterproof.app.domain.model.AgentRunDetail
+import dev.counterproof.app.domain.model.AgentToolCallSummary
+import dev.counterproof.app.domain.model.AgentToolResultSummary
+import dev.counterproof.app.domain.model.AgentTurnSummary
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 /**
- * The only way `presentation/` reaches the Koog agents (AGENTS.md): run or replay an agent through [AgentRunner], and
- * export a stored run's recording for `files/agent_runs/`. The runner coordinates settings, cases, runs, sessions,
- * witnesses and ratings with the engine; this use case keeps the screens off the `ai/` layer's internals.
+ * The only way `presentation/` reaches the Koog agents (AGENTS.md): run or replay an agent through [AgentRunner],
+ * read a stored run as a plain [AgentRunDetail], and export a stored run's recording for `files/agent_runs/`. The
+ * runner coordinates settings, cases, runs, sessions, witnesses and ratings with the engine; this use case keeps the
+ * screens off the `ai/` layer's internals.
  */
 class RunAgentUseCase(
     private val runner: AgentRunner,
     private val runs: AgentRunRepository,
+    private val witnesses: WitnessRepository,
+    private val sessions: SessionRepository,
 ) {
     /** A cold feed of the run's events; collecting it starts the run, cancelling the collection stops it. */
     fun run(request: AgentRequest): Flow<AgentEvent> = runner.run(request)
+
+    /**
+     * Run [runId] with its recording decoded into a plain transcript summary and the witness it stored, if any.
+     * Null when there is no such run; a failure when its recording cannot be read.
+     */
+    suspend fun loadRunDetail(runId: String): Result<AgentRunDetail?> = runs.get(runId).mapCatching { run ->
+        if (run == null) return@mapCatching null
+        val recording = AgentRecordingJson.decodeOrNull(run.recordingJson)
+            ?: throw IllegalStateException("The recording of run $runId cannot be read")
+        AgentRunDetail(
+            run = run,
+            turns = recording.turns.mapIndexed { i, turn ->
+                AgentTurnSummary(
+                    index = i + 1,
+                    text = turn.text,
+                    toolCalls = turn.toolCalls.map { AgentToolCallSummary(it.tool, AgentWorkspace.preview(it.argsJson)) },
+                )
+            },
+            toolResults = recording.toolResults.mapIndexed { i, result -> AgentToolResultSummary(i + 1, result.tool, result.preview) },
+            finalOutput = recording.finalOutput,
+            deidentified = recording.deidentified,
+            witnessId = witnessIdOf(run),
+        )
+    }
+
+    /**
+     * The witness [run] stored, or null. Only a live Adversary run that ended with a witness stores one: it is the
+     * earliest witness of the run's case, created at or after the run started, by an [ActorKind.AGENT] session of an
+     * Adversary (the run's own model preferred). Bundled runs and replays never store a witness.
+     */
+    suspend fun witnessIdOf(run: AgentRun): String? {
+        if (run.bundled || run.outcome != AgentOutcome.WITNESS) return null
+        val exactActor = AgentRunner.actorId(run.model)
+        val actorPrefix = AgentRunner.actorId("")
+        return witnesses.observeByCase(run.caseId).first()
+            .filter { it.createdAt >= run.startedAt && it.sessionId != null }
+            .mapNotNull { witness ->
+                val session = sessions.get(witness.sessionId!!).getOrNull() ?: return@mapNotNull null
+                if (session.actorKind != ActorKind.AGENT || !session.actorId.startsWith(actorPrefix)) return@mapNotNull null
+                Triple(witness, session.actorId == exactActor, witness.createdAt)
+            }
+            .minWithOrNull(compareBy<Triple<*, Boolean, Long>> { !it.second }.thenBy { it.third })
+            ?.first
+            ?.id
+    }
 
     /**
      * Run [runId]'s recording as canonical JSON (the format bundled runs ship in). Fails when the run does not exist or

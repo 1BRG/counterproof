@@ -15,6 +15,8 @@ import dev.counterproof.app.domain.usecase.CapsuleCheck
 import dev.counterproof.app.domain.usecase.VerifyCapsuleUseCase
 import dev.counterproof.app.domain.usecase.capsulePlatformName
 import dev.counterproof.app.engine.capsule.CapsuleCodec
+import dev.counterproof.app.presentation.screens.agentrun.AgentRunScreen
+import dev.counterproof.app.presentation.screens.agentrun.AgentRunViewModel
 import dev.counterproof.app.presentation.screens.bench.BenchScreen
 import dev.counterproof.app.presentation.screens.bench.BenchViewModel
 import dev.counterproof.app.presentation.screens.bout.BoutScreen
@@ -139,7 +141,12 @@ private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
     }
 
     entry<LabScreenRoute>(metadata = noAnimationMetadata) {
-        LabScreen(viewModel = koinViewModel<LabViewModel>(), onOpenSettings = { navigator.navigate(SettingsScreenRoute) })
+        LabScreen(
+            viewModel = koinViewModel<LabViewModel>(),
+            onOpenRun = { navigator.navigate(AgentRunScreenRoute(runId = it)) },
+            onStartAdversary = { navigator.navigate(AgentRunScreenRoute(runId = "", caseId = it)) },
+            onOpenSettings = { navigator.navigate(SettingsScreenRoute) },
+        )
     }
 
     // ── Pushed destinations ─────────────────────────────────────────────────────
@@ -191,6 +198,18 @@ private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
 
     entry<SettingsScreenRoute> {
         SettingsScreen(viewModel = koinViewModel<SettingsViewModel>(), onBack = { navigator.goBack() })
+    }
+
+    entry<AgentRunScreenRoute> { key ->
+        // Koin parameters are non-null: an empty case id means "open the stored run".
+        val viewModel = koinViewModel<AgentRunViewModel>(parameters = { parametersOf(key.runId, key.caseId.orEmpty()) })
+        val router = rememberInspectorRouter()
+        AgentRunScreen(
+            viewModel = viewModel,
+            onBack = { navigator.goBack() },
+            onOpenReplay = { router.open(ReplayScreenRoute(it)) },
+            onShowBench = { router.showBench() },
+        )
     }
 
     // Add new screen entries below — generate_screen.sh inserts here.

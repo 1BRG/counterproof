@@ -40,6 +40,7 @@ import dev.counterproof.app.engine.distill.SetCoverDistiller
 import dev.counterproof.app.engine.rating.Glicko2
 import dev.counterproof.app.engine.run.BenchEngine
 import dev.counterproof.app.engine.tunnel.CurveFitter
+import dev.counterproof.app.presentation.screens.agentrun.AgentRunViewModel
 import dev.counterproof.app.presentation.screens.bench.BenchViewModel
 import dev.counterproof.app.presentation.screens.bout.BoutViewModel
 import dev.counterproof.app.presentation.screens.capsule.CapsuleViewModel
@@ -66,7 +67,6 @@ import org.koin.core.module.Module
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.module.dsl.viewModel
-import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.bind
 import org.koin.dsl.module
 import kotlin.coroutines.CoroutineContext
@@ -260,7 +260,7 @@ private val presentationModule = module {
     }
     viewModel { DocketViewModel(cases = get(), settings = get(), benchSession = get()) }
     viewModel { LedgerViewModel(ratings = get(), sessions = get(), capsules = get(), suites = get(), cases = get()) }
-    viewModelOf(::LabViewModel)
+    viewModel { LabViewModel(runs = get(), settings = get(), cases = get(), benchSession = get()) }
     viewModel { (witnessId: String) ->
         ReplayViewModel(
             witnessId = witnessId,
@@ -346,6 +346,20 @@ private val presentationModule = module {
 
     // Settings: provider, keys (masked), the Ollama test (Koko's Ktor client), Bench preferences, Delete all data.
     viewModel { SettingsViewModel(settings = get(), clearUserData = get(), httpClient = get()) }
+
+    // One agent run: a stored run (runId) or a fresh Adversary launch on a case (empty runId, caseId).
+    viewModel { (runId: String, caseId: String) ->
+        AgentRunViewModel(
+            runId = runId,
+            caseId = caseId.ifEmpty { null },
+            runAgent = get(),
+            runs = get(),
+            cases = get(),
+            witnesses = get(),
+            settings = get(),
+            benchSession = get(),
+        )
+    }
 
     // Add new view models below — generate_screen.sh inserts here.
 }

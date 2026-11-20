@@ -1,12 +1,5 @@
 package dev.counterproof.app.ai
 
-import ai.koog.agents.core.tools.ToolDescriptor
-import ai.koog.prompt.Prompt
-import ai.koog.prompt.dsl.ModerationResult
-import ai.koog.prompt.executor.model.PromptExecutor
-import ai.koog.prompt.llm.LLModel
-import ai.koog.prompt.message.Message
-import ai.koog.prompt.streaming.StreamFrame
 import dev.counterproof.app.ai.AdversaryStrategyTest.Companion.happyScript
 import dev.counterproof.app.ai.AdversaryStrategyTest.Companion.ints
 import dev.counterproof.app.ai.AdversaryStrategyTest.Companion.readCase
@@ -17,9 +10,7 @@ import dev.counterproof.app.ai.agents.AgentEvent
 import dev.counterproof.app.ai.agents.AgentRequest
 import dev.counterproof.app.ai.agents.AgentRunner
 import dev.counterproof.app.ai.executor.AgentRecordingJson
-import dev.counterproof.app.ai.provider.AiProviderConfig
 import dev.counterproof.app.ai.provider.ExecutorFactory
-import dev.counterproof.app.ai.provider.LiveModel
 import dev.counterproof.app.ai.provider.ModelCatalog
 import dev.counterproof.app.ai.tools.ApplyBrushTool
 import dev.counterproof.app.ai.tools.ToolJson
@@ -27,8 +18,6 @@ import dev.counterproof.app.ai.workspace.AgentBudget
 import dev.counterproof.app.data.BackgroundExecutor
 import dev.counterproof.app.data.repository.AgentRunRepository
 import dev.counterproof.app.data.repository.SettingsRepository
-import dev.counterproof.app.data.source.local.dao.AgentRunDao
-import dev.counterproof.app.data.source.local.entity.AgentRunEntity
 import dev.counterproof.app.data.source.preferences.FakeUserPreferences
 import dev.counterproof.app.domain.model.ActorKind
 import dev.counterproof.app.domain.model.AgentOutcome
@@ -43,13 +32,10 @@ import dev.counterproof.app.engine.probe.ProbeValue
 import dev.counterproof.app.engine.rating.Glicko2
 import dev.counterproof.app.fixtures.CaseFixtures
 import dev.counterproof.app.fixtures.FakeBenchDatabase
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emptyFlow
+import dev.counterproof.app.fixtures.InMemoryAgentRunDao
+import dev.counterproof.app.fixtures.ScriptedFactory
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -67,52 +53,6 @@ import kotlin.test.assertTrue
  * [ExecutorFactory]'s open `create`, every tool runs the real engine and Koog's real strategy graph drives the run.
  */
 class AgentRunnerTest {
-    private class InMemoryAgentRunDao : AgentRunDao {
-        val rows = MutableStateFlow<Map<String, AgentRunEntity>>(emptyMap())
-
-        override suspend fun upsert(entity: AgentRunEntity) = rows.update { it + (entity.id to entity) }
-
-        override suspend fun getById(id: String): AgentRunEntity? = rows.value[id]
-
-        override fun observeAll(): Flow<List<AgentRunEntity>> = rows.map { m -> m.values.sortedWith(compareByDescending<AgentRunEntity> { it.startedAt }.thenBy { it.id }) }
-
-        override fun observeByCase(caseId: String): Flow<List<AgentRunEntity>> = observeAll().map { all -> all.filter { it.caseId == caseId } }
-
-        override suspend fun countBundled(): Int = rows.value.values.count { it.bundled }
-    }
-
-    /** A provider stand-in: answers from a script, or fails with [failure]; counts closes. */
-    private class ScriptedExecutor(private val turns: List<Message.Assistant>, private val failure: Exception? = null) : PromptExecutor() {
-        var calls = 0
-            private set
-        var closed = 0
-            private set
-
-        override suspend fun execute(prompt: Prompt, model: LLModel, tools: List<ToolDescriptor>): Message.Assistant {
-            failure?.let { throw it }
-            return turns.getOrNull(calls++) ?: error("The script has no turn $calls")
-        }
-
-        override fun executeStreaming(prompt: Prompt, model: LLModel, tools: List<ToolDescriptor>): Flow<StreamFrame> = emptyFlow()
-
-        override suspend fun moderate(prompt: Prompt, model: LLModel): ModerationResult = ModerationResult(false, emptyMap())
-
-        override fun close() {
-            closed++
-        }
-    }
-
-    private class ScriptedFactory(var script: List<Message.Assistant> = emptyList(), var failure: Exception? = null) : ExecutorFactory() {
-        val created = mutableListOf<ScriptedExecutor>()
-        val configs = mutableListOf<AiProviderConfig>()
-
-        override fun create(config: AiProviderConfig): LiveModel? {
-            if (config is AiProviderConfig.ReplayOnly) return null
-            configs += config
-            return LiveModel(ScriptedExecutor(script, failure).also { created += it }, ModelCatalog.resolve(config))
-        }
-    }
-
     private class Env(scope: TestScope, val budget: () -> AgentBudget) {
         val dispatcher = StandardTestDispatcher(scope.testScheduler)
         val db = FakeBenchDatabase()
@@ -143,7 +83,7 @@ class AgentRunnerTest {
             replayPaceMs = 0,
             budgetFactory = budget,
         )
-        val useCase = RunAgentUseCase(runner, runs)
+        val useCase = RunAgentUseCase(runner, runs, witnesses, sessions)
 
         suspend fun install() {
             cases.install(CaseFixtures.loadSpec(CASE), CaseSource.BUNDLED, corpusVersion = 5, sortOrder = 0, createdAt = 0).getOrThrow()
