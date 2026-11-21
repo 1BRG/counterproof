@@ -4,6 +4,7 @@ import dev.counterproof.app.ai.workspace.AgentWorkspace
 import dev.counterproof.app.engine.probe.ParamType
 import dev.counterproof.app.engine.run.RecordedLane
 import dev.counterproof.app.engine.run.RecordedRun
+import dev.counterproof.app.engine.slice.FirstDivergence
 import dev.counterproof.app.engine.slice.InputRef
 import dev.counterproof.app.engine.slice.Slice
 import dev.counterproof.app.engine.vm.trace.StepSnapshot
@@ -129,9 +130,6 @@ internal object TraceToolSupport {
     /** The source text of agent-facing line [line] of [lane], or empty. */
     fun sourceLine(ws: AgentWorkspace, lane: Int, line: Int?): String = line?.let { ws.laneSource(lane).lines.getOrNull(it - 1)?.trim() }.orEmpty()
 
-    private val QUOTED = Regex("`[^`]*`")
-    private const val SEALED_TEXT = "sealed"
-
     private val DIVERGENCE_LINE = Regex("""lane (\d+) continued at line (\d+)|\(line (\d+)\)|line (\d+)""")
 
     /**
@@ -142,11 +140,8 @@ internal object TraceToolSupport {
      */
     fun divergenceText(ws: AgentWorkspace, raw: String, laneA: Int, laneB: Int): String {
         // `ran different statements: `<A>` (line X) vs `<B>` (line Y)` quotes both lanes: a sealed lane's quote is hidden.
-        var quoted = 0
-        val text = QUOTED.replace(raw) { m ->
-            val lane = if (quoted++ == 0) laneA else laneB
-            if (ws.case.lanes.getOrNull(lane)?.sealed == true) "`$SEALED_TEXT`" else m.value
-        }
+        fun sealed(lane: Int) = ws.case.lanes.getOrNull(lane)?.sealed == true
+        val text = FirstDivergence.hideStatements(raw, hideA = sealed(laneA), hideB = sealed(laneB))
         fun map(lane: Int, digits: String): String {
             val n = digits.toIntOrNull() ?: return digits
             if (lane !in ws.case.lanes.indices) return digits

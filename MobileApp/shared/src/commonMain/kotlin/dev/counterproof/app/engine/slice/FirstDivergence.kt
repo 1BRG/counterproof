@@ -111,6 +111,26 @@ object FirstDivergence {
         return Split.State(a.lane, b.lane, step.toLong(), step.toLong(), sa.line, "ran different statements: `${sa.text}` (line ${sa.line}) vs `${sb.text}` (line ${sb.line})")
     }
 
+    /** What a hidden statement is shown as by [hideStatements]. */
+    const val HIDDEN_STATEMENT = "sealed"
+
+    private val DIFFERENT_STATEMENTS = Regex("""^ran different statements: `([\s\S]*)` \(line (\d+)\) vs `([\s\S]*)` \(line (\d+)\)$""")
+
+    /**
+     * [what] (a [Split.State.what] of this object) with the quoted statement of lane A replaced by [HIDDEN_STATEMENT]
+     * when [hideA], and lane B's when [hideB]. Only `ran different statements` quotes source; any other text is returned
+     * unchanged. The match is anchored on the whole sentence, so a statement holding a backtick (a `'`'` literal) never
+     * shifts which quote belongs to which lane.
+     */
+    fun hideStatements(what: String, hideA: Boolean, hideB: Boolean): String {
+        if (!hideA && !hideB) return what
+        val m = DIFFERENT_STATEMENTS.matchEntire(what) ?: return what
+        val (textA, lineA, textB, lineB) = m.destructured
+        val a = if (hideA) HIDDEN_STATEMENT else textA
+        val b = if (hideB) HIDDEN_STATEMENT else textB
+        return "ran different statements: `$a` (line $lineA) vs `$b` (line $lineB)"
+    }
+
     /** One lane's recording ended after `k` common steps while the other continued. */
     private fun ended(a: RecordedLane, b: RecordedLane, k: Int): Split.State {
         val ta = a.trace.forensic!!

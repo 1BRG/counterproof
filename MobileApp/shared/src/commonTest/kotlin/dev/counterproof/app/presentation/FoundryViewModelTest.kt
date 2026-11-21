@@ -40,9 +40,9 @@ import dev.counterproof.app.presentation.screens.foundry.FoundryUiEvent
 import dev.counterproof.app.presentation.screens.foundry.FoundryUiState
 import dev.counterproof.app.presentation.screens.foundry.FoundryViewModel
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
@@ -57,8 +57,6 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -93,6 +91,9 @@ class FoundryViewModelTest {
         var closed = 0
         val gateReached = CompletableDeferred<Unit>()
 
+        /** Completed by [close]: a test awaits it instead of polling [closed] against a real-time clock. */
+        val closedSignal = CompletableDeferred<Unit>()
+
         override suspend fun execute(prompt: Prompt, model: LLModel, tools: List<ToolDescriptor>): Message.Assistant {
             if (calls == gateAt) {
                 gateReached.complete(Unit)
@@ -107,6 +108,7 @@ class FoundryViewModelTest {
 
         override fun close() {
             closed++
+            closedSignal.complete(Unit)
         }
     }
 
@@ -121,13 +123,14 @@ class FoundryViewModelTest {
         }
     }
 
-    private class Env(scope: TestScope) {
+    /** [runsDispatcher] runs the agent-run repository; off the test thread, its reads really suspend. */
+    private class Env(scope: TestScope, runsDispatcher: CoroutineDispatcher = Dispatchers.Main) {
         val db = FakeBenchDatabase()
         val settings = SettingsRepository(FakeUserPreferences(), scope.backgroundScope)
         val factory = GatedFactory()
         private var ids = 0
         val cases = db.caseRepository(Dispatchers.Main)
-        val runs = AgentRunRepository(InMemoryAgentRunDao(), BackgroundExecutor(Dispatchers.Main))
+        val runs = AgentRunRepository(InMemoryAgentRunDao(), BackgroundExecutor(runsDispatcher))
         val sessions = db.sessionRepository(Dispatchers.Main, clock = { NOW }, newId = { "s${++ids}" })
         val witnesses = db.witnessRepository(Dispatchers.Main)
         val runner = AgentRunner(
@@ -168,7 +171,7 @@ class FoundryViewModelTest {
         }
     }
 
-    private fun TestScope.env(): Env = Env(this).also { runCurrent() }
+    private fun TestScope.env(runsDispatcher: CoroutineDispatcher = Dispatchers.Main): Env = Env(this, runsDispatcher).also { runCurrent() }
 
     private fun <T> TestScope.collect(flow: Flow<T>): MutableList<T> {
         val list = mutableListOf<T>()
@@ -184,8 +187,6 @@ class FoundryViewModelTest {
     companion object {
         const val NOW = 100L * 86_400_000L
         const val CASE_ID = "foundry-merge-intervals-3f9a1c"
-        const val CLOSE_TIMEOUT_MS = 10_000L
-        const val POLL_MS = 10L
     }
 
     @Test
@@ -328,6 +329,62 @@ class FoundryViewModelTest {
         assertEquals(FoundryPresets.MERGE_STATEMENT, e.cases.loadSpec(CASE_ID).getOrThrow()?.manifest?.statement)
     }
 
+    /**
+     * Audit 11: a replay may replay a Foundry run of another statement, whose recorded request then replaces the form.
+     * Save used to be enabled (running cleared) before that request was adopted, so a Save in between installed the
+     * form's statement and schema with variants written for another one. Save is enabled only once the request is in.
+     */
+    @Test
+    fun `Save enabled by a finished replay always saves the replayed run's request`() = runTest {
+        val e = env(runsDispatcher = Dispatchers.Default)
+        e.useProvider()
+        advanceUntilIdle()
+        e.vm.onUiEvent(FoundryUiEvent.CountChanged(3))
+        e.vm.onUiEvent(FoundryUiEvent.Start)
+        e.vm.awaitState { !it.running && it.runId != null }
+
+        e.replayOnly()
+        advanceUntilIdle()
+        e.vm.onUiEvent(FoundryUiEvent.PresetSelected(FoundryPreset.DedupKeepOrder))
+        e.vm.onUiEvent(FoundryUiEvent.Start)
+        // The very first state in which Save is enabled: the person taps it at once.
+        val first = e.vm.awaitState { it.canSave }
+        assertEquals(FoundryPresets.MERGE_TITLE, first.title, "Save is enabled before the replayed request is shown")
+        e.vm.onUiEvent(FoundryUiEvent.SaveAsCase)
+        val saved = e.vm.awaitState { !it.saving && (it.savedCaseId != null || it.error != null) }
+
+        assertNull(saved.error)
+        assertEquals(CASE_ID, saved.savedCaseId)
+        assertEquals(FoundryPresets.MERGE_STATEMENT, e.cases.loadSpec(CASE_ID).getOrThrow()?.manifest?.statement)
+    }
+
+    /**
+     * Audit 11: Stop then Start in the same frame. The stopped run's `finally` runs on a later dispatch and used to
+     * clear `running` for the new run, so Stop no longer reached it and a third run could overlap it.
+     */
+    @Test
+    fun `a Start right after Stop keeps the new run running`() = runTest {
+        val e = env()
+        e.useProvider()
+        e.factory.gateAt = 5
+        advanceUntilIdle()
+        e.vm.onUiEvent(FoundryUiEvent.Start)
+        e.vm.awaitState { it.variants.size == 1 }
+        e.factory.created.single().gateReached.await()
+
+        e.vm.onUiEvent(FoundryUiEvent.Stop)
+        e.vm.onUiEvent(FoundryUiEvent.Start)
+        e.vm.awaitState { it.variants.size == 1 && e.factory.created.size == 2 }
+        e.factory.created[1].gateReached.await()
+        e.factory.created[0].closedSignal.await()
+        advanceUntilIdle()
+
+        assertTrue(e.state().running, "the second run is still running")
+        e.vm.onUiEvent(FoundryUiEvent.Stop)
+        e.factory.created[1].closedSignal.await()
+        assertFalse(e.state().running)
+    }
+
     @Test
     fun `Stop cancels a running Foundry, closes the executor and keeps the variants so far`() = runTest {
         val e = env()
@@ -344,9 +401,10 @@ class FoundryViewModelTest {
         assertEquals(AgentTranscriptItemUi.StatusNote(FoundryViewModel.STOPPED, isError = false), stopped.transcript.last())
         assertEquals(1, stopped.variants.size)
         assertFalse(stopped.canSave, "one variant is not a case")
-        // The cancelled run unwinds through Koog on Dispatchers.Default; its executor is closed on the way out.
+        // The cancelled run unwinds through Koog on Dispatchers.Default; its executor is closed on the way out. The test
+        // waits on that close itself (no real-time polling), bounded only by runTest's own timeout.
         val executor = e.factory.created.single()
-        withContext(Dispatchers.Default) { withTimeout(CLOSE_TIMEOUT_MS) { while (executor.closed == 0) delay(POLL_MS) } }
+        executor.closedSignal.await()
         advanceUntilIdle()
         assertEquals(1, executor.closed)
         assertNull(e.state().runId)

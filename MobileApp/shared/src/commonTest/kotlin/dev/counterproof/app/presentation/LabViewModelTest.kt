@@ -153,6 +153,16 @@ class LabViewModelTest {
         assertEquals(false, e.state.myRuns.first().replayVerified)
     }
 
+    /** Audit 11: a Foundry run's draft case (`foundry-draft`) is never installed, so its card read the raw id. */
+    @Test
+    fun `a Foundry run card reads Foundry, not its draft case id`() = runTest {
+        val e = env()
+        e.runs.save(run("foundry-1", "foundry-draft", bundled = false, startedAt = 50).copy(agentKind = AgentKind.FOUNDRY, outcome = AgentOutcome.VARIANTS)).getOrThrow()
+        advanceUntilIdle()
+
+        assertEquals(LabViewModel.FOUNDRY_RUN_TITLE, e.state.myRuns.single { it.id == "foundry-1" }.caseTitle)
+    }
+
     @Test
     fun `the selected case follows the Bench, then longest-run, and a pick wins`() = runTest {
         val plain = env()

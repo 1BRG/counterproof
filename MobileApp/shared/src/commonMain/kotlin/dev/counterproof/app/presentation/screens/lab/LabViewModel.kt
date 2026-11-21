@@ -8,6 +8,7 @@ import dev.counterproof.app.data.repository.AgentRunRepository
 import dev.counterproof.app.data.repository.BenchSessionHolder
 import dev.counterproof.app.data.repository.CaseRepository
 import dev.counterproof.app.data.repository.SettingsRepository
+import dev.counterproof.app.domain.model.AgentKind
 import dev.counterproof.app.domain.model.AgentRun
 import dev.counterproof.app.domain.model.AiSettings
 import dev.counterproof.app.domain.model.AppSettings
@@ -125,11 +126,15 @@ class LabViewModel(
             )
         }
 
+        /** The run-card title of a Foundry run, whose draft case is never installed. */
+        const val FOUNDRY_RUN_TITLE = "Foundry"
+
         private fun AgentRun.toUi(titles: Map<String, String>) = LabRunUi(
             id = id,
             agentKind = agentKind,
             caseId = caseId,
-            caseTitle = titles[caseId] ?: caseId,
+            // A Foundry run works on an unsaved draft (`foundry-draft`), not an installed case: it reads "Foundry".
+            caseTitle = titles[caseId] ?: if (agentKind == AgentKind.FOUNDRY) FOUNDRY_RUN_TITLE else caseId,
             provider = provider,
             model = model,
             outcome = outcome,

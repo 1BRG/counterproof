@@ -13,6 +13,7 @@ import dev.counterproof.app.engine.util.Bits
 import dev.counterproof.app.engine.vm.HeapObject
 import dev.counterproof.app.engine.vm.trace.ChunkFlow
 import dev.counterproof.app.engine.vm.trace.DepRecorder
+import dev.counterproof.app.engine.vm.trace.ForensicTrace
 import dev.counterproof.app.engine.vm.trace.KeyframeRing
 import dev.counterproof.app.engine.vm.trace.LaneTrace
 import dev.counterproof.app.engine.vm.trace.RecordedWrite
@@ -86,7 +87,8 @@ class RecordedLane internal constructor(
 
     /**
      * The last [limit] writes (ascending by step, at most one per step: the step's final write) to the location [label]
-     * names at the end of [upToStep]: a local of that step's function (`mid`) or an array, list or `IntMap` cell
+     * names at the end of [upToStep]: a local of that step's frame (`mid`; writes by other calls of the same function,
+     * recursive or sibling, never count) or an array, list or `IntMap` cell
      * (`a[3]`, `a[i]`, `m[7]`), each as `(step, value written)`. A bulk change of the cell's container (`sort`, `fill`,
      * `reverse`, `clear`, `removeLast`) counts as a write of the cell's value after that step (`(removed)` when the cell
      * no longer exists). Empty when the run is not scrubbable, [label] names nothing writable there, or nothing wrote it.
@@ -105,9 +107,17 @@ class RecordedLane internal constructor(
         val fn = chunk.functions.indexOfFirst { it.name == snapshot.functionName }
         val heap = paused.state.heap
         val boolCells = ref is WatchRef.HeapCell && ref.handle in 0 until heap.size && heap[ref.handle] is HeapObject.Bools
+        // A local belongs to one frame: only that frame's own steps (from its entry, at its depth) may have written it.
+        // Other calls of the same function (callees, callers, earlier siblings) share its slot but not its storage.
+        val depth = forensic.depthAt[upTo - 1]
+        val firstStep = if (ref is WatchRef.Local) frameEntry(forensic, upTo) else 1
         val out = ArrayList<Pair<Long, String>>(limit)
         var k = upTo
-        while (k >= 1 && out.size < limit) {
+        while (k >= firstStep && out.size < limit) {
+            if (ref is WatchRef.Local && forensic.depthAt[k - 1] != depth) {
+                k--
+                continue
+            }
             val writes = forensic.writesOf(k)
             for (i in writes.indices.reversed()) {
                 val w = writes[i]
@@ -122,6 +132,23 @@ class RecordedLane internal constructor(
         }
         out.reverse()
         return out
+    }
+
+    /**
+     * The first step of the frame that runs step [step]: walking back while steps stay at that frame's depth or deeper,
+     * stopping after a shallower step (the caller) or after a same-depth step that returned (an earlier frame, such as
+     * the first `go` of `go(a) + go(b)`, which ends with a return write attributed to its last step).
+     */
+    private fun frameEntry(forensic: ForensicTrace, step: Int): Int {
+        val depth = forensic.depthAt[step - 1]
+        var k = step
+        while (k > 1) {
+            val before = forensic.depthAt[k - 2]
+            if (before < depth) break
+            if (before == depth && forensic.writesOf(k - 1).any { it.location == DepRecorder.LOC_RETURN }) break
+            k--
+        }
+        return k
     }
 
     private fun localWrite(w: RecordedWrite, ref: WatchRef.Local, fn: Int, flow: ChunkFlow, step: Int): String? {

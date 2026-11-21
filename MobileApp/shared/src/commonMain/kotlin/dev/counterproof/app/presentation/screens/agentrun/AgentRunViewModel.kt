@@ -72,6 +72,9 @@ class AgentRunViewModel(
 
     private var job: Job? = null
 
+    /** Bumped by every start: identifies the newest run. */
+    private var runToken = 0L
+
     init {
         viewModelScope.launch {
             settings.settings.filterNotNull().collect { app ->
@@ -135,7 +138,8 @@ class AgentRunViewModel(
                 if (detail == null) {
                     _uiState.update { it.copy(loading = false, error = "Agent run $id was not found.") }
                 } else {
-                    val title = caseTitle(detail.run.caseId)
+                    // A Foundry run's draft case is never installed: its header names the request's own title.
+                    val title = detail.foundrySeed?.title?.takeIf { it.isNotBlank() } ?: caseTitle(detail.run.caseId)
                     _uiState.update {
                         it.copy(
                             loading = false,
@@ -232,12 +236,15 @@ class AgentRunViewModel(
                 header = it.header?.copy(isReplay = !live),
             )
         }
+        // Only the newest run may clear `running`: a stopped run's `finally` runs on a later dispatch, possibly after a
+        // new Start in the same frame, and must not mark that new run as stopped.
+        val token = ++runToken
         job = viewModelScope.launch {
             try {
                 runAgent.run(request).collect { onAgentEvent(it) }
             } finally {
                 // A flow that ended without Finished / Failed (or was stopped) is no longer running.
-                _uiState.update { if (it.running) it.copy(running = false) else it }
+                if (token == runToken) _uiState.update { if (it.running) it.copy(running = false) else it }
             }
         }
     }

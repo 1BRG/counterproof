@@ -35,12 +35,14 @@ object ModelCatalog {
     const val OPENAI_CONTEXT: Long = 1_050_000L
     const val OPENROUTER_CONTEXT: Long = 1_000_000L
 
-    /** Used in replay, where the executor ignores the model. */
-    val REPLAY_MODEL: LLModel = LLModel(
-        provider = LLMProvider.Ollama,
-        id = "replay",
-        capabilities = listOf(LLMCapability.Completion, LLMCapability.Tools),
-    )
+    /** Used in replay, where the executor ignores the model. Lazy, so the string queries never initialise Koog. */
+    val REPLAY_MODEL: LLModel by lazy {
+        LLModel(
+            provider = LLMProvider.Ollama,
+            id = "replay",
+            capabilities = listOf(LLMCapability.Completion, LLMCapability.Tools),
+        )
+    }
 
     /** Curated cloud ids, the default first (November 2026). */
     private val cloudIds: Map<AiProviderKind, List<String>> = mapOf(
@@ -54,6 +56,15 @@ object ModelCatalog {
             "openai/gpt-6.2-sol",
             "openai/gpt-6-luna",
         ),
+    )
+
+    /**
+     * The curated ids of every provider as plain strings: [defaultModelId] and [suggestions] read only this, so Settings
+     * never initialises a Koog class (presentation reaches Koog only through `RunAgentUseCase`). The Ollama ids are those
+     * of Koog's constants in [curated], in the same order (pinned by `ModelCatalogAndProviderTest`).
+     */
+    private val curatedIds: Map<AiProviderKind, List<String>> = cloudIds + mapOf(
+        AiProviderKind.OLLAMA to listOf("llama3.2:latest", "llama3.2:3b", "qwen2.5-coder:32b"),
     )
 
     private val curated: Map<AiProviderKind, List<LLModel>> by lazy {
@@ -88,10 +99,10 @@ object ModelCatalog {
     }
 
     /** The model used when Settings leaves the model blank; empty for [AiProviderKind.NONE]. */
-    fun defaultModelId(kind: AiProviderKind): String = curated[kind]?.firstOrNull()?.id.orEmpty()
+    fun defaultModelId(kind: AiProviderKind): String = curatedIds[kind]?.firstOrNull().orEmpty()
 
-    /** Suggested model ids for [kind], the default first; empty for [AiProviderKind.NONE]. */
-    fun suggestions(kind: AiProviderKind): List<String> = curated[kind].orEmpty().map { it.id }
+    /** Suggested model ids for [kind], the default first; empty for [AiProviderKind.NONE]. Never touches Koog. */
+    fun suggestions(kind: AiProviderKind): List<String> = curatedIds[kind].orEmpty()
 
     /**
      * The Koog provider behind [kind]; null for [AiProviderKind.NONE]. Always reached through `LLMProvider.<Name>`:

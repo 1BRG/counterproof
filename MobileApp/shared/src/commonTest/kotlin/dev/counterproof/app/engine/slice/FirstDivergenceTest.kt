@@ -256,4 +256,16 @@ class FirstDivergenceTest {
         val partial = engine.record(case, probe, lanes = listOf(0, 1), preferredPair = 2 to 3)
         assertEquals(0 to 1, partial.firstDivergence?.let { it.laneA to it.laneB })
     }
+
+    @Test
+    fun `hideStatements hides exactly the requested lane's quoted statement`() {
+        val what = "ran different statements: `if (c == '`') {` (line 3) vs `return found` (line 4)"
+        assertEquals(what, FirstDivergence.hideStatements(what, hideA = false, hideB = false))
+        assertEquals("ran different statements: `if (c == '`') {` (line 3) vs `sealed` (line 4)", FirstDivergence.hideStatements(what, hideA = false, hideB = true))
+        assertEquals("ran different statements: `sealed` (line 3) vs `return found` (line 4)", FirstDivergence.hideStatements(what, hideA = true, hideB = false))
+        assertEquals("ran different statements: `sealed` (line 3) vs `sealed` (line 4)", FirstDivergence.hideStatements(what, hideA = true, hideB = true))
+        // Sentences that quote no source are unchanged.
+        val branches = "took different branches at line 5"
+        assertEquals(branches, FirstDivergence.hideStatements(branches, hideA = true, hideB = true))
+    }
 }

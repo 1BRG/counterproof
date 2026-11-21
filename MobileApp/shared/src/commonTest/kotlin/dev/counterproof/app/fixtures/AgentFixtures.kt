@@ -13,6 +13,8 @@ import dev.counterproof.app.ai.provider.LiveModel
 import dev.counterproof.app.ai.provider.ModelCatalog
 import dev.counterproof.app.data.source.local.dao.AgentRunDao
 import dev.counterproof.app.data.source.local.entity.AgentRunEntity
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -34,15 +36,23 @@ class InMemoryAgentRunDao : AgentRunDao {
     override suspend fun countBundled(): Int = rows.value.values.count { it.bundled }
 }
 
-/** A provider stand-in: answers from a script, or fails with [failure]; counts closes. */
-class ScriptedExecutor(private val turns: List<Message.Assistant>, private val failure: Exception? = null) : PromptExecutor() {
+/**
+ * A provider stand-in: answers from a script, or fails with [failure]; counts closes. At call [gateAt] (0-based) it
+ * completes [gateReached] and waits until cancelled, so a test can act while a live run is mid-flight.
+ */
+class ScriptedExecutor(private val turns: List<Message.Assistant>, private val failure: Exception? = null, private val gateAt: Int? = null) : PromptExecutor() {
     var calls = 0
         private set
     var closed = 0
         private set
+    val gateReached = CompletableDeferred<Unit>()
 
     override suspend fun execute(prompt: Prompt, model: LLModel, tools: List<ToolDescriptor>): Message.Assistant {
         failure?.let { throw it }
+        if (calls == gateAt) {
+            gateReached.complete(Unit)
+            awaitCancellation()
+        }
         return turns.getOrNull(calls++) ?: error("The script has no turn $calls")
     }
 
@@ -56,13 +66,13 @@ class ScriptedExecutor(private val turns: List<Message.Assistant>, private val f
 }
 
 /** An [ExecutorFactory] whose live executors play [script] (zero network); ReplayOnly still yields no executor. */
-class ScriptedFactory(var script: List<Message.Assistant> = emptyList(), var failure: Exception? = null) : ExecutorFactory() {
+class ScriptedFactory(var script: List<Message.Assistant> = emptyList(), var failure: Exception? = null, var gateAt: Int? = null) : ExecutorFactory() {
     val created = mutableListOf<ScriptedExecutor>()
     val configs = mutableListOf<AiProviderConfig>()
 
     override fun create(config: AiProviderConfig): LiveModel? {
         if (config is AiProviderConfig.ReplayOnly) return null
         configs += config
-        return LiveModel(ScriptedExecutor(script, failure).also { created += it }, ModelCatalog.resolve(config))
+        return LiveModel(ScriptedExecutor(script, failure, gateAt).also { created += it }, ModelCatalog.resolve(config))
     }
 }

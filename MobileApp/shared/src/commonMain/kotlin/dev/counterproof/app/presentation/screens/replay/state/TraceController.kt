@@ -7,6 +7,7 @@ import dev.counterproof.app.engine.run.BenchEngine
 import dev.counterproof.app.engine.run.RecordedLane
 import dev.counterproof.app.engine.run.RecordedRun
 import dev.counterproof.app.engine.run.Split
+import dev.counterproof.app.engine.slice.FirstDivergence
 import dev.counterproof.app.engine.slice.ForkRequest
 import dev.counterproof.app.engine.slice.InputRef
 import dev.counterproof.app.engine.slice.Slice
@@ -310,6 +311,7 @@ class TraceController(
 
     private fun build(run: RecordedRun, lanes: List<TraceLaneSpec>, selectedLane: Int?): TraceUi {
         fun sourceOf(lane: Int) = lanes.firstOrNull { it.index == lane }?.source ?: VisibleSource.Identity
+        fun isSealed(lane: Int) = lanes.firstOrNull { it.index == lane }?.sealed == true
         val tracks = run.lanes.map { l ->
             val spec = lanes.firstOrNull { it.index == l.lane }
             val source = sourceOf(l.lane)
@@ -332,7 +334,12 @@ class TraceController(
         val split = divergence?.let { d ->
             SplitUi(
                 kind = if (run.split is Split.State || run.split == null) SplitKind.STATE else RunController.splitKindOf(run.split),
-                text = displayDivergenceText(d.what, d.laneA, d.laneB) { lane, line -> sourceOf(lane).displayLine(line) },
+                // A sealed lane of an open case never shows its source: its quoted statement is hidden, as for the Detective.
+                text = displayDivergenceText(
+                    FirstDivergence.hideStatements(d.what, hideA = isSealed(d.laneA), hideB = isSealed(d.laneB)),
+                    d.laneA,
+                    d.laneB,
+                ) { lane, line -> sourceOf(lane).displayLine(line) },
                 step = d.stepA,
                 line = sourceOf(d.laneA).displayLine(d.line),
                 laneA = d.laneA,

@@ -735,6 +735,51 @@ class BenchViewModelTest {
         assertFalse(BenchEffect.OpenReplay(own) in e.effects)
     }
 
+    /**
+     * Audit 11: a Detective evidence link on the Bench's own witness asked for the moment the witness appears (its
+     * recording still loading) used to seek the old trace; the load then reset the playhead to the divergence.
+     */
+    @Test
+    fun `an evidence step requested while the witness's trace loads lands once it is on screen`() = runTest {
+        val e = opened()
+        // The request goes out inside the very update that shows the witness, before its recording is loaded.
+        var asked = false
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            e.vm.uiState.collect { s ->
+                val id = s.witness?.id
+                if (id != null && !asked) {
+                    asked = true
+                    e.holder.inspect(InspectorRequest.Replay(id, initialStep = 2))
+                }
+            }
+        }
+        e.send(BenchUiEvent.ProbeChanged(0, ints(7, 3, 3, 9, 4, 4, 8, 1, 6)), BenchUiEvent.ProbeCommitted)
+        advanceUntilIdle()
+
+        assertTrue(asked)
+        val trace = assertNotNull(e.vm.uiState.value.trace)
+        assertEquals(4L, trace.split?.step, "the witness's own recording is on screen")
+        assertEquals(2L, trace.playhead, "the evidence step, not the divergence the load starts at")
+    }
+
+    /** Audit 11: once the Bench commits another probe, its Trace tab no longer shows the witness the evidence cites. */
+    @Test
+    fun `an evidence step on the own witness after another probe was committed pushes the witness replay`() = runTest {
+        val e = opened()
+        e.send(BenchUiEvent.ProbeChanged(0, ints(7, 3, 3, 9, 4, 4, 8, 1, 6)), BenchUiEvent.ProbeCommitted)
+        advanceUntilIdle()
+        val own = assertNotNull(e.vm.uiState.value.witness).id
+        e.send(BenchUiEvent.ProbeChanged(0, ints(1, 2, 3)), BenchUiEvent.ProbeCommitted)
+        advanceUntilIdle()
+        val playhead = e.vm.uiState.value.trace?.playhead
+
+        e.holder.inspect(InspectorRequest.Replay(own, initialStep = 2))
+        advanceUntilIdle()
+
+        assertTrue(BenchEffect.OpenReplay(own, 2) in e.effects, "the stored witness is replayed at its step: ${e.effects}")
+        assertEquals(playhead, e.vm.uiState.value.trace?.playhead, "the trace of [1, 2, 3] is not moved")
+    }
+
     @Test
     fun `an arbitrate case opens on the rulings tab, asks its rulings to fuzz and shows lanes struck in room at once`() = runTest {
         val e = env(extraCases = listOf("merge-intervals"))

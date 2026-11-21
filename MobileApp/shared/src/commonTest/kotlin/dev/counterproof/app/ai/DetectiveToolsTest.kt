@@ -101,6 +101,22 @@ class DetectiveToolsTest {
         assertEquals(FirstDivergenceTool.NOT_ALIGNED, workspace("midpoint-overflow", deidentify = true).firstDivergence())
     }
 
+    /**
+     * Audit 11: the visible lane's statement may hold a backtick (a `'`'` literal). Splitting quotes on backticks then
+     * paired the wrong text with the sealed lane and printed the sealed statement's tail. The whole sentence is parsed.
+     */
+    @Test
+    fun `a backtick in the visible statement never exposes the sealed lane's statement`() = runTest {
+        val ws = workspace("first-occurrence")
+        assertTrue(ws.case.lanes[1].sealed)
+        val raw = "ran different statements: `if (c == '`') {` (line 3) vs `return found` (line 4)"
+
+        val text = TraceToolSupport.divergenceText(ws, raw, laneA = 0, laneB = 1)
+
+        assertEquals("ran different statements: `if (c == '`') {` (line 3) vs `sealed` (line 4)", text)
+        assertFalse("found" in text, text)
+    }
+
     @Test
     fun `slice shows steps, display lines and causal inputs in agent names, and refuses a sealed lane`() = runTest {
         val plain = workspace("longest-run")

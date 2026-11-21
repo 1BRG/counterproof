@@ -135,6 +135,12 @@ class BenchViewModel(
         var ghostReset: Probe? = null,
         /** The user has acted on this case: a ghost that is still loading must not start. */
         var touched: Boolean = false,
+        /** The witness's minimal probe, once this session found one (the probe the Trace tab replays for it). */
+        var witnessProbe: Probe? = null,
+        /** The probe whose recording the Trace tab shows (set when its load completes). */
+        var tracedProbe: Probe? = null,
+        /** An evidence step asked for while the witness's recording was still loading: applied once it is on screen. */
+        var pendingSeek: Pair<Probe, Long>? = null,
     ) {
         /** [line] of [lane] (original numbering) as numbered on screen. */
         fun displayLine(lane: Int, line: Int): Int? = (sources[lane] ?: VisibleSource.Identity).displayLine(line)
@@ -562,6 +568,9 @@ class BenchViewModel(
             if (open !== o || o.editor.committed != probe) return@launch
             val model = o.trace.load(run, o.laneSpecs, selectedLane = _uiState.value.selectedLane)
             if (open !== o || o.editor.committed != probe) return@launch
+            o.tracedProbe = probe
+            o.pendingSeek?.takeIf { it.first == probe }?.let { (_, step) -> o.trace.seek(step) }
+            o.pendingSeek = null
             val hidden = o.laneSpecs.filter { it.sealed }.mapTo(HashSet()) { it.index }
             _uiState.update { s ->
                 s.copy(
@@ -635,6 +644,7 @@ class BenchViewModel(
             }
             val final = last ?: return@launch
             val witness = withContext(NonCancellable) { o.controller.recordWitness(ordinal, final) }
+            o.witnessProbe = witness.minimalProbe
             o.editor.set(witness.minimalProbe)
             o.editor.commit()
             _uiState.update {
@@ -738,7 +748,8 @@ class BenchViewModel(
     private fun showInInspector(request: InspectorRequest) {
         // The Trace tab replays only this Bench's own witness. Another one (a Debrief opened from the Ledger for a
         // different case or session) gets the pushed Replay screen instead of this case's trace.
-        if (request is InspectorRequest.Replay && _uiState.value.witness?.id != request.witnessId) {
+        // It is also pushed once the Bench has moved on to another probe: the Trace tab then shows that probe's run.
+        if (request is InspectorRequest.Replay && (_uiState.value.witness?.id != request.witnessId || !showsWitnessProbe())) {
             _effects.trySend(BenchEffect.OpenReplay(request.witnessId, request.initialStep))
             return
         }
@@ -761,8 +772,21 @@ class BenchViewModel(
                 is InspectorRequest.Tunnel -> it.copy(inspector = InspectorTab.Tunnel)
             }
         }
-        // A Detective evidence link on this Bench's own witness moves the Trace tab's playhead to its step.
-        if (request is InspectorRequest.Replay && request.initialStep != null) withOpen { it.trace.seek(request.initialStep) }
+        // A Detective evidence link on this Bench's own witness moves the Trace tab's playhead to its step, at once when
+        // the witness's recording is on screen, else as soon as its load (in flight) completes.
+        if (request is InspectorRequest.Replay && request.initialStep != null) {
+            withOpen { o ->
+                val probe = o.witnessProbe
+                if (probe == null || o.tracedProbe == probe) o.trace.seek(request.initialStep) else o.pendingSeek = probe to request.initialStep
+            }
+        }
+    }
+
+    /** Whether the builder still holds the witness's probe (always true before a witness or without an open case). */
+    private fun showsWitnessProbe(): Boolean {
+        val o = open ?: return true
+        val probe = o.witnessProbe ?: return true
+        return o.editor.committed == probe
     }
 
     // ── Helpers ─────────────────────────────────────────────────────────────────

@@ -242,6 +242,48 @@ class ReplayViewModelTest {
         }
     }
 
+    /**
+     * Audit 11: on `first-occurrence` the lanes run different statements at the split, so the engine's sentence quotes
+     * the sealed Reference's statement. While the case is open a person never sees sealed source: the quote is hidden
+     * exactly as the Detective's `first_divergence` hides it. Once the case is closed the statement shows.
+     */
+    @Test
+    fun `a sealed lane's diverging statement is hidden until the case is closed`() = runTest {
+        suspend fun splitText(closed: Boolean): String {
+            val db = FakeBenchDatabase()
+            val cases = db.caseRepository(main)
+            val spec = CaseFixtures.loadSpec("first-occurrence")
+            cases.install(spec, CaseSource.BUNDLED, corpusVersion = 1, sortOrder = 0, createdAt = 0).getOrThrow()
+            if (closed) cases.markClosed("first-occurrence", at = 5, efficiency = null).getOrThrow()
+            val witnesses = db.witnessRepository(main)
+            val probe = assertNotNull(spec.manifest.referenceWitness)
+            witnesses.save(
+                Witness(
+                    id = WITNESS_ID,
+                    caseId = "first-occurrence",
+                    sessionId = "s1",
+                    probe = probe,
+                    minimalProbe = probe,
+                    isMinimal = true,
+                    splitKind = SplitKind.OUTPUT,
+                    partitionSignature = "0|1",
+                    reductionEvaluations = 0,
+                    createdAt = 1,
+                ),
+            ).getOrThrow()
+            val vm = ReplayViewModel(WITNESS_ID, witnesses, cases, BenchEngine(), engineDispatcher = main)
+            advanceUntilIdle()
+            return assertNotNull(vm.trace.split).text
+        }
+
+        val open = splitText(closed = false)
+        assertEquals("ran different statements: `while (lo <= hi)` (line 4) vs `sealed` (line 4)", open)
+        assertFalse("found" in open, open)
+        val closed = splitText(closed = true)
+        assertTrue(closed.startsWith("ran different statements: `while (lo <= hi)` (line 4) vs `"), closed)
+        assertFalse("`sealed`" in closed, closed)
+    }
+
     @Test
     fun `a missing witness is reported`() = runTest {
         val vm = opened(witnessId = "nope")

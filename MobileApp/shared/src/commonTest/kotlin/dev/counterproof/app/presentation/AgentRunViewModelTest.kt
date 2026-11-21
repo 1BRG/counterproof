@@ -19,6 +19,7 @@ import dev.counterproof.app.domain.usecase.RunAgentUseCase
 import dev.counterproof.app.engine.rating.Glicko2
 import dev.counterproof.app.fixtures.CaseFixtures
 import dev.counterproof.app.fixtures.FakeBenchDatabase
+import dev.counterproof.app.fixtures.FoundryScripts
 import dev.counterproof.app.fixtures.InMemoryAgentRunDao
 import dev.counterproof.app.fixtures.ScriptedFactory
 import dev.counterproof.app.presentation.components.agent.StrategyGraphNodes
@@ -219,6 +220,43 @@ class AgentRunViewModelTest {
         vm.onUiEvent(AgentRunUiEvent.OpenWitness)
         advanceUntilIdle()
         assertEquals(AgentRunEffect.OpenReplay(done.witnessId!!), effects.last())
+    }
+
+    /**
+     * Audit 11: Stop then Run live in the same frame. The stopped run's `finally` runs on a later dispatch and used to
+     * clear `running` for the new run, so Stop no longer reached it and another run could overlap it.
+     */
+    @Test
+    fun `Run live right after Stop keeps the new run running`() = runTest {
+        val e = env()
+        e.factory.gateAt = 1
+        val vm = e.viewModel(runId = "", caseId = CASE)
+        vm.awaitState { it.running && e.factory.created.size == 1 }
+        e.factory.created[0].gateReached.await()
+
+        vm.onUiEvent(AgentRunUiEvent.Stop)
+        vm.onUiEvent(AgentRunUiEvent.RunLive)
+        vm.awaitState { it.running && e.factory.created.size == 2 }
+        e.factory.created[1].gateReached.await()
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.running, "the second run is still running")
+        vm.onUiEvent(AgentRunUiEvent.Stop)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.running)
+    }
+
+    /** Audit 11: a Foundry run's draft case (`foundry-draft`) is never installed; the header used to show that raw id. */
+    @Test
+    fun `a stored Foundry run is titled with its own request, not the draft case id`() = runTest {
+        val e = env()
+        e.factory.script = FoundryScripts.happy()
+        val live = e.useCase.run(FoundryScripts.request()).toList()
+        val runId = assertIs<AgentEvent.Finished>(live.last()).runId
+
+        val opened = e.viewModel(runId).awaitState { !it.loading }
+
+        assertEquals(FoundryScripts.TITLE, assertNotNull(opened.header).caseTitle)
     }
 
     @Test

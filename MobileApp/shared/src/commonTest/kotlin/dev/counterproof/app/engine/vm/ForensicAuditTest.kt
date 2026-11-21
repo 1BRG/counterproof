@@ -3,6 +3,7 @@ package dev.counterproof.app.engine.vm
 import dev.counterproof.app.engine.KiteTestSupport.chunk
 import dev.counterproof.app.engine.KiteTestSupport.int
 import dev.counterproof.app.engine.KiteTestSupport.ints
+import dev.counterproof.app.engine.kite.Kite
 import dev.counterproof.app.engine.probe.Probe
 import dev.counterproof.app.engine.probe.ProbeValue
 import dev.counterproof.app.engine.run.RecordedLane
@@ -179,7 +180,43 @@ class ForensicAuditTest {
         assertNull(FirstDivergence.find(small, big))
     }
 
+    /**
+     * Audit 11: `recentWrites` of a local (the Detective's `inspect_value`) listed every write to that slot by any call of
+     * the function, so a recursive frame showed its callees' values and a second sibling call `go(n) + go(n)` showed
+     * the first one's. Only the inspected frame's own writes count; heap cells are unchanged.
+     */
+    @Test
+    fun recentWritesOfALocalStayInTheInspectedFrame() {
+        val lane = record(RECURSIVE, int(2))
+        fun at(step: Long): Pair<String, Int> = lane.seek(step)!!.let { "${it.functionName}:${it.line}" to it.depth }
+        // The outer go(2) frame: entered at step 2 (x = 20), its callees ran steps 5..12, it wrote x = 30 at step 13.
+        assertEquals("go:5" to 2, at(13))
+        assertEquals(listOf(2L to "20", 13L to "30"), lane.recentWrites("x", 13, limit = 10))
+        // The go(1) frame inside it sees only its own writes, not its caller's nor its callee's.
+        assertEquals("go:5" to 3, at(11))
+        assertEquals(listOf(5L to "10", 11L to "10"), lane.recentWrites("x", 11, limit = 10))
+        // The second go(2) of `go(n) + go(n)` starts at step 15 at the same depth as the first, which returned at 14.
+        assertEquals("go:2" to 2, at(15))
+        assertEquals(listOf(15L to "20"), lane.recentWrites("x", 15, limit = 10))
+        assertEquals(listOf(15L to "20", 26L to "30"), lane.recentWrites("x", lane.steps, limit = 10))
+        assertEquals(1, Kite.VM_VERSION)
+    }
+
     companion object {
+        val RECURSIVE = """
+            fun go(n: Int): Int {
+                var x = n * 10
+                if (n > 0) {
+                    val r = go(n - 1)
+                    x = x + r
+                }
+                return x
+            }
+            fun solve(n: Int): Int {
+                return go(n) + go(n)
+            }
+        """.trimIndent()
+
         val PLAIN_MAX = """
             fun peek(a: IntArray, i: Int): Int {
                 val t = a.copyOf()

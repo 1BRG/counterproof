@@ -69,6 +69,9 @@ class FoundryViewModel(
 
     private var job: Job? = null
 
+    /** Bumped by every start: identifies the newest run. */
+    private var runToken = 0L
+
     /** The request the shown variants were written for (replaced by the recorded one after a replay). */
     private var runSeed: RunSeed? = null
 
@@ -157,6 +160,9 @@ class FoundryViewModel(
         val seed = RunSeed(form.title.trim(), form.statement.trim(), form.schema(), form.contractSource)
         // Running from here on, so a second Start cannot slip in while the contract compiles.
         _uiState.update { it.copy(running = true, error = null, contractError = null, message = null) }
+        // Only the newest run may clear `running`: a stopped run's `finally` runs on a later dispatch, possibly after a
+        // new Start in the same frame, and must not mark that new run as stopped.
+        val token = ++runToken
         job = viewModelScope.launch {
             try {
                 val spec = FoundryAgent.draftSpec(seed.title, seed.statement, seed.schema, seed.contractSource)
@@ -182,7 +188,7 @@ class FoundryViewModel(
                 runAgent.run(request).collect { onAgentEvent(it) }
             } finally {
                 // A flow that ended without Finished / Failed (or was stopped) is no longer running.
-                _uiState.update { if (it.running) it.copy(running = false) else it }
+                if (token == runToken) _uiState.update { if (it.running) it.copy(running = false) else it }
             }
         }
     }
@@ -231,6 +237,9 @@ class FoundryViewModel(
 
             is AgentEvent.Finished -> {
                 val outcome = AgentOutcome.entries.firstOrNull { it.name == event.outcome } ?: AgentOutcome.FAILED
+                // The recorded request is adopted while the run still counts as running: Save is enabled only once the
+                // request it will save is the one the variants were written for.
+                adoptRecordedSeed(event.runId)
                 _uiState.update {
                     it.copy(
                         running = false,
@@ -240,7 +249,6 @@ class FoundryViewModel(
                         message = if (outcome == AgentOutcome.VARIANTS) "${it.variants.size} variants ready" else "The Foundry stopped: ${outcome.name.lowercase()}",
                     )
                 }
-                adoptRecordedSeed(event.runId)
             }
 
             is AgentEvent.Failed -> _uiState.update {
