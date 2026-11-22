@@ -188,27 +188,39 @@ val lightModeAppColors =
 
 val darkModeAppColors =
     AppColors(
-        primary = PrimaryColor,
+        // Soft Graphite Studio (DESIGN.md): primary is the one filled CTA per screen and the active nav indicator.
+        primary = Color(0xFF4F7CFF),
         onPrimary = Color.White,
-        alternative = Color(0xFF4B36A6), // muted/dark alternative
-        onAlternative = Color(0xFFF2E9FF),
+        alternative = Color(0xFF252832), // SurfaceElevated: secondary buttons, the active row
+        onAlternative = Color(0xFFECEFF4),
         // Counterproof is dark-only: these values match the app's BenchTokens (Surface, SurfaceRaised,
-        // Grid, TextPrimary, TextMuted) so Material components and the Bench canvas share one palette.
-        background = Color(0xFF0F1216),
-        surfaceContainer = Color(0xFF171B21),
-        text = AppColors.Text(primary = Color(0xFFE8ECF1), secondary = Color(0xFF8A94A3)),
+        // Grid, TextPrimary, TextSecondary) so Material components and the Play canvas share one palette.
+        background = Color(0xFF15161B),
+        surfaceContainer = Color(0xFF1B1D24),
+        text = AppColors.Text(primary = Color(0xFFECEFF4), secondary = Color(0xFFA8B0C2)),
+        status = AppColors.Status(
+            error = Color(0xFFF87171),
+            errorContainer = Color(0x21FF6B4A),
+            warning = Color(0xFFFBBF24),
+            warningContainer = Color(0x21FBBF24),
+            info = Color(0xFF4F7CFF),
+            infoContainer = Color(0x214F7CFF),
+            success = Color(0xFF34D399),
+            successContainer = Color(0x2134D399),
+        ),
         textInput =
         AppColors.TextInput.DefaultDark.copy(
-            textIcon = Color(0xFFE8ECF1),
-            background = Color(0xFF171B21),
-            readOnlyBackground = Color(0xFF1C2128),
-            disabledBackground = Color(0xFF262C35),
+            textIcon = Color(0xFFECEFF4),
+            background = Color(0xFF1B1D24),
+            placeholder = Color(0xFF6E768A),
+            readOnlyBackground = Color(0xFF252832),
+            disabledBackground = Color(0xFF2C303D),
         ),
         bottomNav =
         AppColors.BottomNav.DefaultDark.copy(
-            background = Color(0xFF171B21),
-            selectedTextIcon = Color(0xFFE8ECF1),
-            unselectedTextIcon = Color(0xFF8A94A3),
+            background = Color(0xFF1B1D24),
+            selectedTextIcon = Color(0xFFECEFF4),
+            unselectedTextIcon = Color(0xFF6E768A),
         ),
-        outline = Color(0xFF262C35),
+        outline = Color(0xFF2C303D),
     )

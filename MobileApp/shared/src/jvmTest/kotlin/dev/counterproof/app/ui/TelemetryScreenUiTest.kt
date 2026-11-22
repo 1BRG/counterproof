@@ -131,8 +131,8 @@ class TelemetryScreenUiTest {
             }
         }
         onNodeWithText(
-            "Counterproof can record how you probe: the inputs you build, timings, grades and rulings. It never records API keys or " +
-                "anything outside the app. Data stays on this device until you export it yourself. It supports a university thesis on falsification.",
+            "Counterproof can record how you play: the inputs you build, timings, grades and votes. It never records API keys or " +
+                "anything outside the app. Data stays on this device until you export it yourself. It supports a university thesis on finding bugs.",
         ).assertIsDisplayed()
         onNodeWithTag(TelemetryTags.CONSENT_ACCEPT).assertIsDisplayed()
         onNodeWithText("Record my sessions").assertIsDisplayed()

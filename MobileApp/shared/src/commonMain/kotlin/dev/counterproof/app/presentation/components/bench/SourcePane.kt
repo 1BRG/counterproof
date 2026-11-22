@@ -47,6 +47,7 @@ import dev.counterproof.app.engine.casefile.LaneRole
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.lane_sealed
 import dev.counterproof.app.generated.resources.lane_struck_banner
+import dev.counterproof.app.presentation.components.common.KiteSyntaxHighlight
 import dev.counterproof.app.presentation.components.common.MonoText
 import dev.counterproof.app.presentation.screens.bench.LaneUi
 import dev.counterproof.app.presentation.theme.BenchTokens
@@ -56,8 +57,9 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * A lane's Kite source with line numbers, gutter heat bars (execution counts from the trace, `lane.lineHeat`, with
- * [lineCounts] as labels) and two highlights: the current gate's line ([highlightLine]) and the playhead's
- * ([playheadLine], followed by scrolling). With the Slice on ([sliceLines] not null) lines outside it are dimmed.
+ * [lineCounts] as labels), syntax colours ([KiteSyntaxHighlight]) and two highlights: the current condition's line
+ * ([highlightLine]) and the playhead's ([playheadLine], followed by scrolling). A highlighted line gets a 13% tint and a
+ * 2 dp accent strip, in [BenchTokens.Signal] when [fault] (the versions disagree) and [BenchTokens.PrimaryAction] otherwise. With the Slice on ([sliceLines] not null) lines outside it are dimmed.
  *
  * Long lines scroll sideways together: every row's code sits in a `horizontalScroll` sharing one state, and each is
  * laid out at the width of the longest line, so all rows report the same scroll range and stay column-aligned while
@@ -77,6 +79,7 @@ fun SourcePane(
     sliceLines: Set<Int>? = null,
     hoveredVar: String? = null,
     onHoverVar: ((String?) -> Unit)? = null,
+    fault: Boolean = false,
 ) {
     if (lane == null) return
     val color = LaneColors.of(lane.index)
@@ -104,6 +107,11 @@ fun SourcePane(
         with(density) { measurer.measure(longest, codeStyle, softWrap = false, maxLines = 1).size.width.toDp() } + 8.dp
     }
     val sideways = rememberScrollState()
+    // The active line: a 13% tint and a 2 dp accent strip, Signal once the versions disagree (DESIGN.md, Code).
+    val accent = if (fault) BenchTokens.Signal else BenchTokens.PrimaryAction
+    val accentFill = accent.copy(alpha = 0.13f)
+    // The heat gutter only appears once a run has recorded line counts; before that the plate is just numbers and code.
+    val showHeat = lineCounts.isNotEmpty() || lane.lineHeat.any { it > 0f }
     LazyColumn(
         modifier
             .fillMaxSize()
@@ -140,32 +148,35 @@ fun SourcePane(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(if (current) BenchTokens.Grid else BenchTokens.Surface)
+                    .background(if (current) accentFill else BenchTokens.Surface)
                     .alpha(if (inSlice) 1f else 0.35f),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Spacer(
-                    Modifier.width(4.dp).height(18.dp).drawWithCache {
+                    Modifier.width(BenchTokens.AccentStrip).height(20.dp).drawWithCache {
                         onDrawBehind {
-                            if (atPlayhead || number == highlightLine) drawRect(color, size = Size(size.width, size.height))
+                            if (atPlayhead || number == highlightLine) drawRect(accent, size = Size(size.width, size.height))
                         }
                     },
                 )
-                // Heat gutter: a bar as long as the line's share of the busiest line's executions.
-                Spacer(
-                    Modifier.width(HeatWidth).height(10.dp).drawWithCache {
-                        val w = size.width * heat
-                        onDrawBehind {
-                            if (heat > 0f) drawRect(color.copy(alpha = 0.35f + 0.65f * heat), size = Size(w, size.height))
-                        }
-                    },
-                )
-                MonoText(
-                    count?.let { compactCount(it) } ?: "",
-                    modifier = Modifier.width(32.dp).padding(start = 2.dp),
-                    style = MonoType.caption,
-                    maxLines = 1,
-                )
+                Spacer(Modifier.width(2.dp))
+                if (showHeat) {
+                    // Heat gutter: a bar as long as the line's share of the busiest line's executions.
+                    Spacer(
+                        Modifier.width(HeatWidth).height(10.dp).drawWithCache {
+                            val w = size.width * heat
+                            onDrawBehind {
+                                if (heat > 0f) drawRect(color.copy(alpha = 0.35f + 0.65f * heat), size = Size(w, size.height))
+                            }
+                        },
+                    )
+                    MonoText(
+                        count?.let { compactCount(it) } ?: "",
+                        modifier = Modifier.width(32.dp).padding(start = 2.dp),
+                        style = MonoType.caption,
+                        maxLines = 1,
+                    )
+                }
                 MonoText(
                     "$number",
                     modifier = Modifier.width(28.dp).padding(end = 8.dp),
@@ -232,9 +243,10 @@ internal fun identifierAt(line: String, offset: Int): String? {
 }
 
 private fun annotate(line: String, name: String?): AnnotatedString {
-    if (name == null) return AnnotatedString(line)
+    val colored = KiteSyntaxHighlight.highlight(line)
+    if (name == null) return colored
     return buildAnnotatedString {
-        append(line)
+        append(colored)
         var from = 0
         while (true) {
             val i = line.indexOf(name, from)

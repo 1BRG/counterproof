@@ -52,12 +52,12 @@ class CapsuleScreenUiTest {
             .assertIsDisplayed()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Verified · $rings rings"))
         onNodeWithText(CapsulePreviewData.verifiedCard.hashText).assertIsDisplayed()
-        onNodeWithText("Sealed on Android").assertIsDisplayed()
+        onNodeWithText("Made on Android").assertIsDisplayed()
         onNodeWithContentDescription("Local verification").assert(
-            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Reproduced on this device: identical 37 steps in 2 lanes"),
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Reproduced on this device: identical 37 steps in 2 versions"),
         )
         onNodeWithContentDescription("Cross-platform verification").assert(
-            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Matches the seal recorded on the other platform"),
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Matches the result recorded on the other platform"),
         )
     }
 
@@ -72,7 +72,7 @@ class CapsuleScreenUiTest {
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Mismatch: lane 1 steps expected 19, got 21"),
         )
         onNodeWithContentDescription("Cross-platform verification").assert(
-            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "No seal from the other platform to compare"),
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "No result from the other platform to compare"),
         )
     }
 
@@ -104,9 +104,9 @@ class CapsuleScreenUiTest {
         }
 
         onNodeWithContentDescription("Lane Reference source").assertDoesNotExist()
-        onNodeWithText("Unseal").performScrollTo().performClick()
+        onNodeWithText("Reveal code").performScrollTo().performClick()
         onNodeWithContentDescription("Lane Reference source").performScrollTo().assertIsDisplayed()
-        onNodeWithText("Seal again").performScrollTo().performClick()
+        onNodeWithText("Make again").performScrollTo().performClick()
         onNodeWithContentDescription("Lane Reference source").assertDoesNotExist()
 
         assertEquals(listOf<CapsuleUiEvent>(CapsuleUiEvent.ToggleUnseal(1), CapsuleUiEvent.ToggleUnseal(1)), events)
@@ -119,8 +119,8 @@ class CapsuleScreenUiTest {
         onNodeWithText("Verify").performScrollTo().performClick()
         onNodeWithText("Share").performScrollTo().performClick()
         onNodeWithText("Save .cproof").performScrollTo().performClick()
-        onNodeWithText("Open on Bench").performScrollTo().performClick()
-        onNodeWithText("Import another capsule").performScrollTo().performClick()
+        onNodeWithText("Play").performScrollTo().performClick()
+        onNodeWithText("Import another Proof Card").performScrollTo().performClick()
 
         assertEquals(
             listOf(CapsuleUiEvent.Verify, CapsuleUiEvent.Share, CapsuleUiEvent.SaveFile, CapsuleUiEvent.OpenOnBench, CapsuleUiEvent.ImportAnother),

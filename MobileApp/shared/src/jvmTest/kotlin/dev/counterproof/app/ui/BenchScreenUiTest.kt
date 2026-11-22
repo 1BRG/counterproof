@@ -6,19 +6,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -35,18 +35,16 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import dev.counterproof.app.designsystem.theme.AppTheme
 import dev.counterproof.app.engine.casefile.LaneRole
-import dev.counterproof.app.presentation.components.bench.RunBar
 import dev.counterproof.app.presentation.components.bench.SourcePane
 import dev.counterproof.app.presentation.components.common.BenchKeyAction
 import dev.counterproof.app.presentation.components.common.BenchKeyMap
 import dev.counterproof.app.presentation.components.common.VisibleSource
 import dev.counterproof.app.presentation.navigation.AppWindowClass
-import dev.counterproof.app.presentation.screens.bench.BenchBusy
-import dev.counterproof.app.presentation.screens.bench.BenchPanel
 import dev.counterproof.app.presentation.screens.bench.BenchPreviewData
 import dev.counterproof.app.presentation.screens.bench.BenchScreen
 import dev.counterproof.app.presentation.screens.bench.BenchUiEvent
 import dev.counterproof.app.presentation.screens.bench.BenchUiState
+import dev.counterproof.app.presentation.screens.bench.InspectorTab
 import dev.counterproof.app.presentation.screens.bench.LaneUi
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -67,44 +65,84 @@ class BenchScreenUiTest {
     }
 
     @Test
-    fun `the split fixture shows the minimal witness grade, verdict and a full gauge`() = runComposeUiTest {
+    fun `the split fixture shows the outputs, the solved strip and a full eval bar on one phone screen`() = runComposeUiTest {
         bench(BenchPreviewData.split)
 
         onNodeWithText("Longest increasing run").assertIsDisplayed()
-        onNodeWithContentDescription("Probe 4 · Minimal Witness").assertIsDisplayed()
-        onNodeWithContentDescription("Minimal Witness", useUnmergedTree = true).assertIsDisplayed()
-        onNodeWithText("Minimal witness stored · 2 to 2 elements", substring = true).assertIsDisplayed()
-        onNodeWithText("Minimal witness: [0, 0]", substring = true).assertIsDisplayed()
-        onNode(hasContentDescription("Proximity gauge"))
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Split · lanes part ways"))
-        onNodeWithContentDescription("Structure builder for a").assert(
+        onNodeWithContentDescription("Outputs")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Buggy 2 ≠ Expected 1"))
+        onNodeWithText("Minimal Bug · Shrank 5 → 2").assertIsDisplayed()
+        onNode(hasContentDescription("Eval Bar"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Bug Found · the outputs differ"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo(1f, 0f..1f, 0)))
+        onNodeWithContentDescription("Input editor for a").assert(
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2 elements: [0, 0]"),
         )
+        // Code and input share the screen: the hot line is on the plate, the directive never is.
+        onNodeWithText("if (a[i] >= a[i - 1]) {", substring = true).assertIsDisplayed()
+        onAllNodesWithText("@target", substring = true, useUnmergedTree = true).assertCountEquals(0)
+        onNodeWithText("Source").assertDoesNotExist()
     }
 
     @Test
-    fun `run, history and panel controls emit their events`() = runComposeUiTest {
-        val events = bench(BenchPreviewData.split)
+    fun `the dock runs the input and the code plate expands in place`() = runComposeUiTest {
+        val events = bench(BenchPreviewData.gauge)
 
-        onNodeWithText("Run").performClick()
-        onNodeWithContentDescription("Probe 2 · Advance").performClick()
-        onNodeWithText("Source").performClick()
+        onNodeWithContentDescription("Code").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "collapsed"))
+        onNodeWithText("Run Input").assertIsDisplayed().performClick()
+        onNodeWithText("Show all 13 lines").performClick()
+        onNodeWithContentDescription("Code").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "expanded"))
+        onNodeWithContentDescription("Suspect source").assertExists()
+        onNodeWithContentDescription("Undo").performClick()
 
-        assertEquals(
-            listOf(BenchUiEvent.RunPressed, BenchUiEvent.HistorySelected(2), BenchUiEvent.PanelSelected(BenchPanel.Source)),
-            events,
-        )
+        assertEquals(listOf(BenchUiEvent.RunPressed, BenchUiEvent.Undo), events)
     }
 
     @Test
-    fun `seal waits for capsules and nothing runs while reducing`() = runComposeUiTest {
+    fun `the phone dock has three single-line controls and the input stage takes most of the height`() = runComposeUiTest {
+        setContent {
+            AppTheme(isDarkMode = true) {
+                Box(Modifier.width(390.dp).height(764.dp)) {
+                    BenchScreen(uiState = BenchPreviewData.gauge, onUiEvent = {}, windowClass = AppWindowClass.Compact)
+                }
+            }
+        }
+        for (label in listOf("Presets", "Run Input", "Hint")) {
+            val box = onNodeWithText(label, useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertTrue(box.height < 24.dp, "$label is a single line high (${box.height})")
+        }
+        assertTrue(onNodeWithText("Run Input").getUnclippedBoundsInRoot().width >= 72.dp, "the CTA is never squeezed")
+        val stage = onNodeWithContentDescription("Input editor for a").getUnclippedBoundsInRoot()
+        assertTrue(stage.height >= 360.dp, "the bars get the hero height (${stage.height})")
+        val rail = onNodeWithContentDescription("Eval Bar").getUnclippedBoundsInRoot()
+        assertTrue(rail.width <= 24.dp && rail.height >= 300.dp, "the Eval Bar is a slim vertical rail (${rail.width} x ${rail.height})")
+    }
+
+    @Test
+    fun `hint reveals a hidden condition and presets apply from the sheet`() = runComposeUiTest {
+        val hidden = BenchPreviewData.gauge.copy(gauge = BenchPreviewData.gauge.gauge.copy(gateText = null))
+        val events = bench(hidden)
+
+        onNodeWithText("Hint").performClick()
+        onNodeWithText("Presets").performClick()
+        waitForIdle()
+        onNodeWithText("Sorted up").performClick()
+
+        assertEquals(listOf(BenchUiEvent.RevealGate, BenchUiEvent.BrushApplied(0, "sorted-up")), events)
+    }
+
+    @Test
+    fun `nothing runs while shrinking and share proof waits in the overflow menu`() = runComposeUiTest {
         bench(BenchPreviewData.reduction)
 
-        onNodeWithText("Seal").assertIsNotEnabled()
-        onNodeWithText("Running…", substring = true).assertDoesNotExist()
-        onNodeWithText("Run").assertIsNotEnabled()
-        onNodeWithContentDescription("Reduction theatre")
+        onNodeWithText("Shrinking…").assertIsNotEnabled()
+        onNodeWithText("Run Input").assertDoesNotExist()
+        onNodeWithText("Shrinking · drop-chunks · 9 to 4 elements").assertIsDisplayed()
+        onNodeWithContentDescription("Shrinking input")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "drop-chunks · 9 to 4 elements"))
+        onNodeWithContentDescription("More actions").performClick()
+        onNodeWithText("Share Proof").assertIsNotEnabled()
+        onNodeWithText("Import Proof Card").assertIsEnabled()
     }
 
     @Test
@@ -118,23 +156,28 @@ class BenchScreenUiTest {
     }
 
     @Test
-    fun `the expanded layout has lanes, probe and inspector panes`() = runComposeUiTest {
+    fun `the expanded arena pairs code and input with the moves panel and the minimal counterexample`() = runComposeUiTest {
         val events = bench(BenchPreviewData.split, AppWindowClass.Expanded)
 
-        onAllNodesWithText("Suspect").onFirst().assertIsDisplayed()
-        onNodeWithText("Debrief").assertIsDisplayed()
-        onNodeWithText("Capsule").assertIsDisplayed()
-        onNodeWithContentDescription("Proximity gauge").assertIsDisplayed()
-        onNodeWithText("Debrief").performClick()
+        for (tab in listOf("Moves", "Review", "Replay", "Proof")) onNodeWithText(tab).assertIsDisplayed()
+        onNodeWithContentDescription("Eval Bar").assertIsDisplayed()
+        onNodeWithContentDescription("Suspect source").assertIsDisplayed()
+        onNodeWithContentDescription("Move 4 · Minimal Bug").assertIsDisplayed()
+        onNodeWithContentDescription("Minimal counterexample").assertIsDisplayed()
+        onNodeWithText("Run Input").assertIsDisplayed()
+        onNodeWithText("Sorted up").assertIsDisplayed()
 
-        assertTrue(events.any { it is BenchUiEvent.InspectorSelected })
+        onNodeWithContentDescription("Move 2 · Warmer").performClick()
+        onNodeWithText("Review").performClick()
+
+        assertEquals(listOf(BenchUiEvent.HistorySelected(2), BenchUiEvent.InspectorSelected(InspectorTab.Debrief)), events)
     }
 
     @Test
     fun `with no case open the bench says so`() = runComposeUiTest {
         bench(BenchPreviewData.empty)
 
-        onNodeWithText("No case open").assertIsDisplayed()
+        onNodeWithText("No puzzle open").assertIsDisplayed()
     }
 
     @Test
@@ -146,39 +189,6 @@ class BenchScreenUiTest {
         assertEquals(BenchKeyAction.ToggleLane(2), BenchKeyMap.actionFor(Key.Three, ctrl = false, shift = false))
         assertEquals(BenchKeyAction.Step(-10), BenchKeyMap.actionFor(Key.DirectionLeft, ctrl = false, shift = true))
         assertNull(BenchKeyMap.actionFor(Key.Q, ctrl = false, shift = false))
-    }
-
-    @Test
-    fun `on a narrow phone every run bar label stays on one line and Run keeps its width`() = runComposeUiTest {
-        var runs = 0
-        setContent {
-            AppTheme(isDarkMode = true) {
-                Box(Modifier.width(280.dp)) {
-                    RunBar(
-                        busy = BenchBusy.Idle,
-                        canRun = true,
-                        canReduce = true,
-                        canUndo = true,
-                        canRedo = true,
-                        onRun = { runs++ },
-                        onReduce = {},
-                        onSeal = {},
-                        onUndo = {},
-                        onRedo = {},
-                    )
-                }
-            }
-        }
-
-        for (label in listOf("Undo", "Redo", "Reduce", "Seal", "Run")) {
-            val box = onNodeWithText(label, useUnmergedTree = true).getUnclippedBoundsInRoot()
-            assertTrue(box.width > box.height, "$label is laid out on one line (${box.width} x ${box.height})")
-            assertTrue(box.height < 24.dp, "$label is a single line high (${box.height})")
-        }
-        val run = onNodeWithText("Run").assertIsDisplayed().assertHasClickAction()
-        assertTrue(run.getUnclippedBoundsInRoot().width >= 72.dp, "Run is never squeezed")
-        run.performClick()
-        assertEquals(1, runs)
     }
 
     private fun sourceLane(lines: List<String>) = LaneUi(0, "Suspect", LaneRole.SUSPECT, sealed = false, lines = lines)

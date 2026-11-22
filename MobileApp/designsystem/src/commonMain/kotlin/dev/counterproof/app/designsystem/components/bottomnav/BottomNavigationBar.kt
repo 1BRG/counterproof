@@ -33,6 +33,7 @@ fun BottomNavigationBar(
     modifier: Modifier = Modifier,
     items: List<BottomNavItem>,
     selectedIndex: Int = 0,
+    indicatorColor: Color = Color.Transparent,
     onClickItem: (BottomNavItem) -> Unit,
 ) {
     NavigationBar(
@@ -62,7 +63,7 @@ fun BottomNavigationBar(
                 NavigationBarItemDefaults.colors(
                     selectedIconColor = AppTheme.colors.bottomNav.selectedTextIcon,
                     selectedTextColor = AppTheme.colors.bottomNav.selectedTextIcon,
-                    indicatorColor = Color.Transparent,
+                    indicatorColor = indicatorColor,
                     unselectedIconColor = AppTheme.colors.bottomNav.unselectedTextIcon,
                     unselectedTextColor = AppTheme.colors.bottomNav.unselectedTextIcon,
                 ),

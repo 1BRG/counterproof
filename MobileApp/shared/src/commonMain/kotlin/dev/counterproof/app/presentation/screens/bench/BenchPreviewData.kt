@@ -8,11 +8,14 @@ import dev.counterproof.app.engine.probe.ParamType
 import dev.counterproof.app.engine.probe.Probe
 import dev.counterproof.app.engine.probe.ProbeValue
 import dev.counterproof.app.engine.proximity.TargetKind
+import dev.counterproof.app.presentation.components.common.VisibleSource
 import dev.counterproof.app.presentation.screens.replay.ReplayPreviewData
 
 /** Fixtures for `@Preview`s, store screenshots and headless UI tests (blueprint Section 7.2). */
 object BenchPreviewData {
-    private val longestRunSuspect = """
+    /** The buggy version as a person sees it: [VisibleSource] strips the `//@target` directive, which spells out the bug. */
+    private val longestRunSuspect = VisibleSource.linesOf(
+        """
         fun solve(a: IntArray): Int {
             var best = 1
             var run = 1
@@ -27,7 +30,8 @@ object BenchPreviewData {
             }
             return best
         }
-    """.trimIndent().lines()
+        """.trimIndent(),
+    )
 
     private val longestRunHeader = CaseHeaderUi(
         id = "longest-run",
@@ -69,8 +73,8 @@ object BenchPreviewData {
         gauge = GaugeUi(0.88f, 1, 2, "a[i] == a[i - 1]", gateLane = 0, gateLine = 5, targetKind = TargetKind.Authored),
         outputs = listOf(OutputChipUi(0, "2", isTrap = false, block = 0), OutputChipUi(1, "2", isTrap = false, block = 0)),
         history = listOf(
-            AttemptChipUi(1, AttemptGrade.Hold, 0f, isCurrent = false),
-            AttemptChipUi(2, AttemptGrade.Advance, 0.88f, isCurrent = true),
+            AttemptChipUi(1, AttemptGrade.Hold, 0f, isCurrent = false, inputText = "[5, 1, 8]"),
+            AttemptChipUi(2, AttemptGrade.Advance, 0.88f, isCurrent = true, inputText = "[3, 9, 4]"),
         ),
         canUndo = true,
     )
@@ -83,12 +87,12 @@ object BenchPreviewData {
         split = SplitUi(SplitKind.OUTPUT, "Suspect 2 · Reference 1", step = 4, line = 6, laneA = 0, laneB = 1),
         trace = ReplayPreviewData.trace,
         history = listOf(
-            AttemptChipUi(1, AttemptGrade.Hold, 0f, isCurrent = false),
-            AttemptChipUi(2, AttemptGrade.Advance, 0.88f, isCurrent = false),
-            AttemptChipUi(3, AttemptGrade.NearMiss, 0.95f, isCurrent = false),
-            AttemptChipUi(4, AttemptGrade.MinimalWitness, 1f, isCurrent = true),
+            AttemptChipUi(1, AttemptGrade.Hold, 0f, isCurrent = false, inputText = "[5, 1, 8]"),
+            AttemptChipUi(2, AttemptGrade.Advance, 0.88f, isCurrent = false, inputText = "[3, 9, 4]"),
+            AttemptChipUi(3, AttemptGrade.NearMiss, 0.95f, isCurrent = false, inputText = "[2, 3, 5]"),
+            AttemptChipUi(4, AttemptGrade.MinimalWitness, 1f, isCurrent = true, inputText = "[0, 0]", split = true),
         ),
-        witness = WitnessUi("preview#w4", foundElements = 2, minimalElements = 2, minimal = true, minimalText = "[0, 0]"),
+        witness = WitnessUi("preview#w4", foundElements = 5, minimalElements = 2, minimal = true, minimalText = "[0, 0]"),
     )
 
     /** A reduction mid-collapse: nine elements on their way to four. */
@@ -96,7 +100,7 @@ object BenchPreviewData {
         busy = BenchBusy.Reducing,
         gauge = split.gauge,
         split = split.split,
-        history = split.history.dropLast(1) + AttemptChipUi(4, AttemptGrade.Witness, 1f, isCurrent = true),
+        history = split.history.dropLast(1) + AttemptChipUi(4, AttemptGrade.Witness, 1f, isCurrent = true, inputText = "[7, 3, 3, 9, 4, 4, 8, 1, 6]", split = true),
         reduction = ReductionUi(
             probe = Probe(ints(3, 3, 9, 4)),
             previous = Probe(ints(7, 3, 3, 9, 4, 4, 8, 1, 6)),

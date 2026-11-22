@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -39,6 +40,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.counterproof.app.designsystem.theme.AppTheme
@@ -61,15 +63,18 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
 /**
- * The Proximity Gauge (blueprint Sections 4.1 and 7.2): a [BenchTokens.GaugeHeight] ladder of [gateCount] segments with
- * 3 dp gaps, filled to `proximity * width`, so passed gates are full and the current one is partly full.
+ * The Eval Bar (blueprint Sections 4.1 and 7.2): a ladder of [gateCount] segments, filled to `proximity`, so passed
+ * conditions are full and the current one is partly full. [GaugeOrientation.Horizontal] is a [BenchTokens.GaugeHeight]
+ * ladder with its caption below; [GaugeOrientation.Vertical] is a [BenchTokens.EvalRailWidth] rail that fills its
+ * parent's height, rising bottom-to-top with the percent underneath (the caption lives in its semantics, and the Hint
+ * button offers the reveal).
  *
  * - [proximity] is read only in the draw phase (through a critically damped spring) and in a snapshot flow, so a new
  *   reading redraws without recomposing; the semantics follow it to the percent.
  * - A [split] pulses the ladder to [BenchTokens.Signal] for [BenchTokens.SplitPulseMs] and keeps that colour.
  * - A [TargetKind.Contract] target draws in [BenchTokens.Contract] with a hatch: distance to validity.
- * - The caption reads "Gate 2 of 3 · line 9 · `a[i] == a[i - 1]`"; with [gateText] null (a sealed lane) it reads
- *   "Gate 2 of 3 · hidden" beside a Reveal chip when [onRevealGate] is set.
+ * - The caption reads "Condition 2 of 3 · line 9 · `a[i] == a[i - 1]`"; with [gateText] null (hidden code) it reads
+ *   "Condition 2 of 3 · hidden" beside a Reveal chip when [onRevealGate] is set.
  */
 @Composable
 fun ProximityGauge(
@@ -84,6 +89,7 @@ fun ProximityGauge(
     modifier: Modifier = Modifier,
     gateLine: Int? = null,
     reduceMotion: Boolean = false,
+    orientation: GaugeOrientation = GaugeOrientation.Horizontal,
 ) {
     val segments = gateCount.coerceAtLeast(1)
     val shown = remember { Animatable(proximity().coerceIn(0f, 1f)) }
@@ -120,6 +126,66 @@ fun ProximityGauge(
         split -> BenchTokens.Signal
         contract -> BenchTokens.Contract
         else -> BenchTokens.GaugeFill
+    }
+
+    if (orientation == GaugeOrientation.Vertical) {
+        Column(
+            modifier.width(BenchTokens.EvalRailWidth).fillMaxHeight(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Spacer(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .semantics {
+                        contentDescription = description
+                        stateDescription = caption
+                        progressBarRangeInfo = ProgressBarRangeInfo(percent / 100f, 0f..1f, steps = 0)
+                    }
+                    .drawWithCache {
+                        // Segments stack bottom-to-top with 2 dp gaps; the fill rises from the bottom.
+                        val gap = 2.dp.toPx()
+                        val segHeight = ((size.height - gap * (segments - 1)) / segments).coerceAtLeast(1f)
+                        val radius = CornerRadius(2.dp.toPx())
+                        val hatch = Path()
+                        val step = 6.dp.toPx()
+                        var y = -size.width
+                        while (y < size.height) {
+                            hatch.moveTo(0f, y + size.width)
+                            hatch.lineTo(size.width, y)
+                            y += step
+                        }
+                        val hatchStroke = Stroke(width = 1.dp.toPx())
+                        onDrawBehind {
+                            val fillY = shown.value * size.height
+                            val p = pulse.value
+                            val fillColor = if (p > 0f) lerp(fill, BenchTokens.TextPrimary, p * 0.6f) else fill
+                            for (i in 0 until segments) {
+                                val bottom = size.height - i * (segHeight + gap)
+                                val top = bottom - segHeight
+                                drawRoundRect(BenchTokens.GaugeTrack, Offset(0f, top), Size(size.width, segHeight), radius)
+                                val filled = (fillY - i * (segHeight + gap)).coerceIn(0f, segHeight)
+                                if (filled > 0f) drawRoundRect(fillColor, Offset(0f, bottom - filled), Size(size.width, filled), radius)
+                            }
+                            if (contract) {
+                                clipRect(top = size.height - fillY) { drawPath(hatch, BenchTokens.Surface, style = hatchStroke) }
+                            }
+                        }
+                    },
+            )
+            MonoText(
+                "$percent%",
+                style = MonoType.caption.copy(textAlign = TextAlign.Center),
+                color = when {
+                    split -> BenchTokens.Signal
+                    contract -> BenchTokens.Contract
+                    else -> BenchTokens.TextSecondary
+                },
+                maxLines = 1,
+            )
+        }
+        return
     }
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -192,7 +258,10 @@ fun ProximityGauge(
     }
 }
 
-/** "Gate 2 of 3 · line 9 · text", "Gate 2 of 3 · hidden", the contract rule, the budget share, or the split. */
+/** How the Eval Bar is laid out: a horizontal ladder, or the slim vertical rail beside the input stage. */
+enum class GaugeOrientation { Horizontal, Vertical }
+
+/** "Condition 2 of 3 · line 9 · text", "Gate 2 of 3 · hidden", the contract rule, the budget share, or the split. */
 @Composable
 private fun gaugeCaption(gateIndex: Int, gateCount: Int, gateText: String?, gateLine: Int?, targetKind: TargetKind, split: Boolean, percent: Int): String {
     if (split) return stringResource(Res.string.gauge_split)

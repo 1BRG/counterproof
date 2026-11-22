@@ -1,26 +1,25 @@
 package dev.counterproof.app.presentation.components.bench
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Fill
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -40,9 +39,8 @@ import dev.counterproof.app.presentation.components.common.MonoText
 import dev.counterproof.app.presentation.theme.BenchTokens
 import dev.counterproof.app.presentation.theme.MonoType
 import org.jetbrains.compose.resources.stringResource
-import kotlin.math.min
 
-/** The display name of [grade]; "Grading" while a probe has none yet. */
+/** The plain-English name of [grade] (Minimal Bug, Bug Found, So Close, …); "Not graded" while a move has none yet. */
 @Composable
 fun gradeLabel(grade: AttemptGrade?): String = stringResource(
     when (grade) {
@@ -58,99 +56,68 @@ fun gradeLabel(grade: AttemptGrade?): String = stringResource(
     },
 )
 
-/** Witness grades are splits ([BenchTokens.Signal]); Out of Contract uses [BenchTokens.Contract]. */
+/** One hue per grade (`DESIGN.md`, Move grades); colour is never the only signal, the symbol and label carry it too. */
 fun gradeColor(grade: AttemptGrade?): Color = when (grade) {
-    AttemptGrade.MinimalWitness, AttemptGrade.Witness -> BenchTokens.Signal
-    AttemptGrade.OutOfContract -> BenchTokens.Contract
-    AttemptGrade.NearMiss, AttemptGrade.Advance -> BenchTokens.TextPrimary
-    else -> BenchTokens.TextMuted
+    AttemptGrade.MinimalWitness -> BenchTokens.GradeMinimal
+    AttemptGrade.Witness -> BenchTokens.GradeBugFound
+    AttemptGrade.NearMiss -> BenchTokens.GradeSoClose
+    AttemptGrade.Advance -> BenchTokens.GradeWarmer
+    AttemptGrade.Hold, AttemptGrade.Echo -> BenchTokens.GradeSame
+    AttemptGrade.Drift -> BenchTokens.GradeColder
+    AttemptGrade.OutOfContract -> BenchTokens.GradeInvalid
+    null -> BenchTokens.TextMuted
+}
+
+/** The badge's monospace symbol: `!!` `★` `!` `↗` `=` `?` `×`, and `·` while ungraded. */
+fun gradeSymbol(grade: AttemptGrade?): String = when (grade) {
+    AttemptGrade.MinimalWitness -> "!!"
+    AttemptGrade.Witness -> "★"
+    AttemptGrade.NearMiss -> "!"
+    AttemptGrade.Advance -> "↗"
+    AttemptGrade.Hold, AttemptGrade.Echo -> "="
+    AttemptGrade.Drift -> "?"
+    AttemptGrade.OutOfContract -> "×"
+    null -> "·"
 }
 
 /**
- * The plain-geometry glyph of a grade (blueprint Section 1.1): solid diamond, hollow diamond, three-quarter ring, up
- * chevron, dash, triple bar, down chevron, slashed circle; a dot while ungraded. Colour is never the only signal.
+ * A circular move-grade badge: the grade's symbol on a 16% tint of its hue inside a 1 dp ring of that hue (22 dp in move
+ * lists, 26 dp in Run Review). No solid fill sits behind the symbol, so it stays legible at every size.
  */
 @Composable
-fun GradeGlyph(grade: AttemptGrade?, modifier: Modifier = Modifier, size: Dp = 14.dp, color: Color = gradeColor(grade)) {
-    Spacer(
-        modifier.size(size).drawWithCache {
-            val s = min(this.size.width, this.size.height)
-            val w = (s * 0.12f).coerceAtLeast(1.5f)
-            val stroke = Stroke(width = w, cap = StrokeCap.Round)
-            val c = s / 2f
-            val r = s / 2f - w
-            val path = Path()
-            when (grade) {
-                AttemptGrade.MinimalWitness, AttemptGrade.Witness -> {
-                    path.moveTo(c, w)
-                    path.lineTo(s - w, c)
-                    path.lineTo(c, s - w)
-                    path.lineTo(w, c)
-                    path.close()
-                }
-
-                AttemptGrade.Advance -> {
-                    path.moveTo(w * 1.5f, s * 0.68f)
-                    path.lineTo(c, s * 0.3f)
-                    path.lineTo(s - w * 1.5f, s * 0.68f)
-                }
-
-                AttemptGrade.Drift -> {
-                    path.moveTo(w * 1.5f, s * 0.32f)
-                    path.lineTo(c, s * 0.7f)
-                    path.lineTo(s - w * 1.5f, s * 0.32f)
-                }
-
-                AttemptGrade.Hold -> {
-                    path.moveTo(w * 1.5f, c)
-                    path.lineTo(s - w * 1.5f, c)
-                }
-
-                AttemptGrade.Echo -> for (y in floatArrayOf(0.25f, 0.5f, 0.75f)) {
-                    path.moveTo(w * 1.5f, s * y)
-                    path.lineTo(s - w * 1.5f, s * y)
-                }
-
-                AttemptGrade.OutOfContract -> {
-                    path.moveTo(c - r * 0.7f, c + r * 0.7f)
-                    path.lineTo(c + r * 0.7f, c - r * 0.7f)
-                }
-
-                AttemptGrade.NearMiss, null -> Unit
-            }
-            val style = if (grade == AttemptGrade.MinimalWitness) Fill else stroke
-            onDrawBehind {
-                when (grade) {
-                    AttemptGrade.NearMiss -> drawArc(color, -90f, 270f, useCenter = false, topLeft = Offset(w, w), size = Size(s - 2 * w, s - 2 * w), style = stroke)
-
-                    AttemptGrade.OutOfContract -> {
-                        drawCircle(color, r, Offset(c, c), style = stroke)
-                        drawPath(path, color, style = stroke)
-                    }
-
-                    null -> drawCircle(color, s * 0.15f, Offset(c, c))
-
-                    else -> drawPath(path, color, style = style)
-                }
-            }
-        },
-    )
+fun GradeGlyph(grade: AttemptGrade?, modifier: Modifier = Modifier, size: Dp = 22.dp, color: Color = gradeColor(grade)) {
+    val symbol = gradeSymbol(grade)
+    val fontSize = with(LocalDensity.current) { (size * if (symbol.length > 1) 0.42f else 0.52f).toSp() }
+    Box(
+        modifier
+            .size(size)
+            .background(color.copy(alpha = 0.16f), CircleShape)
+            .border(1.dp, color.copy(alpha = 0.7f), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            symbol,
+            style = MonoType.value.copy(fontSize = fontSize, lineHeight = fontSize, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center),
+            color = color,
+            maxLines = 1,
+        )
+    }
 }
 
-/** A grade as a glyph and its label; the chip reads as the label to screen readers and tests. */
+/** A grade as its badge and label; the chip reads as the label to screen readers and tests. */
 @Composable
-fun GradeChip(grade: AttemptGrade?, modifier: Modifier = Modifier) {
+fun GradeChip(grade: AttemptGrade?, modifier: Modifier = Modifier, badgeSize: Dp = 22.dp) {
     val label = gradeLabel(grade)
     Row(
         modifier
-            .background(BenchTokens.SurfaceRaised, RoundedCornerShape(6.dp))
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .background(BenchTokens.SurfaceElevated, RoundedCornerShape(BenchTokens.RadiusTight))
+            .padding(start = 4.dp, end = 10.dp, top = 3.dp, bottom = 3.dp)
             .clearAndSetSemantics { contentDescription = label },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        GradeGlyph(grade)
-        MonoText(label, style = MonoType.caption, color = gradeColor(grade).takeIf { grade != null } ?: BenchTokens.TextMuted, maxLines = 1)
+        GradeGlyph(grade, size = badgeSize)
+        MonoText(label, style = MonoType.caption, color = if (grade != null) gradeColor(grade) else BenchTokens.TextMuted, maxLines = 1)
     }
 }
 

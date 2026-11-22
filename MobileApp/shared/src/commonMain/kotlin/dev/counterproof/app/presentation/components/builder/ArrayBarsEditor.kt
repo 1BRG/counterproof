@@ -323,21 +323,31 @@ fun ArrayBarsEditor(
                         }
                     }
                     val base = geo.yOf(scale.fraction(scale.zero))
-                    val radius = CornerRadius(2.dp.toPx())
+                    val radius = CornerRadius(3.dp.toPx())
+                    val capRadius = CornerRadius(2.dp.toPx())
+                    val capHeight = 3.dp.toPx()
+                    val hair = 1.dp.toPx()
+                    // Quiet 1 dp gridlines at quarter heights of the plot, so the bars read as handles on an instrument.
+                    val gridYs = FloatArray(GRID_LINES) { k -> geo.top + (geo.bottom - geo.top) * k / (GRID_LINES - 1) }
                     val dash = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
-                    val outline = Stroke(width = 1.5.dp.toPx())
                     val plus = measurer.measure("+", valueStyle)
                     onDrawBehind {
-                        drawLine(BenchTokens.Grid, Offset(0f, geo.top), Offset(size.width, geo.top))
-                        drawLine(BenchTokens.Grid, Offset(0f, geo.bottom), Offset(size.width, geo.bottom))
-                        drawLine(BenchTokens.TextMuted, Offset(0f, base), Offset(size.width, base))
+                        for (k in gridYs.indices) drawLine(BenchTokens.Grid, Offset(0f, gridYs[k]), Offset(size.width, gridYs[k]), strokeWidth = hair)
+                        drawLine(BenchTokens.TextMuted, Offset(0f, base), Offset(size.width, base), strokeWidth = hair)
                         for (i in 0 until n) {
                             val left = geo.barLeft(i)
                             val top = minOf(tops[i], base)
                             val h = abs(tops[i] - base).coerceAtLeast(1.5f)
-                            val color = if (i == dragging) BenchTokens.TextPrimary else BenchTokens.GaugeFill.copy(alpha = 0.78f)
-                            drawRoundRect(color, Offset(left, top), Size(geo.barWidth, h), radius)
-                            if (marked[i]) drawRoundRect(BenchTokens.Signal, Offset(left, top), Size(geo.barWidth, h), radius, style = outline)
+                            drawRoundRect(BenchTokens.BarFill, Offset(left, top), Size(geo.barWidth, h), radius)
+                            if (marked[i]) drawRoundRect(BenchTokens.SignalFill, Offset(left, top), Size(geo.barWidth, h), radius)
+                            // The grab cap sits on the bar's free end: the top above the baseline, the bottom below it.
+                            val cap = when {
+                                i == dragging -> BenchTokens.BarCapActive
+                                marked[i] -> BenchTokens.BarCapMarked
+                                else -> BenchTokens.BarCap
+                            }
+                            val capY = if (tops[i] <= base) top else top + h - capHeight
+                            drawRoundRect(cap, Offset(left, capY), Size(geo.barWidth, capHeight), capRadius)
                             valueLayouts[i]?.let { t ->
                                 val above = tops[i] <= base
                                 val y = if (above) top - t.size.height - 2f else top + h + 2f
@@ -450,6 +460,9 @@ private suspend fun AwaitPointerEventScope.awaitDragOrRelease(id: PointerId, sta
 }
 
 private const val WHEEL_COMMIT_DELAY_MS = 450L
+
+/** Horizontal gridlines behind the bars, top and bottom included. */
+private const val GRID_LINES = 4
 
 /** The height of a value readout's tap target, measured from the bar's end. */
 private val LABEL_BAND = 20.dp

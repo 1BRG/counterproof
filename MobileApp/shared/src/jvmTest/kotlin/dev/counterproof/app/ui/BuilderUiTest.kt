@@ -141,7 +141,7 @@ class BuilderUiTest {
         val b = bars()
 
         // Below the baseline of bar 1, away from its value readout, so only the double tap opens the keypad.
-        onNodeWithContentDescription("Structure builder for a").performTouchInput { doubleClick(Offset(width / 2f, height * 0.62f)) }
+        onNodeWithContentDescription("Input editor for a").performTouchInput { doubleClick(Offset(width / 2f, height * 0.62f)) }
         waitForIdle()
         onNodeWithContentDescription("a[1]").assertExists()
         type("6", "0", "0")
@@ -155,7 +155,7 @@ class BuilderUiTest {
     fun `a tap on a bar's index label opens the keypad and cancel keeps the array`() = runComposeUiTest {
         val b = bars()
 
-        onNodeWithContentDescription("Structure builder for a").performTouchInput { click(Offset(width * 5f / 6f, height - 6f)) }
+        onNodeWithContentDescription("Input editor for a").performTouchInput { click(Offset(width * 5f / 6f, height - 6f)) }
         waitForIdle()
         onNodeWithContentDescription("a[2]").assertExists()
         onNode(hasText("Cancel") and hasClickAction()).performClick()
@@ -170,7 +170,7 @@ class BuilderUiTest {
     fun `a single tap in the plot does nothing`() = runComposeUiTest {
         val b = bars()
 
-        onNodeWithContentDescription("Structure builder for a").performTouchInput { click(Offset(width / 6f, height * 0.62f)) }
+        onNodeWithContentDescription("Input editor for a").performTouchInput { click(Offset(width / 6f, height * 0.62f)) }
         waitForIdle()
 
         onNodeWithContentDescription("a[0]").assertDoesNotExist()
@@ -181,7 +181,7 @@ class BuilderUiTest {
     fun `the long-press menu offers Edit value and commits through the keypad`() = runComposeUiTest {
         val b = bars()
 
-        onNodeWithContentDescription("Structure builder for a").performTouchInput { longClick(Offset(width / 6f, height * 0.62f)) }
+        onNodeWithContentDescription("Input editor for a").performTouchInput { longClick(Offset(width / 6f, height * 0.62f)) }
         waitForIdle()
         onNodeWithText("Edit value…").performClick()
         waitForIdle()
@@ -236,7 +236,7 @@ class BuilderUiTest {
         val b = built(ParamUi("intervals", intervalsType, intervals(0 to 10, 20 to 40), builderMax = 8))
         onNodeWithText("This parameter is set with brushes", substring = true).assertDoesNotExist()
 
-        onNodeWithContentDescription("Structure builder for intervals").performTouchInput {
+        onNodeWithContentDescription("Input editor for intervals").performTouchInput {
             down(Offset(lineX(10), rowY(0)))
             moveTo(Offset(lineX(10) + 30.dp.toPx(), rowY(0)))
             moveTo(Offset(lineX(20) + 3.dp.toPx(), rowY(0))) // within the 6 dp snap of interval 1's start
@@ -246,14 +246,14 @@ class BuilderUiTest {
 
         assertEquals(intervals(0 to 20, 20 to 40), b.value)
         assertEquals(1, b.commits, "committed on release")
-        onNodeWithContentDescription("Structure builder for intervals").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2 intervals: [0, 20], [20, 40]"))
+        onNodeWithContentDescription("Input editor for intervals").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2 intervals: [0, 20], [20, 40]"))
     }
 
     @Test
     fun `dragging an interval body moves it without changing its width`() = runComposeUiTest {
         val b = built(ParamUi("intervals", intervalsType, intervals(-60 to 0), builderMax = 8))
 
-        onNodeWithContentDescription("Structure builder for intervals").performTouchInput {
+        onNodeWithContentDescription("Input editor for intervals").performTouchInput {
             down(Offset(lineX(-30), rowY(0)))
             moveTo(Offset(lineX(-30) + 30.dp.toPx(), rowY(0)))
             moveTo(Offset(lineX(10), rowY(0))) // +40 units; no snap target near -20 or 40
@@ -269,12 +269,12 @@ class BuilderUiTest {
     fun `a double tap on the empty row adds a touching interval and the long-press menu edits and deletes`() = runComposeUiTest {
         val b = built(ParamUi("intervals", intervalsType, intervals(0 to 10, 20 to 40), builderMax = 8))
 
-        onNodeWithContentDescription("Structure builder for intervals").performTouchInput { doubleClick(Offset(width / 2f, rowY(2))) }
+        onNodeWithContentDescription("Input editor for intervals").performTouchInput { doubleClick(Offset(width / 2f, rowY(2))) }
         waitForIdle()
         assertEquals(intervals(0 to 10, 20 to 40, 40 to 60), b.value, "the new interval starts where the last one ends")
         assertEquals(1, b.commits)
 
-        onNodeWithContentDescription("Structure builder for intervals").performTouchInput { longClick(Offset(lineX(5), rowY(0))) }
+        onNodeWithContentDescription("Input editor for intervals").performTouchInput { longClick(Offset(lineX(5), rowY(0))) }
         waitForIdle()
         onNodeWithText("Edit end…").performClick()
         waitForIdle()
@@ -282,7 +282,7 @@ class BuilderUiTest {
         type("5", "0")
         assertEquals(intervals(0 to 50, 20 to 40, 40 to 60), b.value)
 
-        onNodeWithContentDescription("Structure builder for intervals").performTouchInput { longClick(Offset(lineX(30), rowY(1))) }
+        onNodeWithContentDescription("Input editor for intervals").performTouchInput { longClick(Offset(lineX(30), rowY(1))) }
         waitForIdle()
         onNodeWithText("Delete").performClick()
         waitForIdle()
@@ -315,7 +315,7 @@ class BuilderUiTest {
             }
         }
         waitForIdle()
-        onNodeWithContentDescription("Structure builder for intervals").assertExists()
+        onNodeWithContentDescription("Input editor for intervals").assertExists()
         onRoot().captureToImage() // forces a draw pass
     }
 
@@ -323,7 +323,7 @@ class BuilderUiTest {
     fun `a read-only intervals editor shows its state and offers no edits`() = runComposeUiTest {
         val b = built(ParamUi("intervals", intervalsType, intervals(0 to 1, 1 to 2), builderMax = 8), enabled = false)
 
-        onNodeWithContentDescription("Structure builder for intervals")
+        onNodeWithContentDescription("Input editor for intervals")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2 intervals: [0, 1], [1, 2]"))
             .performTouchInput { longClick(Offset(lineX(1), rowY(1))) }
         waitForIdle()
@@ -339,7 +339,7 @@ class BuilderUiTest {
         val b = built(ParamUi("s", ParamType.StrP("abcdefgh", minLength = 0, maxLength = 32), ProbeValue.StrV("ab"), builderMax = 3))
         onNodeWithText("This parameter is set with brushes", substring = true).assertDoesNotExist()
 
-        onNodeWithContentDescription("Structure builder for s").performTouchInput {
+        onNodeWithContentDescription("Input editor for s").performTouchInput {
             val cx = 24.dp.toPx()
             val cy = 28.dp.toPx()
             down(Offset(cx, cy))
@@ -360,20 +360,20 @@ class BuilderUiTest {
         waitForIdle()
         assertEquals(ProbeValue.StrV("cb"), b.value)
 
-        onNodeWithContentDescription("Structure builder for s").performTouchInput { click(Offset(72.dp.toPx(), 28.dp.toPx())) }
+        onNodeWithContentDescription("Input editor for s").performTouchInput { click(Offset(72.dp.toPx(), 28.dp.toPx())) }
         waitForIdle()
         onNodeWithText("h").performClick()
         waitForIdle()
         assertEquals(ProbeValue.StrV("ch"), b.value)
         assertEquals(4, b.commits)
-        onNodeWithContentDescription("Structure builder for s").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2 characters: \"ch\""))
+        onNodeWithContentDescription("Input editor for s").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2 characters: \"ch\""))
     }
 
     @Test
     fun `a read-only string shows its letters without tail chips`() = runComposeUiTest {
         built(ParamUi("s", ParamType.StrP("abcdefgh", 0, 32), ProbeValue.StrV("ad"), builderMax = 10), enabled = false)
 
-        onNodeWithContentDescription("Structure builder for s").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2 characters: \"ad\""))
+        onNodeWithContentDescription("Input editor for s").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2 characters: \"ad\""))
         onNodeWithContentDescription("Add character").assertDoesNotExist()
         onNodeWithContentDescription("Remove last character").assertDoesNotExist()
     }

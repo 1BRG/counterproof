@@ -1,10 +1,16 @@
 package dev.counterproof.app.presentation.screens.bench
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -33,9 +39,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.counterproof.app.designsystem.components.ScreenWithToolbar
-import dev.counterproof.app.designsystem.generated.resources.UiRes
-import dev.counterproof.app.designsystem.generated.resources.ic_back
 import dev.counterproof.app.designsystem.theme.AppTheme
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.bench_empty_description
@@ -50,6 +53,7 @@ import dev.counterproof.app.presentation.components.common.benchKeyMap
 import dev.counterproof.app.presentation.components.replay.traceActionFor
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.navigation.CapsuleScreenRoute
+import dev.counterproof.app.presentation.navigation.DocketScreenRoute
 import dev.counterproof.app.presentation.navigation.LineageScreenRoute
 import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
 import dev.counterproof.app.presentation.navigation.LocalNavigator
@@ -134,7 +138,7 @@ fun BenchScreen(
                 val debrief = koinViewModel<DebriefViewModel>(key = "debrief:$sessionId", parameters = { parametersOf(sessionId) })
                 DebriefPanel(
                     viewModel = debrief,
-                    onClose = { viewModel.onUiEvent(BenchUiEvent.InspectorSelected(InspectorTab.Trace)) },
+                    onClose = { viewModel.onUiEvent(BenchUiEvent.InspectorSelected(InspectorTab.Moves)) },
                     windowClass = AppWindowClass.Compact, // the Inspector pane is narrow: one column
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -161,6 +165,7 @@ fun BenchScreen(
         onUiEvent = viewModel::onUiEvent,
         windowClass = windowClass,
         inspectorSlots = slots,
+        onOpenPuzzles = { navigator.switchToTab(DocketScreenRoute) },
     )
 
     debriefSheet?.let { sessionId ->
@@ -185,8 +190,8 @@ fun BenchScreen(
  * Pure overload for `@Preview`, store screenshots and headless UI tests. [windowClass] picks the layout
  * ([BenchCompact], [BenchMedium] or [BenchExpanded]); the keyboard map is installed on the root.
  *
- * The Bout reuses it as its content: [title] replaces the case title, [onBack] adds a back arrow, and [dockHeader]
- * (the opponent strip) is drawn in the dock above the probe history.
+ * The Bot Match reuses it as its content: [title] replaces the puzzle title, [onBack] adds a back arrow, and [dockHeader]
+ * (the opponent strip) is drawn under the header. [onOpenPuzzles] adds the `‹ Puzzles` shortcut to the header.
  */
 @Composable
 fun BenchScreen(
@@ -198,6 +203,7 @@ fun BenchScreen(
     title: String? = null,
     onBack: (() -> Unit)? = null,
     dockHeader: DockHeader? = null,
+    onOpenPuzzles: (() -> Unit)? = null,
 ) {
     val case = uiState.case
     if (case == null) {
@@ -220,24 +226,22 @@ fun BenchScreen(
     val textEntry = remember { TextEntryGate() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
+    val chrome = ArenaChrome(title = title, onBack = onBack, onOpenPuzzles = onOpenPuzzles)
     CompositionLocalProvider(LocalTextEntryGate provides textEntry) {
-        ScreenWithToolbar(
+        Box(
             modifier = modifier
+                .background(BenchTokens.Surface)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Vertical))
                 .focusRequester(focus)
                 .focusable()
                 .ghostTakeOver(active = uiState.ghost != null) { onUiEvent(BenchUiEvent.GhostSkipped) }
                 .benchKeyMap(textEntry) { action -> handleKey(action, state, windowClass, onUiEvent) },
-            title = title ?: case.title,
-            includeBottomInsets = true,
-            navigationIcon = if (onBack != null) UiRes.drawable.ic_back else null,
-            onNavigationIconClick = { onBack?.invoke() },
+            contentAlignment = Alignment.TopStart,
         ) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
-                when (windowClass) {
-                    AppWindowClass.Compact -> BenchCompact(uiState, onUiEvent, dockHeader = dockHeader)
-                    AppWindowClass.Medium -> BenchMedium(uiState, onUiEvent, dockHeader = dockHeader)
-                    AppWindowClass.Expanded -> BenchExpanded(uiState, onUiEvent, slots = inspectorSlots, dockHeader = dockHeader)
-                }
+            when (windowClass) {
+                AppWindowClass.Compact -> BenchCompact(uiState, onUiEvent, dockHeader = dockHeader, chrome = chrome)
+                AppWindowClass.Medium -> BenchMedium(uiState, onUiEvent, dockHeader = dockHeader, chrome = chrome)
+                AppWindowClass.Expanded -> BenchExpanded(uiState, onUiEvent, slots = inspectorSlots, dockHeader = dockHeader, chrome = chrome)
             }
         }
     }
@@ -306,7 +310,15 @@ private fun BenchScreenGaugePreview() {
     }
 }
 
-@Preview(widthDp = 1280, heightDp = 800)
+@Preview(widthDp = 720, heightDp = 900)
+@Composable
+private fun BenchScreenMediumPreview() {
+    AppTheme(isDarkMode = true) {
+        BenchScreen(uiState = BenchPreviewData.split, onUiEvent = {}, windowClass = AppWindowClass.Medium)
+    }
+}
+
+@Preview(widthDp = 1380, heightDp = 900)
 @Composable
 private fun BenchScreenExpandedPreview() {
     AppTheme(isDarkMode = true) {

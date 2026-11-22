@@ -77,7 +77,7 @@ class ReplayScreenUiTest {
             .assertIsDisplayed()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Step 4 of 8"))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo(4f, 0f..8f)))
-        onNodeWithText("Witness [0, 0] · minimal", substring = true).assertIsDisplayed()
+        onNodeWithText("Counterexample [0, 0] · minimal", substring = true).assertIsDisplayed()
         onNodeWithContentDescription("Suspect run = 1").assertIsDisplayed()
         onNodeWithContentDescription("Slice")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "on · 4 of 8 steps · 4 of 6 lines · inputs a.size, a[0], a[1]"))
@@ -87,8 +87,8 @@ class ReplayScreenUiTest {
     fun `transport, slice and jump controls dispatch their events`() = runComposeUiTest {
         val events = replay()
 
-        onAllNodesWithContentDescription("Toggle Slice").onFirst().performClick()
-        onNodeWithContentDescription("Jump to split").performClick()
+        onAllNodesWithContentDescription("Toggle Root Cause").onFirst().performClick()
+        onNodeWithContentDescription("Jump to the bug").performClick()
         onNodeWithContentDescription("Play").performClick()
         onNodeWithContentDescription("Step forward").performClick()
         onNodeWithContentDescription("Step back").performClick()
@@ -135,7 +135,7 @@ class ReplayScreenUiTest {
     fun `while loading the screen says so`() = runComposeUiTest {
         replay(ReplayPreviewData.loading)
 
-        onNodeWithText("Recording the witness…").assertIsDisplayed()
+        onNodeWithText("Recording the counterexample…").assertIsDisplayed()
     }
 
     @Test
@@ -143,16 +143,17 @@ class ReplayScreenUiTest {
         val events = mutableListOf<BenchUiEvent>()
         setContent {
             AppTheme(isDarkMode = true) {
-                BenchScreen(uiState = BenchPreviewData.split.copy(panel = BenchPanel.Trace), onUiEvent = { events += it }, windowClass = AppWindowClass.Compact)
+                BenchScreen(uiState = BenchPreviewData.split, onUiEvent = { events += it }, windowClass = AppWindowClass.Medium)
             }
         }
 
+        onNodeWithText("Replay").performClick()
         onNodeWithContentDescription("Execution lanes").assertIsDisplayed()
-        onNodeWithContentDescription("Jump to split").performScrollTo().performClick()
+        onNodeWithContentDescription("Jump to the bug").performScrollTo().performClick()
         onNodeWithText("Open full replay").performScrollTo().performClick()
 
         assertTrue(BenchUiEvent.TraceJumpToSplit in events)
-        assertTrue(BenchUiEvent.OpenReplay(AppWindowClass.Compact) in events)
+        assertTrue(BenchUiEvent.OpenReplay(AppWindowClass.Medium) in events)
     }
 
     @Test

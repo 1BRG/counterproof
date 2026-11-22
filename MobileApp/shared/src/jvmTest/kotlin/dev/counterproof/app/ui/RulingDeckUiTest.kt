@@ -134,13 +134,13 @@ class RulingDeckUiTest {
         val decisions = deck(two, two.copy(classId = 11), two.copy(classId = 12), two.copy(classId = 13), reduceMotion = true)
         onNodeWithText("Keep 2 (D)").performClick()
         waitForIdle()
-        onNodeWithText("Both acceptable (W)").performClick()
+        onNodeWithText("Both Valid (W)").performClick()
         waitForIdle()
         onNodeWithText("Neither (S)").performClick()
         waitForIdle()
         onNodeWithText("Neither, expected…").performClick()
         onNodeWithTag(RULING_EXPECTED_TAG).performTextInput("[[0, 2]]")
-        onNodeWithText("Rule neither").performClick()
+        onNodeWithText("Vote neither").performClick()
         waitForIdle()
 
         assertEquals(

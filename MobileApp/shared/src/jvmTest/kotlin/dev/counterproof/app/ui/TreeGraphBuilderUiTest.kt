@@ -58,7 +58,7 @@ class TreeGraphBuilderUiTest {
     private fun schemaParam(caseId: String): ParamSpec = runBlocking { CaseFixtures.loadSpec(caseId) }.manifest.schema.params.single()
 
     private fun ComposeUiTest.assertState(label: String, state: String) {
-        onNodeWithContentDescription("Structure builder for $label").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, state))
+        onNodeWithContentDescription("Input editor for $label").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, state))
     }
 
     /** A StructureBuilder over one parameter whose value follows `onChange`. */
@@ -145,7 +145,7 @@ class TreeGraphBuilderUiTest {
     @Test
     fun `dragging a tree node into empty space adds a child to it`() = runComposeUiTest {
         val t = tree(listOf(-1, 0, 0))
-        onNodeWithContentDescription("Structure builder for parent").performTouchInput {
+        onNodeWithContentDescription("Input editor for parent").performTouchInput {
             val from = treeNode(t.parent, 1)
             swipe(from, Offset(from.x, height / 2f), durationMillis = 200)
         }
@@ -158,7 +158,7 @@ class TreeGraphBuilderUiTest {
     @Test
     fun `dropping a tree node on another re-parents it and renumbers breadth-first`() = runComposeUiTest {
         val t = tree(listOf(-1, 0, 0, 1))
-        onNodeWithContentDescription("Structure builder for parent").performTouchInput {
+        onNodeWithContentDescription("Input editor for parent").performTouchInput {
             swipe(treeNode(t.parent, 3), treeNode(t.parent, 2), durationMillis = 200)
         }
         waitForIdle()
@@ -170,7 +170,7 @@ class TreeGraphBuilderUiTest {
     @Test
     fun `dropping a tree node into its own subtree changes nothing`() = runComposeUiTest {
         val t = tree(listOf(-1, 0, 1, 2))
-        onNodeWithContentDescription("Structure builder for parent").performTouchInput {
+        onNodeWithContentDescription("Input editor for parent").performTouchInput {
             swipe(treeNode(t.parent, 1), treeNode(t.parent, 3), durationMillis = 200)
         }
         waitForIdle()
@@ -182,7 +182,7 @@ class TreeGraphBuilderUiTest {
     @Test
     fun `the long-press menu deletes a tree node and lifts its children`() = runComposeUiTest {
         val t = tree(listOf(-1, 0, 0, 1))
-        onNodeWithContentDescription("Structure builder for parent").performTouchInput { longClick(treeNode(t.parent, 1)) }
+        onNodeWithContentDescription("Input editor for parent").performTouchInput { longClick(treeNode(t.parent, 1)) }
         waitForIdle()
         onNodeWithText("Delete node").performClick()
         waitForIdle()
@@ -259,7 +259,7 @@ class TreeGraphBuilderUiTest {
     @Test
     fun `a tap on empty canvas adds a node`() = runComposeUiTest {
         val g = graph(ProbeValue.GraphV(1, emptyList(), false))
-        onNodeWithContentDescription("Structure builder for g").performTouchInput {
+        onNodeWithContentDescription("Input editor for g").performTouchInput {
             click(Offset(GRAPH_PAD.toPx() + 4f, GRAPH_PAD.toPx() + 4f))
         }
         waitForIdle()
@@ -271,7 +271,7 @@ class TreeGraphBuilderUiTest {
     @Test
     fun `in Move mode dropping a node on another adds an edge`() = runComposeUiTest {
         val g = graph(ProbeValue.GraphV(2, emptyList(), false))
-        onNodeWithContentDescription("Structure builder for g").performTouchInput {
+        onNodeWithContentDescription("Input editor for g").performTouchInput {
             val layout = settled(g.graph)
             swipe(layout.at(0), layout.at(1), durationMillis = 250)
         }
@@ -287,7 +287,7 @@ class TreeGraphBuilderUiTest {
         val g = graph(ProbeValue.GraphV(3, emptyList(), true), type)
         onNodeWithText("Link").performClick()
         waitForIdle()
-        onNodeWithContentDescription("Structure builder for g").performTouchInput {
+        onNodeWithContentDescription("Input editor for g").performTouchInput {
             val layout = settled(g.graph)
             swipe(layout.at(2), layout.at(0), durationMillis = 250)
         }
@@ -304,7 +304,7 @@ class TreeGraphBuilderUiTest {
             val layout = settled(g.graph)
             click((layout.at(0) + layout.at(1)) / 2f)
         }
-        onNodeWithContentDescription("Structure builder for g").performTouchInput(tapEdge)
+        onNodeWithContentDescription("Input editor for g").performTouchInput(tapEdge)
         waitForIdle()
         onNodeWithText("Edit weight…").assertExists()
         onNodeWithText("Delete edge").performClick()
@@ -317,7 +317,7 @@ class TreeGraphBuilderUiTest {
     @Test
     fun `the node menu deletes a node with its edges`() = runComposeUiTest {
         val g = graph(ProbeValue.GraphV(3, listOf(EdgeV(0, 1), EdgeV(1, 2)), false))
-        onNodeWithContentDescription("Structure builder for g").performTouchInput { longClick(settled(g.graph).at(1)) }
+        onNodeWithContentDescription("Input editor for g").performTouchInput { longClick(settled(g.graph).at(1)) }
         waitForIdle()
         onNodeWithText("Delete node").performClick()
         waitForIdle()
@@ -351,7 +351,7 @@ class TreeGraphBuilderUiTest {
             }
         }
         waitForIdle()
-        onNodeWithContentDescription("Reduction theatre").assertExists()
+        onNodeWithContentDescription("Shrinking input").assertExists()
         assertState("parent", "3 nodes · height 2")
         onNodeWithText("+ Child").assertDoesNotExist()
 
@@ -411,7 +411,7 @@ class TreeGraphBuilderUiTest {
         }
         waitForIdle()
         var start = Offset.Zero
-        onNodeWithContentDescription("Structure builder for g").performTouchInput {
+        onNodeWithContentDescription("Input editor for g").performTouchInput {
             start = settled(g.graph).at(0)
             val centre = Offset(width / 2f, height / 2f)
             down(start)
@@ -423,10 +423,10 @@ class TreeGraphBuilderUiTest {
         waitForIdle()
         readOnly = false
         waitForIdle()
-        onNodeWithContentDescription("Structure builder for g").performTouchInput { up() }
+        onNodeWithContentDescription("Input editor for g").performTouchInput { up() }
         waitForIdle()
 
-        onNodeWithContentDescription("Structure builder for g").performTouchInput { longClick(start) }
+        onNodeWithContentDescription("Input editor for g").performTouchInput { longClick(start) }
         waitForIdle()
         onNodeWithText("Delete node").assertExists()
         onNodeWithText("Unpin").assertDoesNotExist()
@@ -450,7 +450,7 @@ class TreeGraphBuilderUiTest {
             }
         }
         waitForIdle()
-        val canvas = onNodeWithContentDescription("Structure builder for parent")
+        val canvas = onNodeWithContentDescription("Input editor for parent")
         val before = canvas.captureToImage().toPixelMap().buffer.copyOf()
         canvas.performTouchInput {
             val from = treeNode(t.parent, 2)

@@ -18,6 +18,7 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.counterproof.app.designsystem.theme.AppTheme
 import dev.counterproof.app.engine.probe.ParamType
@@ -65,6 +66,8 @@ fun StructureBuilder(
     reduction: ReductionUi? = null,
     reduceMotion: Boolean = false,
     enabled: Boolean = true,
+    editorHeight: Dp? = null,
+    showBrushes: Boolean = true,
 ) {
     if (params.isEmpty()) return
     val index = selected.coerceIn(0, params.lastIndex)
@@ -83,7 +86,7 @@ fun StructureBuilder(
             }
         }
         if (reduction != null) {
-            ReductionTheatre(reduction, param, index, reduceMotion = reduceMotion)
+            ReductionTheatre(reduction, param, index, reduceMotion = reduceMotion, height = editorHeight ?: 220.dp)
             return@Column
         }
         // One editor instance per parameter: two parameters of one type share a call site, and an editor's gesture
@@ -96,9 +99,10 @@ fun StructureBuilder(
                 reduceMotion = reduceMotion,
                 onChange = { onChange(index, it) },
                 onCommit = onCommit,
+                editorHeight = editorHeight,
             )
         }
-        BrushStrip(param.brushes, onBrush = { onBrush(index, it) }, enabled = enabled)
+        if (showBrushes) BrushStrip(param.brushes, onBrush = { onBrush(index, it) }, enabled = enabled)
     }
 }
 
@@ -110,7 +114,9 @@ private fun ParamEditor(
     reduceMotion: Boolean,
     onChange: (ProbeValue) -> Unit,
     onCommit: () -> Unit,
+    editorHeight: Dp? = null,
 ) {
+    val barsHeight = editorHeight ?: 220.dp
     when (val type = param.type) {
         is ParamType.IntArrP -> ArrayBarsEditor(
             values = longsOf(param.value).orEmpty(),
@@ -123,6 +129,7 @@ private fun ParamEditor(
             onCommit = onCommit,
             readOnly = readOnly,
             highlight = highlight,
+            height = barsHeight,
         )
 
         is ParamType.LongArrP -> ArrayBarsEditor(
@@ -136,6 +143,7 @@ private fun ParamEditor(
             onCommit = onCommit,
             readOnly = readOnly,
             highlight = highlight,
+            height = barsHeight,
         )
 
         is ParamType.IntP -> ScalarStepper(

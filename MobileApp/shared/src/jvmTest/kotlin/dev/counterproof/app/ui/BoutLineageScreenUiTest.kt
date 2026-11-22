@@ -73,12 +73,12 @@ class BoutLineageScreenUiTest {
         val events = bout(BoutPreviewData.live)
 
         onNodeWithContentDescription("Opponent")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Gradient probing · 7 probes · best 72%"))
-        onNodeWithText("Gradient · Rigor 1500").assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Gradient searching · 7 moves · best 72%"))
+        onNodeWithText("Gradient · Rating 1500").assertIsDisplayed()
         onNodeWithContentDescription("Opponent proximity").assertIsDisplayed()
         onNodeWithText("Forfeit").performClick()
         // The person's Bench still works underneath: a Run is a wrapped Bench event.
-        onNodeWithText("Run").performClick()
+        onNodeWithText("Run Input").performClick()
 
         assertEquals(BoutUiEvent.Forfeit, events.first())
         assertTrue(events.any { it == BoutUiEvent.Bench(BenchUiEvent.RunPressed) })
@@ -89,9 +89,9 @@ class BoutLineageScreenUiTest {
         val events = bout(BoutPreviewData.won)
 
         onNodeWithContentDescription("Bout result")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "You split first · You 3 probes · Gradient 7 probes · Rigor 1500 → 1611"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "You found the bug first · You 3 moves · Gradient 7 moves · Your Rating 1500 → 1611"))
         onNodeWithText("Forfeit").assertDoesNotExist()
-        onNodeWithText("Debrief").performClick()
+        onNodeWithText("Run Review").performClick()
         onNodeWithText("Leave").performClick()
 
         assertEquals(listOf(BoutUiEvent.OpenDebrief, BoutUiEvent.Back), events)
@@ -101,9 +101,9 @@ class BoutLineageScreenUiTest {
     fun `a lost bout on expanded names the prober and has no debrief without a session`() = runComposeUiTest {
         bout(BoutPreviewData.lost.copy(sessionId = null), AppWindowClass.Expanded)
 
-        onNodeWithText("Gradient split first").assertIsDisplayed()
-        // The Inspector has a "Debrief" tab too: the result's button is the one with the Button role.
-        onNode(hasText("Debrief") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)).assertIsNotEnabled()
+        onNodeWithText("Gradient found the bug first").assertIsDisplayed()
+        // The result's Run Review button is the one with the Button role.
+        onNode(hasText("Run Review") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)).assertIsNotEnabled()
     }
 
     @Test
@@ -111,11 +111,11 @@ class BoutLineageScreenUiTest {
         val events = lineage(LineagePreviewData.ladder)
 
         onNodeWithContentDescription("Lineage progress").assertIsDisplayed()
-        onNodeWithText("1 of 2 pairs separated").assertIsDisplayed()
+        onNodeWithText("1 of 2 pairs told apart").assertIsDisplayed()
         onNodeWithContentDescription("Pair 1")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "S1 zero seed → S2 prefix only · Separated by [-1]"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "S1 zero seed → S2 prefix only · Told apart by [-1]"))
         onNodeWithContentDescription("Pair 2").performScrollTo()
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "S2 prefix only → S3 Kadane · Not separated yet · On the Bench"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "S2 prefix only → S3 Kadane · Not told apart yet · Now playing"))
             .performClick()
 
         assertEquals(listOf<LineageUiEvent>(LineageUiEvent.PairSelected(1)), events)
@@ -134,9 +134,9 @@ class BoutLineageScreenUiTest {
         )
         val events = bench(state)
 
-        onNodeWithContentDescription("Lineage")
+        onNodeWithContentDescription("Version History")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Pair S2 prefix only → S3 Kadane"))
-        onNodeWithText("Open Lineage").performClick()
+        onNodeWithText("Open Version History").performClick()
 
         assertEquals(listOf<BenchUiEvent>(BenchUiEvent.OpenLineage), events)
     }

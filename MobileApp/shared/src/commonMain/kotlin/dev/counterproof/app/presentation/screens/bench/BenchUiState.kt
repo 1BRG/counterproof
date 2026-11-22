@@ -38,7 +38,7 @@ data class BenchUiState(
     val witness: WitnessUi? = null,
     val ghost: GhostUi? = null,
     val panel: BenchPanel = BenchPanel.Probe,
-    val inspector: InspectorTab = InspectorTab.Trace,
+    val inspector: InspectorTab = InspectorTab.Moves,
     val rigor: RatingUi = RatingUi(),
     val revealsLeft: Int = 1,
     val busy: BenchBusy = BenchBusy.Idle,
@@ -162,7 +162,19 @@ data class SplitUi(
         }
 }
 
-data class AttemptChipUi(val ordinal: Int, val grade: AttemptGrade?, val proximity: Float, val isCurrent: Boolean)
+/**
+ * One committed move: its grade (set once the puzzle concludes), its Eval Bar reading, and for the move log the input as
+ * Kotlin-like literals ([inputText], `[5, 1, 8]`) and whether it made the versions disagree ([split]).
+ */
+data class AttemptChipUi(
+    val ordinal: Int,
+    val grade: AttemptGrade?,
+    val proximity: Float,
+    val isCurrent: Boolean,
+    val inputText: String = "",
+    val split: Boolean = false,
+    val valid: Boolean = true,
+)
 
 /** A reduction in progress or just finished: the frame on screen and the one before it. */
 data class ReductionUi(
@@ -203,7 +215,11 @@ data class RatingUi(val rating: Int = 1500, val deviation: Int = 350)
 
 enum class BenchPanel { Source, Probe, Trace }
 
-enum class InspectorTab { Trace, Debrief, Rulings, Tunnel, Capsule }
+/**
+ * The Expanded right panel's tabs. [Moves] is the move log (the default during play); [Trace] is Replay, [Debrief] is Run
+ * Review, [Rulings] is Compare & Vote, [Tunnel] is the Speed Test and [Capsule] is the Proof Card.
+ */
+enum class InspectorTab { Moves, Trace, Debrief, Rulings, Tunnel, Capsule }
 
 enum class BenchBusy { Idle, Running, Reducing, Sealing }
 

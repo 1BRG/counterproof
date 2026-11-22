@@ -468,6 +468,6 @@ class BoutViewModel(
     private fun idle(): Boolean = bench.busy == BenchBusy.Idle
 
     private fun history(): List<AttemptChipUi> = controller?.attempts.orEmpty().map { a ->
-        AttemptChipUi(a.ordinal, AttemptGrade.fromName(a.grade), a.proximity, isCurrent = a.ordinal == currentOrdinal)
+        AttemptChipUi(a.ordinal, AttemptGrade.fromName(a.grade), a.proximity, isCurrent = a.ordinal == currentOrdinal, inputText = RunController.probeText(a.probe), split = a.split, valid = a.valid)
     }
 }

@@ -822,7 +822,7 @@ class BenchViewModel(
     }
 
     private fun history(o: OpenCase): List<AttemptChipUi> = o.controller.attempts.map { a ->
-        AttemptChipUi(a.ordinal, AttemptGrade.fromName(a.grade), a.proximity, isCurrent = a.ordinal == o.currentOrdinal)
+        AttemptChipUi(a.ordinal, AttemptGrade.fromName(a.grade), a.proximity, isCurrent = a.ordinal == o.currentOrdinal, inputText = RunController.probeText(a.probe), split = a.split, valid = a.valid)
     }
 
     companion object {

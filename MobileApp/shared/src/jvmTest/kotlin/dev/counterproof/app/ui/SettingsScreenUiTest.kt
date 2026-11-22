@@ -164,7 +164,7 @@ class SettingsScreenUiTest {
         onNodeWithText("Haptics").performScrollTo().performClick()
         onNodeWithText("Reduce motion").performScrollTo().performClick()
         onNodeWithContentDescription("More workers").performScrollTo().performClick()
-        onNodeWithContentDescription("Fuzz workers").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "4"))
+        onNodeWithContentDescription("Compare workers").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "4"))
         onNodeWithTag(SettingsTags.SEED_FIELD).performScrollTo().performTextInput("7")
 
         assertEquals(SettingsUiEvent.HapticsToggled(false), events[0])

@@ -1,8 +1,24 @@
+## Active Branch Directive (`code-arena`): Tactile Arena UI Overhaul
 
-# Counterproof — KMP Verification Bench
+This branch refactors the **presentation layer only** for 5-second clarity, guided by `blueprint/UI_CODE_ARENA_PLAN.md` and tracked across independent sessions in `PROGRESS_CODE_ARENA.md`. Use the `kmp-ui-craft` skill for all UI work on this branch.
 
-> **Counterproof** is a verification bench built on the Koko KMP Contest starter kit: build a structured probe, watch lanes of code run it, find the smallest input where they part ways, and seal the proof.
+### Hard Freeze Boundary
+- **READ-ONLY (DO NOT MODIFY):** `engine/`, `ai/`, `data/`, `domain/`, Room entities/DAOs, `files/corpus/`, `files/capsules/`, `Kite.VM_VERSION` (`1`), `corpusVersion` (`5`), and telemetry event schemas/keys.
+- **EDITABLE:** `presentation/`, `designsystem/`, `composeResources/values/strings.xml`, `composeResources/drawable/`, `shared/src/commonTest/.../presentation/`, and `shared/src/jvmTest/.../ui/`.
+- **Stable Internal Symbols:** Keep existing Navigation 3 route classes, ViewModel classes, and `AttemptGrade` enum identifiers intact so DI, navigation, and non-UI tests require zero churn. Refactor only layout hierarchy, visual tokens, composable structure, and user-facing copy.
 
+### Structural UI Laws & Banned Patterns
+1. **70% Hero Stage:** On `BenchScreen`, the interactive workspace (`StructureBuilder` / `ReductionTheatre`, or active mode canvas) must command ~65–70% of the viewport.
+2. **Unified Code + Input on Compact:** On phone portrait (`Compact`), NEVER separate Source Code and Input Builder into mutually exclusive `Source | Probe | Trace` tabs. Render a compact, 1-tap-expandable Code Plate (3–4 active lines + live `Buggy vs Expected` output pill) directly above the input workspace.
+3. **Vertical Proximity Rail:** Render `ProximityGauge` as a slim vertical meter (`18–22.dp` wide) pinned to the left edge of the input workspace, rising `0% -> 100%` with checkpoint ticks and flashing `Signal` (`#FF5A36`) on divergence.
+4. **3-Control Bottom Thumb Dock (Compact):** Keep the primary bottom dock to one calm row: `[Presets]` · `[Primary CTA: Test Input]` · `[Hint]`. Demote `Undo`/`Redo` to subtle inline builder header icons and move `Abandon`, `Replay`, `Shrink`, and `Share Proof` to overflow or post-solve Review.
+5. **2-Column Asymmetric Desktop Arena (`Expanded`):** Left/center main stage (~62%) stacks the full Code Plate over the Vertical Rail + Input Workspace + inline Presets. Right column (~38%) holds a tabbed `Moves | Review | Replay | Proof` panel (adapting cleanly for Compare & Vote and Speed Test cases).
+6. **Banned Patterns:** No nested cards inside cards; no decorative gradients/glows; max 1 filled primary CTA per screen; no 5–6 button horizontal toolbars on Compact; zero internal jargon in `strings.xml`.
+
+### Independent Session Handoff Rule
+- At the end of every phase, append a concise **Handoff Note** to `PROGRESS_CODE_ARENA.md` listing any newly created tokens, shared composables (with signatures), and semantic/label updates so the next fresh `/clear` session starts with zero ambiguity.
+
+---
 ## Project Overview & Target Scope
 
 - **Package**: `dev.counterproof.app` (refactored from `dev.counterproof.app` via `./scripts/refactor_package.sh --app-id dev.counterproof.app --app-name Counterproof`)

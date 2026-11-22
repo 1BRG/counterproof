@@ -831,7 +831,7 @@ class BenchViewModelTest {
         assertFalse(e.vm.uiState.value.isArbitrate)
         assertNull(e.holder.fuzzToggle.value)
         assertTrue(e.effects.none { it is BenchEffect.OpenRulings })
-        assertEquals(InspectorTab.Trace, e.vm.uiState.value.inspector)
+        assertEquals(InspectorTab.Moves, e.vm.uiState.value.inspector)
     }
 
     @Test
@@ -883,12 +883,12 @@ class BenchViewModelTest {
         advanceUntilIdle()
         assertFalse(e.vm.uiState.value.isStress)
         assertTrue(e.effects.none { it is BenchEffect.OpenTunnel })
-        assertEquals(InspectorTab.Trace, e.vm.uiState.value.inspector)
+        assertEquals(InspectorTab.Moves, e.vm.uiState.value.inspector)
 
         // A Tunnel request for this Refute case is not shown in the Bench's tab: the route is pushed instead.
         e.holder.inspect(InspectorRequest.Tunnel("longest-run"))
         advanceUntilIdle()
         assertEquals(listOf<BenchEffect>(BenchEffect.OpenTunnel("longest-run")), e.effects.filterIsInstance<BenchEffect.OpenTunnel>())
-        assertEquals(InspectorTab.Trace, e.vm.uiState.value.inspector)
+        assertEquals(InspectorTab.Moves, e.vm.uiState.value.inspector)
     }
 }

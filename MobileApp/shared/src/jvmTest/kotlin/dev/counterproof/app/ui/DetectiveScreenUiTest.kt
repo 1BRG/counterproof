@@ -73,7 +73,7 @@ class DetectiveScreenUiTest {
         val events = agentRun(AgentRunPreviewData.detectiveReport, AppWindowClass.Compact)
 
         onNodeWithContentDescription("Detective report").performScrollTo().assertIsDisplayed()
-        onNodeWithText("Root cause · lane 0, line 5").performScrollTo().assertIsDisplayed()
+        onNodeWithText("Root Cause · version 0, line 5").performScrollTo().assertIsDisplayed()
         onNodeWithText(report.summary).performScrollTo().assertIsDisplayed()
         onNodeWithText(report.suggestedFix).performScrollTo().assertIsDisplayed()
 

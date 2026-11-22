@@ -56,8 +56,8 @@ class DocketScreenUiTest {
         onNodeWithText("Arbitrate").performScrollTo().performClick()
         onNodeWithText("Overflow").performScrollTo().performClick()
         onNodeWithText("Solved").performScrollTo().performClick()
-        onNodeWithText("Sort: corpus").performScrollTo().performClick()
-        onNodeWithText("All families").performScrollTo().performClick()
+        onNodeWithText("Sort: default").performScrollTo().performClick()
+        onNodeWithText("All categories").performScrollTo().performClick()
         assertEquals(
             listOf(
                 DocketUiEvent.ClaimFilterChanged(ClaimFilter.Arbitrate),
@@ -94,12 +94,12 @@ class DocketScreenUiTest {
 
         onNodeWithContentDescription("Case preview").assertIsDisplayed()
         onNodeWithText("Return the length of the longest strictly increasing run.").assertIsDisplayed()
-        onNodeWithText("Par 5 probes").assertIsDisplayed()
+        onNodeWithText("Par 5 moves").assertIsDisplayed()
         onNodeWithContentDescription("Lane Reference").assert(state("Sealed"))
         onNodeWithContentDescription("Lane Suspect").assert(state("Open"))
 
         onNodeWithContentDescription("Case Fewest coins").performScrollTo().performClick()
-        onNodeWithText("Open on Bench").performScrollTo().performClick()
+        onNodeWithText("Play").performScrollTo().performClick()
         assertEquals(listOf(DocketUiEvent.CaseSelected("coins-greedy"), DocketUiEvent.CaseOpened("longest-run")), events)
     }
 
@@ -107,7 +107,7 @@ class DocketScreenUiTest {
     fun `an empty filtered list offers clear filters`() = runComposeUiTest {
         val events = docket(DocketPreviewData.filteredEmpty)
 
-        onNodeWithText("No case matches these filters.").assertIsDisplayed()
+        onNodeWithText("No puzzle matches these filters.").assertIsDisplayed()
         val clear = onAllNodesWithText("Clear filters")
         assertEquals(2, clear.fetchSemanticsNodes().size, "one in the chip row, one under the note")
         clear[1].performClick()
