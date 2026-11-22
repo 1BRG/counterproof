@@ -184,6 +184,14 @@ class LabViewModelTest {
     }
 
     @Test
+    fun `on the desktop OpenImport pushes Import and Thesis Export`() = runTest {
+        val e = env(isDesktop = true)
+        e.vm.onUiEvent(LabUiEvent.OpenImport)
+        advanceUntilIdle()
+        assertEquals(listOf<LabEffect>(LabEffect.OpenImport), e.effects)
+    }
+
+    @Test
     fun `events become navigation effects or messages`() = runTest {
         val e = env()
         e.vm.onUiEvent(LabUiEvent.OpenRun("bundled:a"))
@@ -200,14 +208,14 @@ class LabViewModelTest {
                 LabEffect.OpenSettings,
                 LabEffect.OpenFoundry,
                 LabEffect.OpenTelemetry,
-                LabEffect.Message(LabViewModel.IMPORT_NEXT),
             ),
             e.effects,
+            "Import is desktop only: nothing on Android",
         )
 
         e.vm.onUiEvent(LabUiEvent.StartAdversary("not-installed"))
         advanceUntilIdle()
-        assertEquals(6, e.effects.size, "an unknown case starts nothing")
+        assertEquals(5, e.effects.size, "an unknown case starts nothing")
         assertEquals(LabViewModel.PICK_A_CASE, e.state.message)
         e.vm.onUiEvent(LabUiEvent.MessageShown)
         advanceUntilIdle()

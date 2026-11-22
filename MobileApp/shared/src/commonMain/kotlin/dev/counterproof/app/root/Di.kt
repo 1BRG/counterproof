@@ -3,6 +3,7 @@ package dev.counterproof.app.root
 import dev.counterproof.app.ai.agents.AgentRunner
 import dev.counterproof.app.ai.provider.ExecutorFactory
 import dev.counterproof.app.data.BackgroundExecutor
+import dev.counterproof.app.data.corpus.CaseJsonImporter
 import dev.counterproof.app.data.corpus.CorpusInstaller
 import dev.counterproof.app.data.repository.AgentRunRepository
 import dev.counterproof.app.data.repository.BenchSessionHolder
@@ -22,7 +23,9 @@ import dev.counterproof.app.data.source.preferences.UserPreferences
 import dev.counterproof.app.data.source.preferences.UserPreferencesImpl
 import dev.counterproof.app.data.source.remote.HttpClientFactory
 import dev.counterproof.app.data.telemetry.TelemetryExporter
+import dev.counterproof.app.data.telemetry.TelemetryImporter
 import dev.counterproof.app.data.telemetry.TelemetryLogger
+import dev.counterproof.app.data.telemetry.ThesisSummary
 import dev.counterproof.app.domain.usecase.ArbitrateUseCase
 import dev.counterproof.app.domain.usecase.ClearUserDataUseCase
 import dev.counterproof.app.domain.usecase.ConcludeSessionUseCase
@@ -52,6 +55,7 @@ import dev.counterproof.app.presentation.screens.debrief.DebriefViewModel
 import dev.counterproof.app.presentation.screens.distill.DistillViewModel
 import dev.counterproof.app.presentation.screens.docket.DocketViewModel
 import dev.counterproof.app.presentation.screens.foundry.FoundryViewModel
+import dev.counterproof.app.presentation.screens.importdata.ImportDataViewModel
 import dev.counterproof.app.presentation.screens.lab.LabViewModel
 import dev.counterproof.app.presentation.screens.ledger.LedgerViewModel
 import dev.counterproof.app.presentation.screens.lineage.LineageViewModel
@@ -172,6 +176,18 @@ private val dataModule = module {
 
     // Bundled corpus
     single { CorpusInstaller(engine = get(), cases = get(), settings = get(), capsules = get(), agentRuns = get()) }
+
+    // Desktop Import & Thesis Export (blueprint Sections 5.3 and 5.4): datasets and telemetry exports are read in memory.
+    factory {
+        CaseJsonImporter(
+            engine = get(),
+            cases = get(),
+            engineDispatcher = Dispatchers.Default, // CPU-bound: every case compiles and runs its witnesses
+            telemetry = get(),
+        )
+    }
+    factory { TelemetryImporter(dao = get(), dispatcher = Dispatchers.Default, telemetry = get()) }
+    factory { ThesisSummary(telemetry = get(), cases = get(), localPlatform = capsulePlatformName(), dispatcher = Dispatchers.Default) }
 }
 
 // Use cases that coordinate two or more repositories with the engine. No pass-through use cases.
@@ -429,6 +445,9 @@ private val presentationModule = module {
         )
     }
     viewModel { TelemetryConsentViewModel(settings = get(), cases = get(), telemetry = get()) }
+
+    // Import & Thesis Export (desktop): case datasets, multi-device telemetry, the six thesis CSVs.
+    viewModel { ImportDataViewModel(caseImporter = get(), telemetryImporter = get(), summary = get(), telemetry = get()) }
 
     // Add new view models below — generate_screen.sh inserts here.
 }

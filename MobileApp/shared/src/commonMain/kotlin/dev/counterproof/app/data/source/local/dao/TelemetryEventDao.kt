@@ -35,6 +35,10 @@ interface TelemetryEventDao {
     @Query("SELECT COUNT(*) FROM telemetry_events WHERE exported = 0 AND importedFrom IS NULL")
     fun observePendingCount(): Flow<Int>
 
+    /** How many rows the desktop importer brought in (read-only; no schema change). */
+    @Query("SELECT COUNT(*) FROM telemetry_events WHERE importedFrom IS NOT NULL")
+    fun observeImportedCount(): Flow<Int>
+
     @Query("SELECT type AS type, COUNT(*) AS count FROM telemetry_events GROUP BY type ORDER BY type")
     suspend fun countByType(): List<TypeCountRow>
 

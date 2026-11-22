@@ -113,4 +113,9 @@ data object FoundryScreenRoute : ScreenRoute
 @SerialName("Telemetry")
 data object TelemetryScreenRoute : ScreenRoute
 
+/** Import & Thesis Export (desktop): case datasets, multi-device telemetry and the six thesis CSVs (pushed from the Lab). */
+@Serializable
+@SerialName("ImportData")
+data object ImportDataScreenRoute : ScreenRoute
+
 // Add new routes below — generate_screen.sh inserts here.

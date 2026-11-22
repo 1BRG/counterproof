@@ -49,6 +49,8 @@ class FakeTelemetryDao : TelemetryEventDao {
 
     override fun observePendingCount(): Flow<Int> = rows.map { all -> all.count { !it.exported && it.importedFrom == null } }
 
+    override fun observeImportedCount(): Flow<Int> = rows.map { all -> all.count { it.importedFrom != null } }
+
     override suspend fun countByType() = typeCounts(rows.value)
 
     override fun observeCountByType(): Flow<List<TypeCountRow>> = rows.map(::typeCounts)

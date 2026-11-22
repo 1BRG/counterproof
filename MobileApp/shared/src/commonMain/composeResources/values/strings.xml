@@ -599,4 +599,29 @@
     <string name="telemetry_consent_accept">Record my sessions</string>
     <string name="telemetry_consent_decline">Not now</string>
     <string name="telemetry_consent_later">You can change this any time in Lab → Telemetry.</string>
+
+    <!-- Import & Thesis Export (Epic 12B, desktop) -->
+    <string name="title_screen_import_data">Import &amp; Thesis Export</string>
+    <string name="import_desktop_only_title">Desktop only</string>
+    <string name="import_desktop_only_body">Importing case datasets and telemetry, and writing the thesis CSVs, run on the desktop app. Open Counterproof on a computer to use these tools.</string>
+    <string name="import_cases_title">Import cases (JSONL)</string>
+    <string name="import_cases_hint">One portable case per line: a case manifest with its contract and lane sources inline. A case is accepted when it compiles, has at most seven lanes and every stated witness splits. Accepted cases get the imp- prefix; the file itself is never copied.</string>
+    <string name="import_cases_pick">Choose a cases file…</string>
+    <string name="import_cases_working">Checking cases…</string>
+    <string name="import_cases_summary">%1$s: %2$d accepted · %3$d rejected</string>
+    <string name="import_cases_empty">No cases in this file.</string>
+    <string name="import_telemetry_title">Import telemetry (JSONL)</string>
+    <string name="import_telemetry_hint">Pick one or more exports from any device. Rows already stored (same participant and seq) count as duplicates. Imported rows are never exported again.</string>
+    <string name="import_telemetry_pick">Choose telemetry files…</string>
+    <string name="import_telemetry_working">Importing telemetry…</string>
+    <string name="import_telemetry_counts">%1$d accepted · %2$d duplicates · %3$d rejected</string>
+    <string name="import_telemetry_totals">Total: %1$d accepted · %2$d duplicates · %3$d rejected</string>
+    <string name="import_summary_title">Thesis summary (6 CSVs)</string>
+    <string name="import_summary_hint">Sessions, falsification by family, rulings, consensus quality, agents and reduction, built from every stored event, own and imported.</string>
+    <string name="import_summary_counts">%1$d own events · %2$d imported events</string>
+    <string name="import_summary_write">Write 6 CSVs to folder…</string>
+    <string name="import_summary_working">Writing the CSVs…</string>
+    <string name="import_summary_written">Wrote 6 CSVs to %1$s</string>
+    <string name="import_summary_rows">%1$d rows</string>
+    <string name="import_failed">Failed: %1$s</string>
 </resources>

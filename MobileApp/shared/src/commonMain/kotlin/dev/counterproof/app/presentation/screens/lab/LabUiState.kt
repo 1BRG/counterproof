@@ -93,5 +93,8 @@ sealed interface LabEffect {
 
     data object OpenTelemetry : LabEffect
 
+    /** Desktop only: push Import & Thesis Export. */
+    data object OpenImport : LabEffect
+
     data class Message(val text: String) : LabEffect
 }

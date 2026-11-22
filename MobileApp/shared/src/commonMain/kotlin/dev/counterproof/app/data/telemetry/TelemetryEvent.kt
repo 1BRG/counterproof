@@ -113,6 +113,47 @@ object TelemetryTime {
         return "${pad(y, 4)}${pad(m, 2)}${pad(d, 2)}-${pad(seconds / 3600, 2)}${pad(seconds / 60 % 60, 2)}"
     }
 
+    /**
+     * Parses an ISO-8601 UTC timestamp back to epoch millis: `2026-11-28T14:03:11Z`, with optional fractional seconds
+     * (`.5`, `.123`, extra digits truncated) and `Z`, `+00:00` or `-00:00` as the zone. Null for anything else
+     * (other offsets, out-of-range fields, a missing zone).
+     */
+    fun parseIsoUtc(text: String): Long? {
+        val match = ISO_UTC.matchEntire(text.trim()) ?: return null
+        val g = match.groupValues
+        val year = g[1].toLong()
+        val month = g[2].toLong()
+        val day = g[3].toLong()
+        val hour = g[4].toLong()
+        val minute = g[5].toLong()
+        val second = g[6].toLong()
+        if (month !in 1..12 || day < 1 || day > daysInMonth(year, month) || hour > 23 || minute > 59 || second > 59) return null
+        val millis = g[7].take(3).padEnd(3, '0').ifEmpty { "000" }.toLong()
+        val days = daysFromCivil(year, month, day)
+        return ((days * SECONDS_PER_DAY + hour * 3600 + minute * 60 + second) * MILLIS_PER_SECOND) + millis
+    }
+
+    private val ISO_UTC = Regex("""(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(?:Z|[+-]00:?00)""")
+
+    private fun isLeap(year: Long): Boolean = (year % 4 == 0L && year % 100 != 0L) || year % 400 == 0L
+
+    private fun daysInMonth(year: Long, month: Long): Long = when (month) {
+        2L -> if (isLeap(year)) 29 else 28
+        4L, 6L, 9L, 11L -> 30
+        else -> 31
+    }
+
+    /** Days since 1970-01-01 of a proleptic Gregorian date (Howard Hinnant's `days_from_civil`). */
+    internal fun daysFromCivil(year: Long, month: Long, day: Long): Long {
+        val y = if (month <= 2) year - 1 else year
+        val era = y.floorDiv(400)
+        val yoe = y - era * 400
+        val mp = if (month > 2) month - 3 else month + 9
+        val doy = (153 * mp + 2) / 5 + day - 1
+        val doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        return era * 146_097 + doe - 719_468
+    }
+
     /** The civil date of [epochMillis] and the seconds into that UTC day. */
     private fun split(epochMillis: Long): Pair<Triple<Long, Long, Long>, Long> {
         val totalSeconds = epochMillis.floorDiv(MILLIS_PER_SECOND)

@@ -112,7 +112,8 @@ object LabTags {
 
 /**
  * The Lab tab. [onOpenRun] and [onStartAdversary] push the agent run screen; [onOpenSettings] pushes Settings and
- * [onOpenFoundry] the Foundry, [onOpenTelemetry] the Telemetry screen. Tools that are not wired yet answer with a snackbar.
+ * [onOpenFoundry] the Foundry, [onOpenTelemetry] the Telemetry screen and [onOpenImport] (desktop only) Import & Thesis
+ * Export. Messages answer with a snackbar.
  */
 @Composable
 fun LabScreen(
@@ -123,9 +124,11 @@ fun LabScreen(
     onOpenFoundry: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenTelemetry: () -> Unit = {},
+    onOpenImport: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val openTelemetry by rememberUpdatedState(onOpenTelemetry)
+    val openImport by rememberUpdatedState(onOpenImport)
     val openFoundry by rememberUpdatedState(onOpenFoundry)
     val openRun by rememberUpdatedState(onOpenRun)
     val startAdversary by rememberUpdatedState(onStartAdversary)
@@ -138,6 +141,7 @@ fun LabScreen(
                 LabEffect.OpenSettings -> openSettings()
                 LabEffect.OpenFoundry -> openFoundry()
                 LabEffect.OpenTelemetry -> openTelemetry()
+                LabEffect.OpenImport -> openImport()
                 is LabEffect.Message -> AppGlobalUiState.showUiMessage(UiMessage.Message(effect.text))
             }
         }

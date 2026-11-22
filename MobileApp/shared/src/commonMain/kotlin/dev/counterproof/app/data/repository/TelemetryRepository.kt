@@ -25,6 +25,9 @@ class TelemetryRepository(
     /** This device's own rows not exported yet. */
     fun observePendingCount(): Flow<Int> = dao.observePendingCount()
 
+    /** Rows brought in by the desktop importer. */
+    fun observeImportedCount(): Flow<Int> = dao.observeImportedCount()
+
     /** Stored rows per event type, by type. */
     fun observeCountByType(): Flow<List<TelemetryTypeCount>> = dao.observeCountByType().map { rows -> rows.map { it.toModel() } }
 

@@ -32,6 +32,8 @@ import dev.counterproof.app.presentation.screens.docket.DocketScreen
 import dev.counterproof.app.presentation.screens.docket.DocketViewModel
 import dev.counterproof.app.presentation.screens.foundry.FoundryScreen
 import dev.counterproof.app.presentation.screens.foundry.FoundryViewModel
+import dev.counterproof.app.presentation.screens.importdata.ImportDataScreen
+import dev.counterproof.app.presentation.screens.importdata.ImportDataViewModel
 import dev.counterproof.app.presentation.screens.lab.LabScreen
 import dev.counterproof.app.presentation.screens.lab.LabViewModel
 import dev.counterproof.app.presentation.screens.ledger.LedgerScreen
@@ -168,6 +170,7 @@ private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
             onOpenSettings = { navigator.navigate(SettingsScreenRoute) },
             onOpenFoundry = { navigator.navigate(FoundryScreenRoute) },
             onOpenTelemetry = { navigator.navigate(TelemetryScreenRoute) },
+            onOpenImport = { navigator.navigate(ImportDataScreenRoute) },
         )
     }
 
@@ -255,6 +258,10 @@ private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
 
     entry<TelemetryScreenRoute> {
         TelemetryScreen(viewModel = koinViewModel<TelemetryViewModel>(), onBack = { navigator.goBack() })
+    }
+
+    entry<ImportDataScreenRoute> {
+        ImportDataScreen(viewModel = koinViewModel<ImportDataViewModel>(), onBack = { navigator.goBack() })
     }
 
     // Add new screen entries below — generate_screen.sh inserts here.
