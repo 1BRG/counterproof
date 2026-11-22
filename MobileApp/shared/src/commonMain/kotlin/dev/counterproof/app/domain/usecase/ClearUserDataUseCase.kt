@@ -4,6 +4,7 @@ import dev.counterproof.app.data.repository.BenchSessionHolder
 import dev.counterproof.app.data.repository.CaseRepository
 import dev.counterproof.app.data.repository.SettingsRepository
 import dev.counterproof.app.data.repository.UserDataRepository
+import dev.counterproof.app.data.telemetry.TelemetryLogger
 import dev.counterproof.app.domain.model.AppSettings
 import dev.counterproof.app.domain.model.CaseSource
 import dev.counterproof.app.domain.model.RatingSnapshot
@@ -28,6 +29,7 @@ class ClearUserDataUseCase(
     private val cases: CaseRepository,
     private val settings: SettingsRepository,
     private val benchSession: BenchSessionHolder,
+    private val telemetry: TelemetryLogger = TelemetryLogger.NoOp,
 ) {
     suspend operator fun invoke(): Result<ClearedUserData> = runCatchingResult {
         val removed = userData.clearUserData().getOrThrow()
@@ -42,6 +44,9 @@ class ClearUserDataUseCase(
             cases.updateResilience(case.id, fresh).getOrThrow()
         }
         settings.update { current -> AppSettings.Default.copy(corpusVersion = current.corpusVersion) }
+        // Recording is off now: drain the logger's queue and drop what it wrote after the wipe emptied the table (an
+        // event logged while the wipe ran would otherwise survive with the old participant id).
+        telemetry.purgeStored()
         benchSession.close()
         ClearedUserData(userCasesRemoved = removed, bundledCasesReset = bundled.size)
     }

@@ -188,4 +188,20 @@ class CaseJsonImporterTest {
         assertEquals(null, CaseJsonImporter.normalizedId("x".repeat(61)))
         assertEquals("imp-" + "x".repeat(60), CaseJsonImporter.normalizedId("x".repeat(60)))
     }
+
+    /**
+     * Audit of Epic 12: the byte order mark the importer strips was an empty string, so a dataset saved as "UTF-8 with
+     * BOM" (Windows editors) lost its first case as "not a portable case".
+     */
+    @Test
+    fun `a dataset with a UTF-8 byte order mark and CRLF line ends imports every line`() = runTest(timeout = 2.minutes) {
+        val e = env()
+        val run = CaseFixtures.loadSpec("longest-run")
+        val content = "\uFEFF" + portableLine(run) + "\r\n" + portableLine(run) { it.copy(id = "second") } + "\r\n"
+
+        val report = e.importer.import(content)
+
+        assertEquals(listOf(true, true), report.lines.map { it.accepted }, report.lines.toString())
+        assertEquals(listOf("imp-longest-run", "imp-second"), report.lines.map { it.caseId })
+    }
 }

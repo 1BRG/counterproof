@@ -47,9 +47,11 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.uuid.ExperimentalUuidApi
@@ -498,6 +500,8 @@ class ArbitrationSession internal constructor(
             }
             put("matchedTruth", ruling.matchedTruth)
             put("thinkMs", ruling.thinkMillis)
+            // Additive (Audit of Epic 12): the lanes this ruling struck, so a NEITHER with an expected output is exact.
+            putJsonArray("struckLanes") { for (lane in ruling.struckLanes) add(lane) }
         }
     }
 
@@ -535,6 +539,24 @@ class ArbitrationSession internal constructor(
         roomSessionId?.let { deps.sessions.finish(it, SessionOutcome.WITNESS, endedAt = deps.clock()).getOrThrow() }
         deps.cases.markClosed(caseId, deps.clock(), efficiency = null).getOrThrow()
         closedCase = true
+        roomSessionId?.let(::logConcluded)
         return true
+    }
+
+    /**
+     * `session.concluded` for the Room session this arbitration finished (once: [completed] guards it). An arbitration
+     * is never rated and has no graded probes, so only the outcome is set.
+     */
+    private fun logConcluded(sessionId: String) {
+        deps.telemetry.log(TelemetryEvents.SESSION_CONCLUDED, sessionId = sessionId, caseId = caseId) {
+            put("outcome", SessionOutcome.WITNESS.name)
+            put("score", null as Double?)
+            put("efficiency", null as Int?)
+            putJsonObject("gradeCounts") {}
+            put("ratingBefore", null as Double?)
+            put("ratingAfter", null as Double?)
+            put("resilienceBefore", null as Double?)
+            put("resilienceAfter", null as Double?)
+        }
     }
 }

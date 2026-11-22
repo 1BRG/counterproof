@@ -204,7 +204,7 @@ class CaseJsonImporter(
         const val IMPORTED_CORPUS_VERSION = 0
         private const val MAX_DIAGNOSTICS = 3
         private const val MAX_REASON = 200
-        private const val BOM = ""
+        private const val BOM = "\uFEFF"
         private val ID_PATTERN = Regex("[A-Za-z0-9._-]+")
 
         private val json: Json = Json(from = CaseJson.json) { ignoreUnknownKeys = true }

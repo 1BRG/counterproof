@@ -55,10 +55,12 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.AfterTest
@@ -270,7 +272,7 @@ class TelemetrySitesTest {
         h.logger.flush()
         val rulings = h.dao.payloads(TelemetryEvents.RULING_DECIDED)
         assertEquals(
-            setOf("questionIndex", "classKey", "partition", "representative", "decision", "chosenBlock", "majorityBlock", "agreedWithMajority", "guardFlags", "matchedTruth", "thinkMs"),
+            setOf("questionIndex", "classKey", "partition", "representative", "decision", "chosenBlock", "majorityBlock", "agreedWithMajority", "guardFlags", "matchedTruth", "thinkMs", "struckLanes"),
             rulings.first().keys,
         )
         assertEquals(listOf(1, 2), rulings.map { it.int("questionIndex") })
@@ -291,6 +293,35 @@ class TelemetrySitesTest {
         assertEquals(setOf("candidates", "obligations", "selected", "uncoverable"), distilled.keys)
         assertEquals(suite.suite.candidateCount, distilled.int("candidates"))
         assertEquals(suite.distilled.set.tests.size, distilled.int("selected"))
+    }
+
+    /**
+     * Audit of Epic 12: a completed arbitration finished its Room session without `session.concluded`, so no Arbitrate
+     * session ever reached `sessions.csv`; and `ruling.decided` did not say which lanes a NEITHER ruling with an
+     * expected output struck, so the summary counted the whole class.
+     */
+    @Test
+    fun `a completed arbitration logs session concluded once and every ruling the lanes it struck`() = runTest(timeout = 3.minutes) {
+        val h = optedIn()
+        val a = ArbitrateTestEnv(this, h.logger)
+        a.install(ArbitrateTestEnv.ANAGRAMS)
+        val session = a.open(ArbitrateTestEnv.ANAGRAMS)
+        val xor = session.awaitClass { open -> open.firstOrNull { it.partition.signature == "0,1,2|3" } }
+        session.rule(xor.id, ArbitrateDecision.Neither(xor.outputsByBlock[0])).getOrThrow()
+        val sum = session.awaitClass { open -> open.firstOrNull { it.partition.signature == "0,1|2" } }
+        assertTrue(session.rule(sum.id, ArbitrateDecision.Neither()).getOrThrow().closed)
+        session.concludeIfDone()
+        h.logger.flush()
+
+        assertEquals(listOf(listOf(3), listOf(0, 1, 2)), h.dao.payloads(TelemetryEvents.RULING_DECIDED).map { r -> r.getValue("struckLanes").jsonArray.map { it.jsonPrimitive.int } })
+        val concluded = h.dao.rowsOf(TelemetryEvents.SESSION_CONCLUDED).single()
+        assertEquals(session.sessionId, concluded.sessionId)
+        assertEquals(ArbitrateTestEnv.ANAGRAMS, concluded.caseId)
+        val payload = h.single(TelemetryEvents.SESSION_CONCLUDED)
+        assertEquals(setOf("outcome", "score", "efficiency", "gradeCounts", "ratingBefore", "ratingAfter", "resilienceBefore", "resilienceAfter"), payload.keys)
+        assertEquals("WITNESS", payload.str("outcome"))
+        assertEquals(JsonNull, payload.getValue("score"))
+        assertEquals(TelemetryEvents.SESSION_CONCLUDED, h.dao.types.last(), "logged after the last ruling")
     }
 
     @Test
@@ -462,6 +493,14 @@ class TelemetrySitesTest {
         assertEquals(JsonPrimitive(null as Boolean?), agentRuns.first().getValue("replayVerified"))
         assertTrue(agentRuns.last().bool("replayVerified"))
         assertEquals(6, agentRuns.first().int("llmCalls"))
+        // Audit of Epic 12: each execution tags its tool calls and its run with one id of its own, so the thesis
+        // summary never counts a cancelled run's (or a replay's) calls toward another run.
+        val toolRows = h.dao.rowsOf(TelemetryEvents.AGENT_TOOL)
+        val runRows = h.dao.rowsOf(TelemetryEvents.AGENT_RUN)
+        val liveTag = assertNotNull(runRows.first().sessionId)
+        val replayTag = assertNotNull(runRows.last().sessionId)
+        assertTrue(liveTag != replayTag, "a replay is its own execution")
+        assertEquals(List(5) { liveTag } + List(5) { replayTag }, toolRows.map { it.sessionId })
         assertEquals(ModelCatalog.defaultModelId(AiProviderKind.ANTHROPIC), agentRuns.first().str("model"))
 
         val text = h.exporter().build(onlyPending = false).text

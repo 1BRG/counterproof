@@ -80,6 +80,7 @@ import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
 import io.github.vinceglb.filekit.div
 import io.github.vinceglb.filekit.name
 import io.github.vinceglb.filekit.readString
+import io.github.vinceglb.filekit.size
 import io.github.vinceglb.filekit.writeString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -104,7 +105,8 @@ object ImportDataTags {
 
 /**
  * The pushed Import & Thesis Export route: the ViewModel plus FileKit 0.15's pickers (a `.jsonl` file, several `.jsonl`
- * files, a folder). Picked files are read in memory and handed to the ViewModel; the folder becomes a [SummaryWriter].
+ * files, a folder). Picked files are read in memory and handed to the ViewModel (a file over
+ * [ImportDataViewModel.MAX_IMPORT_CHARS] bytes is refused unread); the folder becomes a [SummaryWriter].
  */
 @Composable
 fun ImportDataScreen(
@@ -119,10 +121,16 @@ fun ImportDataScreen(
 
     fun readFailed(e: Exception) = viewModel.onUiEvent(ImportDataUiEvent.ReadFailed(e.message ?: e::class.simpleName.orEmpty()))
 
+    // Both importers hold a whole file in memory: a file over the cap is refused before it is read.
+    suspend fun tooLarge(file: PlatformFile): Boolean = (file.size() > ImportDataViewModel.MAX_IMPORT_CHARS).also { over ->
+        if (over) viewModel.onUiEvent(ImportDataUiEvent.ReadFailed(ImportDataViewModel.tooLarge(file.name)))
+    }
+
     val casePicker = rememberFilePickerLauncher(type = jsonl) { file: PlatformFile? ->
         if (file != null) {
             scope.launch {
                 try {
+                    if (tooLarge(file)) return@launch
                     val text = file.readString()
                     viewModel.onUiEvent(ImportDataUiEvent.ImportCases(file.name, text))
                 } catch (e: CancellationException) {
@@ -137,6 +145,7 @@ fun ImportDataScreen(
         if (!files.isNullOrEmpty()) {
             scope.launch {
                 try {
+                    if (files.any { tooLarge(it) }) return@launch
                     val inputs = files.map { ImportFileInput(it.name, it.readString()) }
                     viewModel.onUiEvent(ImportDataUiEvent.ImportTelemetry(inputs))
                 } catch (e: CancellationException) {

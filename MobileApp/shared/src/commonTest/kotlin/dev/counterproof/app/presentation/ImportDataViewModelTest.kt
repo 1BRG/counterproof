@@ -61,7 +61,7 @@ class ImportDataViewModelTest {
         val state: ImportDataUiState get() = vm.uiState.value
     }
 
-    private suspend fun TestScope.env(isDesktop: Boolean = true): Env {
+    private suspend fun TestScope.env(isDesktop: Boolean = true, maxImportChars: Int = ImportDataViewModel.MAX_IMPORT_CHARS): Env {
         val settings = SettingsRepository(FakeUserPreferences(), backgroundScope)
         runCurrent()
         val h = TelemetryHarness(settings, backgroundScope)
@@ -73,6 +73,7 @@ class ImportDataViewModelTest {
             summary = ThesisSummary(repository, cases, localPlatform = "desktop-jvm", dispatcher = main),
             telemetry = repository,
             isDesktop = isDesktop,
+            maxImportChars = maxImportChars,
         )
         advanceUntilIdle()
         return Env(vm, h, cases)
@@ -182,5 +183,28 @@ class ImportDataViewModelTest {
         e.vm.onUiEvent(ImportDataUiEvent.ReadFailed("access denied"))
         assertEquals("${ImportDataViewModel.READ_FAILED}: access denied", e.state.message)
         assertEquals(CaseImportState.Idle, e.state.caseResult)
+    }
+
+    /**
+     * Audit of Epic 12: both importers read whole files in memory. A file over the cap is refused with a readable reason
+     * before any parsing, and the screen is free again. Before the fix any size was imported.
+     */
+    @Test
+    fun `a file over the import cap is refused with a readable reason`() = runTest {
+        val e = env(maxImportChars = 64)
+        val line = portableLine(CaseFixtures.loadSpec("longest-run"))
+        e.vm.onUiEvent(ImportDataUiEvent.ImportCases("big.jsonl", line))
+        advanceUntilIdle()
+        assertEquals(CaseImportState.Failed(ImportDataViewModel.tooLarge("big.jsonl", 64)), e.state.caseResult)
+        assertEquals("big.jsonl is larger than the import limit of 64 characters", ImportDataViewModel.tooLarge("big.jsonl", 64))
+        assertTrue(e.cases.getAll().getOrThrow().isEmpty(), "nothing parsed or installed")
+
+        val ok = ImportFileInput("small.jsonl", envelopeLine(1, "p", TelemetryEvents.CONSENT_CHANGED).take(10))
+        e.vm.onUiEvent(ImportDataUiEvent.ImportTelemetry(listOf(ok, ImportFileInput("huge.jsonl", "x".repeat(65)))))
+        advanceUntilIdle()
+        assertEquals(TelemetryImportState.Failed(ImportDataViewModel.tooLarge("huge.jsonl", 64)), e.state.telemetryResult)
+        assertTrue(e.h.dao.rows.value.isEmpty())
+        assertTrue(e.state.canAct)
+        assertEquals("16 MB", ImportDataViewModel.sizeLabel(ImportDataViewModel.MAX_IMPORT_CHARS))
     }
 }

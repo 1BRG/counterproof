@@ -3,12 +3,14 @@ package dev.counterproof.app.data.telemetry
 import dev.counterproof.app.data.repository.CaseRepository
 import dev.counterproof.app.data.repository.TelemetryRepository
 import dev.counterproof.app.domain.model.TelemetryRecord
+import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.engine.probe.Probe
 import dev.counterproof.app.engine.probe.ProbeJson
 import dev.counterproof.app.engine.probe.ProbeSize
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -45,15 +47,18 @@ data class ThesisCaseFacts(val claim: String, val family: String, val laneTruth:
  * Each row's participant is the envelope's; its platform is the source platform of an imported row, else
  * [localPlatform]; its `seq` is the source `seq` of an imported row, else the local one.
  *
- * - `sessions.csv`: one row per `session.concluded` (human Bench, Tunnel and Bout sessions). `claim` and `family` come from
+ * - `sessions.csv`: one row per `session.concluded` (Bench, Tunnel, Bout and Arbitrate sessions). `claim` and `family` come from
  *   the participant's `case.opened` of that case, else anyone's, else the local case; `probesTotal`, `probesValid`,
  *   `elapsedMs` and `witnessElements` from the session's first `witness.found` (counts fall back to its
  *   `probe.committed` rows); `minimalElements` is the `toElements` of its last `reduce.completed`.
  * - `falsification_by_family.csv`: attempts per `(family, actor)`. Humans (`human`) are the `session.concluded` rows
- *   (found = outcome `WITNESS`, probes = `probesTotal`); probers (their id) the `prober.session` rows; agents
- *   (`adversary:<model>`) the **live** Adversary `agent.run` rows only (`replay = false`; a replay re-runs a recording
- *   and would count the same attempt twice), found = outcome `WITNESS`, probes = the `run_probe` `agent.tool` calls of
- *   the participant on that case since its previous `agent.run`, else `toolCalls`. `successRate` = found / attempts;
+ *   (found = outcome `WITNESS`, probes = `probesTotal`) except arbitrations (claim `ARBITRATE`, or a session with a
+ *   `ruling.decided`): a ruling is not a falsification attempt, and consensus_quality measures it. Probers (their id)
+ *   are the `prober.session` rows; agents (`adversary:<model>`) the **live** Adversary `agent.run` rows only
+ *   (`replay = false`; a replay re-runs a recording and would count the same attempt twice), found = outcome
+ *   `WITNESS`, probes = the `run_probe` `agent.tool` calls of that execution (same participant and `session` tag),
+ *   else `toolCalls`. Rows exported before the tag existed fall back to the untagged `run_probe` calls of the
+ *   participant on that case since its previous untagged `agent.run`. `successRate` = found / attempts;
  *   `medianProbes` is the median probes of the attempts that found a witness (midpoint average for an even count,
  *   empty when none did). Family `unknown` when no source names it. Ordered by family, then human, probers, agents,
  *   then actor.
@@ -64,8 +69,9 @@ data class ThesisCaseFacts(val claim: String, val family: String, val laneTruth:
  *   correct when it holds every correct lane of the class (no correct lane in the class: never); without it, a BLOCK
  *   ruling that agreed with the majority has the majority's correctness (`matchedTruth`), and a correct BLOCK ruling
  *   against the majority proves the majority wrong; anything else is unknown. `lanesStruckCorrectly` sums over
- *   participants the distinct wrong lanes they struck: a BLOCK ruling strikes the class lanes outside the chosen block,
- *   NEITHER the whole class (the payload has no expected output), BOTH none, and `guard.violation` its `lane`; with the
+ *   participants the distinct wrong lanes they struck: a ruling's `struckLanes`; for rows exported before that field,
+ *   a BLOCK ruling strikes the class lanes outside the chosen block, NEITHER the whole class, BOTH none. A
+ *   `guard.violation` strikes its `lane` (a lane struck twice counts once); with the
  *   local truth a lane counts when `truthCorrect == false`, without it every lane struck by a ruling that matched the
  *   truth counts (guard strikes need the truth).
  * - `agents.csv`: one row per `agent.run` (every agent, live and replay).
@@ -224,7 +230,7 @@ class ThesisSummary(
         }
     }
 
-    private class SessionRow(val cells: List<String>, val family: String, val found: Boolean, val probesTotal: Int)
+    private class SessionRow(val cells: List<String>, val family: String, val found: Boolean, val probesTotal: Int, val arbitration: Boolean)
 
     private class Attempt(val family: String, val actor: String, val rank: Int, val found: Boolean, val probes: Int?)
 
@@ -284,19 +290,29 @@ class ThesisSummary(
                     family = family,
                     found = outcome == WITNESS,
                     probesTotal = total,
+                    arbitration = claim == ClaimKind.ARBITRATE.name || group.any { it.type == TelemetryEvents.RULING_DECIDED },
                 )
             }
         }
 
         private fun familyOf(participant: String, caseId: String): String = caseInfo(participant, caseId).second.ifEmpty { UNKNOWN_FAMILY }
 
-        /** The `run_probe` calls before each `agent.run`, per participant and case; null when no tool call was logged. */
+        /**
+         * The `run_probe` calls of each `agent.run`: those of its execution tag (`session`), else (older exports) the
+         * untagged calls of the participant on that case since the previous untagged run. Null when no call was logged.
+         */
         private fun agentProbes(): Map<Event, Int?> {
             val result = HashMap<Event, Int?>()
+            val tagged = events.filter { it.type == TelemetryEvents.AGENT_TOOL && it.record.sessionId != null }.groupBy { it.participant to it.record.sessionId }
             for ((_, mine) in events.groupBy { it.participant }) {
                 val probes = HashMap<String, Int>()
                 val logged = HashSet<String>()
                 for (e in mine) {
+                    val tag = e.record.sessionId
+                    if (tag != null) {
+                        if (e.type == TelemetryEvents.AGENT_RUN) result[e] = tagged[e.participant to tag]?.count { it.text("tool") == RUN_PROBE }
+                        continue
+                    }
                     when (e.type) {
                         TelemetryEvents.AGENT_TOOL -> {
                             logged += e.caseId
@@ -316,7 +332,7 @@ class ThesisSummary(
 
         fun falsification(): List<List<String>> {
             val attempts = ArrayList<Attempt>()
-            for (s in sessions()) attempts += Attempt(s.family.ifEmpty { UNKNOWN_FAMILY }, HUMAN, 0, s.found, s.probesTotal)
+            for (s in sessions()) if (!s.arbitration) attempts += Attempt(s.family.ifEmpty { UNKNOWN_FAMILY }, HUMAN, 0, s.found, s.probesTotal)
             for (p in of(TelemetryEvents.PROBER_SESSION)) {
                 attempts += Attempt(familyOf(p.participant, p.caseId), p.text("prober").ifEmpty { "prober" }, 1, p.bool("found") == true, p.int("probes"))
             }
@@ -356,8 +372,9 @@ class ThesisSummary(
             }
         }
 
-        /** The lanes ruling [r] struck within its class. */
+        /** The lanes ruling [r] struck: its `struckLanes`, else (older exports) read from its class and decision. */
         private fun struckBy(r: Event): Set<Int> {
+            (r.data["struckLanes"] as? JsonArray)?.let { lanes -> return lanes.mapNotNullTo(HashSet()) { (it as? JsonPrimitive)?.intOrNull } }
             val blocks = parsePartition(r.text("partition"))
             return when (r.text("decision")) {
                 "BLOCK" -> {

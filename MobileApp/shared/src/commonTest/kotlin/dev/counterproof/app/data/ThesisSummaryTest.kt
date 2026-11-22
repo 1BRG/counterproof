@@ -268,4 +268,83 @@ class ThesisSummaryTest {
         assertEquals(listOf(listOf(0, 1), listOf(2)), ThesisSummary.parsePartition("0,1|2"))
         assertEquals(emptyList(), ThesisSummary.parsePartition("0,x|2"))
     }
+
+    // ── Audit of Epic 12 ──────────────────────────────────────────────────────
+
+    /**
+     * Audit of Epic 12: an agent run that was cancelled (or failed before any turn was stored) logs its `agent.tool`
+     * calls but no `agent.run`. Before the fix those calls were counted as the next live Adversary run's probes.
+     */
+    @Test
+    fun `a run's probes are its own tool calls, never those of a cancelled run before it`() {
+        val rows = listOf(
+            record(1, "dan", TelemetryEvents.CASE_OPENED, case = "longest-run") {
+                put("claim", "REFUTE")
+                put("family", "duplicates")
+            },
+            record(2, "dan", TelemetryEvents.AGENT_TOOL, case = "longest-run", session = "run-a") { put("tool", "run_probe") },
+            record(3, "dan", TelemetryEvents.AGENT_TOOL, case = "longest-run", session = "run-a") { put("tool", "run_probe") },
+            record(4, "dan", TelemetryEvents.AGENT_TOOL, case = "longest-run", session = "run-a") { put("tool", "run_probe") },
+            record(5, "dan", TelemetryEvents.AGENT_TOOL, case = "longest-run", session = "run-b") { put("tool", "run_probe") },
+            record(6, "dan", TelemetryEvents.AGENT_TOOL, case = "longest-run", session = "run-b") { put("tool", "submit_witness") },
+            record(7, "dan", TelemetryEvents.AGENT_RUN, case = "longest-run", session = "run-b") { agentRun("adversary", "anthropic", "m", replay = false, "WITNESS") },
+        )
+        assertEquals(
+            "family,actor,attempts,found,successRate,medianProbes\nduplicates,adversary:m,1,1,1,1\n",
+            ThesisSummary.summarize(rows, emptyMap(), "desktop-jvm").files.getValue(ThesisSummary.FALSIFICATION),
+        )
+    }
+
+    /**
+     * Audit of Epic 12: a NEITHER ruling with an expected output strikes only the blocks whose output differs from it.
+     * Before `ruling.decided` carried `struckLanes`, the summary counted the whole class as struck. Rows exported before
+     * the field existed keep the old reading.
+     */
+    @Test
+    fun `lanes struck correctly count only the lanes a ruling struck`() {
+        fun neither(seq: Long, case: String, partition: String, struck: List<Int>?) = record(seq, "erin", TelemetryEvents.RULING_DECIDED, case = case, session = "r$seq") {
+            ruling(1, "k", partition, "NEITHER", chosen = null, majority = 1, matched = true, thinkMs = 100)
+            if (struck != null) put("struckLanes", kotlinx.serialization.json.JsonArray(struck.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+        }
+        val rows = listOf(
+            // No local truth: lanes struck by a ruling that matched the truth count; the expected output kept lanes 1, 2.
+            neither(1, "imp-x", "0|1,2", struck = listOf(0)),
+            // An older export without struckLanes: NEITHER still reads as the whole class.
+            neither(2, "legacy", "0|1", struck = null),
+            // Local truth: lane 2 is wrong but the expected output kept it, so only lane 0 was struck correctly.
+            neither(3, "local", "0|1,2", struck = listOf(0)),
+        )
+        val facts = mapOf("local" to ThesisCaseFacts("ARBITRATE", "spec-ambiguity", mapOf(0 to false, 1 to true, 2 to false)))
+        assertEquals(
+            """
+            case,questionsAsked,majorityCorrectRate,humanCorrectRate,lanesStruckCorrectly
+            imp-x,1,,1,1
+            legacy,1,,1,2
+            local,1,1,1,1
+
+            """.trimIndent(),
+            ThesisSummary.summarize(rows, facts, "desktop-jvm").files.getValue(ThesisSummary.CONSENSUS),
+        )
+    }
+
+    /**
+     * Audit of Epic 12: a completed arbitration now logs `session.concluded`, so it is a row of `sessions.csv`; it rules
+     * rather than falsifies, so it is never a human attempt in `falsification_by_family.csv`.
+     */
+    @Test
+    fun `an arbitration session is a session but not a falsification attempt`() {
+        val rows = listOf(
+            record(1, "fay", TelemetryEvents.RULING_DECIDED, case = "merge-intervals", session = "a1") {
+                ruling(1, "k", "0,1,2|3", "BLOCK", chosen = 0, majority = 0, matched = true, thinkMs = 100)
+            },
+            record(2, "fay", TelemetryEvents.SESSION_CONCLUDED, case = "merge-intervals", session = "a1") { put("outcome", "WITNESS") },
+            // Another participant's arbitration of a case nobody opened on the Bench and with no ruling logged (all
+            // lanes struck by a guard): its claim comes from the local case.
+            record(1, "gus", TelemetryEvents.SESSION_CONCLUDED, case = "merge-intervals", session = "a2") { put("outcome", "WITNESS") },
+        )
+        val out = ThesisSummary.summarize(rows, facts, "desktop-jvm")
+        assertEquals(2, out.rowCounts.getValue(ThesisSummary.SESSIONS))
+        assertTrue(out.files.getValue(ThesisSummary.SESSIONS).contains("fay,desktop-jvm,merge-intervals,ARBITRATE,spec-ambiguity,WITNESS,0,0,,,,\n"))
+        assertEquals(0, out.rowCounts.getValue(ThesisSummary.FALSIFICATION), out.files.getValue(ThesisSummary.FALSIFICATION))
+    }
 }

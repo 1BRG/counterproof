@@ -135,6 +135,16 @@ class TelemetryLogger private constructor(private val sink: Sink?) {
         sink?.inFlight?.first { it <= 0 }
     }
 
+    /**
+     * Waits for every queued event to be written, then deletes every stored event (own and imported). Clear user data
+     * calls it once recording has stopped, so no event logged before (or during) the wipe is written after it.
+     */
+    suspend fun purgeStored() {
+        val s = sink ?: return
+        flush()
+        s.dao.deleteAll()
+    }
+
     private fun records(settings: AppSettings): Boolean = settings.telemetryOptIn && settings.participantId.isNotBlank()
 
     companion object {

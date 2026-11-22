@@ -105,6 +105,8 @@ class AgentRunner(
     private val replayPaceMs: Long = ReplayPromptExecutor.DEFAULT_PACE_MS,
     private val budgetFactory: () -> AgentBudget = { AgentBudget() },
     private val telemetry: TelemetryLogger = TelemetryLogger.NoOp,
+    /** A fresh id per execution (live or replay) for its `agent.tool` and `agent.run` events; never a stored id. */
+    private val telemetryTag: () -> String = { Uuid.random().toString() },
 ) {
     fun run(request: AgentRequest): Flow<AgentEvent> = channelFlow {
         val sink: (AgentEvent) -> Unit = { trySend(it) }
@@ -145,7 +147,8 @@ class AgentRunner(
             null
         }
         val deidentifier = if (recording.deidentified) deidentifierFor(spec) else null
-        val ws = AgentWorkspace(engine, case, budgetFactory(), deidentifier, WorkspaceMode.Replay(recording), sink).withToolTelemetry()
+        val tag = telemetryTag()
+        val ws = AgentWorkspace(engine, case, budgetFactory(), deidentifier, WorkspaceMode.Replay(recording), sink).withToolTelemetry(tag)
         ws.forensic = forensic
         val agentName = if (kind == AgentKind.DETECTIVE) DetectiveAgent.NAME else AdversaryAgent.NAME
         sink(AgentEvent.Started(agentName, recording.provider, recording.model, replay = true))
@@ -157,7 +160,7 @@ class AgentRunner(
             AdversaryAgent.build(executor, ModelCatalog.REPLAY_MODEL, ws)
         }
         val done = { if (kind == AgentKind.DETECTIVE) ws.report != null else ws.acceptedWitness != null }
-        playReplay(run, recording, kind, ws, executor, agent, done, sink)
+        playReplay(run, recording, kind, ws, executor, agent, done, sink, tag)
     }
 
     /**
@@ -170,13 +173,14 @@ class AgentRunner(
             is CompileOutcome.Failure -> return sink(AgentEvent.Failed(contractFailure(draft)))
             is CompileOutcome.Success -> draft.case
         }
-        val ws = AgentWorkspace(engine, case, budgetFactory(), deidentifier = null, mode = WorkspaceMode.Replay(recording), emit = sink).withToolTelemetry()
+        val tag = telemetryTag()
+        val ws = AgentWorkspace(engine, case, budgetFactory(), deidentifier = null, mode = WorkspaceMode.Replay(recording), emit = sink).withToolTelemetry(tag)
         ws.requestedVariants = seed.count
         ws.expectedReturnType = seed.returnType
         sink(AgentEvent.Started(FoundryAgent.NAME, recording.provider, recording.model, replay = true))
         val executor = ReplayPromptExecutor(recording, ws, replayPaceMs)
         val agent = FoundryAgent.build(executor, ModelCatalog.REPLAY_MODEL, ws)
-        playReplay(run, recording, AgentKind.FOUNDRY, ws, executor, agent, { ws.variants.size >= seed.count }, sink)
+        playReplay(run, recording, AgentKind.FOUNDRY, ws, executor, agent, { ws.variants.size >= seed.count }, sink, tag)
     }
 
     /** Runs a replay [agent] to its end, stores the verdict on [run] and reports [AgentEvent.Finished]. */
@@ -189,6 +193,7 @@ class AgentRunner(
         agent: GraphAIAgent<String, String>,
         done: () -> Boolean,
         sink: (AgentEvent) -> Unit,
+        tag: String,
     ) {
         val startedAt = clock()
         val outcome = try {
@@ -221,6 +226,7 @@ class AgentRunner(
             ),
             kind = kind,
             replay = true,
+            tag = tag,
         )
         sink(AgentEvent.Finished(outcome.name, run.id, ws.reproducedCount, ws.toolOrdinal))
     }
@@ -250,7 +256,8 @@ class AgentRunner(
 
         try {
             val deidentifier = if (Deidentifier.enabledFor(config, app.ai.deidentify)) deidentifierFor(spec) else null
-            val ws = AgentWorkspace(engine, case, budgetFactory(), deidentifier, WorkspaceMode.Live, sink).withToolTelemetry()
+            val tag = telemetryTag()
+            val ws = AgentWorkspace(engine, case, budgetFactory(), deidentifier, WorkspaceMode.Live, sink).withToolTelemetry(tag)
             val startedAt = clock()
             sink(AgentEvent.Started(AdversaryAgent.NAME, config.providerId, live.model.id, replay = false))
             val agent = AdversaryAgent.build(RecordingPromptExecutor(live.executor, ws), live.model, ws)
@@ -297,7 +304,7 @@ class AgentRunner(
                 startedAt = startedAt,
             )
             runs.save(run).getOrThrow()
-            logRun(run, AgentKind.ADVERSARY, replay = false)
+            logRun(run, AgentKind.ADVERSARY, replay = false, tag = tag)
             if (ws.probesTried > 0 || ws.acceptedWitness != null) settleSession(app, config, spec, ws, outcome)
 
             if (failure != null) sink(AgentEvent.Failed(failure)) else sink(AgentEvent.Finished(outcome.name, run.id, 0, ws.toolOrdinal))
@@ -341,7 +348,8 @@ class AgentRunner(
 
         try {
             val deidentifier = if (Deidentifier.enabledFor(config, app.ai.deidentify)) deidentifierFor(spec) else null
-            val ws = AgentWorkspace(engine, case, budgetFactory(), deidentifier, WorkspaceMode.Live, sink).withToolTelemetry()
+            val tag = telemetryTag()
+            val ws = AgentWorkspace(engine, case, budgetFactory(), deidentifier, WorkspaceMode.Live, sink).withToolTelemetry(tag)
             ws.forensic = forensic
             val startedAt = clock()
             sink(AgentEvent.Started(DetectiveAgent.NAME, config.providerId, live.model.id, replay = false))
@@ -389,7 +397,7 @@ class AgentRunner(
                 startedAt = startedAt,
             )
             runs.save(run).getOrThrow()
-            logRun(run, AgentKind.DETECTIVE, replay = false)
+            logRun(run, AgentKind.DETECTIVE, replay = false, tag = tag)
 
             if (failure != null) sink(AgentEvent.Failed(failure)) else sink(AgentEvent.Finished(outcome.name, run.id, 0, ws.toolOrdinal))
         } finally {
@@ -436,7 +444,8 @@ class AgentRunner(
         } ?: return sink(AgentEvent.Failed(NO_PROVIDER_FOUNDRY))
 
         try {
-            val ws = AgentWorkspace(engine, case, budgetFactory(), deidentifier = null, mode = WorkspaceMode.Live, emit = sink).withToolTelemetry()
+            val tag = telemetryTag()
+            val ws = AgentWorkspace(engine, case, budgetFactory(), deidentifier = null, mode = WorkspaceMode.Live, emit = sink).withToolTelemetry(tag)
             ws.requestedVariants = seed.count
             ws.expectedReturnType = seed.returnType
             val startedAt = clock()
@@ -486,7 +495,7 @@ class AgentRunner(
                 startedAt = startedAt,
             )
             runs.save(run).getOrThrow()
-            logRun(run, AgentKind.FOUNDRY, replay = false)
+            logRun(run, AgentKind.FOUNDRY, replay = false, tag = tag)
 
             if (failure != null) sink(AgentEvent.Failed(failure)) else sink(AgentEvent.Finished(outcome.name, run.id, 0, ws.toolOrdinal))
         } finally {
@@ -569,11 +578,15 @@ class AgentRunner(
 
     // region Telemetry
 
-    /** Logs each tool call of this workspace as `agent.tool` (never its arguments or answer, only their shape). */
-    private fun AgentWorkspace.withToolTelemetry(): AgentWorkspace = apply {
+    /**
+     * Logs each tool call of this workspace as `agent.tool` (never its arguments or answer, only their shape), under the
+     * execution's [tag] as the envelope `session`, so its calls are told apart from those of a run that was cancelled
+     * (and logged no `agent.run`), a replay or another agent on the same case.
+     */
+    private fun AgentWorkspace.withToolTelemetry(tag: String): AgentWorkspace = apply {
         val caseId = case.id
         onToolCompleted = { ordinal, tool, argsHash, ok ->
-            telemetry.log(TelemetryEvents.AGENT_TOOL, caseId = caseId) {
+            telemetry.log(TelemetryEvents.AGENT_TOOL, sessionId = tag, caseId = caseId) {
                 put("ordinal", ordinal)
                 put("tool", tool)
                 put("argsHash", argsHash)
@@ -582,9 +595,12 @@ class AgentRunner(
         }
     }
 
-    /** `agent.run` for a stored verdict: counts, tokens, outcome and timing; no model reply and no key. */
-    private fun logRun(run: AgentRun, kind: AgentKind, replay: Boolean) {
-        telemetry.log(TelemetryEvents.AGENT_RUN, caseId = run.caseId) {
+    /**
+     * `agent.run` for a stored verdict: counts, tokens, outcome and timing; no model reply and no key. Its `session` is
+     * the execution's [tag], the one its `agent.tool` calls carry.
+     */
+    private fun logRun(run: AgentRun, kind: AgentKind, replay: Boolean, tag: String) {
+        telemetry.log(TelemetryEvents.AGENT_RUN, sessionId = tag, caseId = run.caseId) {
             put("agent", kind.id)
             put("provider", run.provider)
             put("model", run.model)

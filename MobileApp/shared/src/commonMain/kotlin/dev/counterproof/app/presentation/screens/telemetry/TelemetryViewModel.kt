@@ -221,19 +221,27 @@ class TelemetryViewModel(
  * when it may appear (never over another sheet).
  */
 class TelemetryConsentViewModel(
-    settings: SettingsRepository,
+    private val settings: SettingsRepository,
     cases: CaseRepository,
     private val telemetry: TelemetryLogger,
 ) : ViewModel() {
-    /** A choice was made here: the sheet goes away at once, before the settings write lands. */
+    /**
+     * A choice was made here: the sheet goes away at once, before the settings write lands. Once the stored
+     * `consentAsked` is set it decides again, so a Clear user data (which resets it while the app runs) asks anew.
+     */
     private val decided = MutableStateFlow(false)
+
+    init {
+        viewModelScope.launch { settings.settings.collect { if (it?.consentAsked == true) decided.value = false } }
+    }
 
     val uiState: StateFlow<TelemetryConsentUiState> = combine(settings.settings, cases.observeAll(), decided) { app, all, done ->
         TelemetryConsentUiState(visible = app != null && !app.consentAsked && !done && all.any { it.isClosed })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), TelemetryConsentUiState())
 
     fun onUiEvent(event: TelemetryConsentUiEvent) {
-        if (decided.value) return
+        // A tap that arrives after the choice (or after the sheet went) is ignored.
+        if (decided.value || settings.settings.value?.consentAsked != false) return
         decided.value = true
         viewModelScope.launch {
             when (event) {

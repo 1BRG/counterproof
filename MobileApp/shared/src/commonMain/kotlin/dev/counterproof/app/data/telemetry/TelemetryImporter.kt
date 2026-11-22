@@ -141,6 +141,6 @@ class TelemetryImporter(
         const val KIND = "telemetry"
         const val MAX_REASONS = 5
         const val NOT_AN_ENVELOPE = "malformed JSON or not a telemetry envelope"
-        private const val BOM = "﻿"
+        private const val BOM = "\uFEFF"
     }
 }
