@@ -6,6 +6,8 @@ import dev.counterproof.app.data.repository.CaseRepository
 import dev.counterproof.app.data.repository.RulingRepository
 import dev.counterproof.app.data.repository.SuiteRepository
 import dev.counterproof.app.data.repository.WitnessRepository
+import dev.counterproof.app.data.telemetry.TelemetryEvents
+import dev.counterproof.app.data.telemetry.TelemetryLogger
 import dev.counterproof.app.domain.model.DistilledSuite
 import dev.counterproof.app.domain.model.Ruling
 import dev.counterproof.app.domain.model.RulingDecision
@@ -30,6 +32,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.put
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.uuid.ExperimentalUuidApi
@@ -67,7 +70,8 @@ data class DistillSuiteResult(
  * class rebuilt from its stored representative, partition, outputs and decision) and its stored witnesses, plus the
  * manifest's reference witness. The accepted lane is the Reference (Refute), the last revision (Lineage) or the
  * lowest-numbered surviving lane (Arbitrate); struck or suspect lanes get Kill obligations. Classes ruled both
- * acceptable become `// OPEN CLAUSE` comments. The suite is saved through [SuiteRepository].
+ * acceptable become `// OPEN CLAUSE` comments. The suite is saved through [SuiteRepository], and a saved suite logs
+ * `suite.distilled` (a matrix rebuilt without saving logs nothing).
  */
 class DistillSuiteUseCase(
     private val engine: BenchEngine,
@@ -80,6 +84,7 @@ class DistillSuiteUseCase(
     private val newId: () -> String = { Uuid.random().toString() },
     /** Keeps the newest saved results in memory, so a suite reopened from the Ledger shows its matrix at once. */
     private val cache: DistillResultCache? = null,
+    private val telemetry: TelemetryLogger = TelemetryLogger.NoOp,
 ) {
     /**
      * Distills [caseId]. With [save] false nothing is stored (the result's suite id is fresh and unsaved): the Distill
@@ -145,6 +150,12 @@ class DistillSuiteUseCase(
         if (save) {
             suites.save(suite).getOrThrow()
             cache?.put(out)
+            telemetry.log(TelemetryEvents.SUITE_DISTILLED, caseId = caseId) {
+                put("candidates", suite.candidateCount)
+                put("obligations", suite.obligationCount)
+                put("selected", result.set.tests.size)
+                put("uncoverable", suite.uncoverableCount)
+            }
         }
         return out
     }

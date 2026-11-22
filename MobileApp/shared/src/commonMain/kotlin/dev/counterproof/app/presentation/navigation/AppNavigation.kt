@@ -44,6 +44,12 @@ import dev.counterproof.app.presentation.screens.rulings.RulingsScreen
 import dev.counterproof.app.presentation.screens.rulings.RulingsViewModel
 import dev.counterproof.app.presentation.screens.settings.SettingsScreen
 import dev.counterproof.app.presentation.screens.settings.SettingsViewModel
+import dev.counterproof.app.presentation.screens.telemetry.LocalModalSheetGate
+import dev.counterproof.app.presentation.screens.telemetry.ModalSheetGate
+import dev.counterproof.app.presentation.screens.telemetry.TelemetryConsentHost
+import dev.counterproof.app.presentation.screens.telemetry.TelemetryConsentViewModel
+import dev.counterproof.app.presentation.screens.telemetry.TelemetryScreen
+import dev.counterproof.app.presentation.screens.telemetry.TelemetryViewModel
 import dev.counterproof.app.presentation.screens.tunnel.TunnelScreen
 import dev.counterproof.app.presentation.screens.tunnel.TunnelViewModel
 import dev.counterproof.app.root.AppGlobalUiState
@@ -103,7 +109,11 @@ fun AppNavigation(windowClass: AppWindowClass) {
         }
     }
 
-    CompositionLocalProvider(LocalNavigator provides navigator) {
+    // The one-time telemetry consent sheet: only over a top-level screen, never on top of the Bench's Debrief sheet.
+    val sheetGate = remember { ModalSheetGate() }
+    val consent = koinViewModel<TelemetryConsentViewModel>()
+
+    CompositionLocalProvider(LocalNavigator provides navigator, LocalModalSheetGate provides sheetGate) {
         AdaptiveNavChrome(
             windowClass = windowClass,
             items = TopLevelNavItems,
@@ -117,6 +127,10 @@ fun AppNavigation(windowClass: AppWindowClass) {
                 onBack = { navigator.goBack() },
             )
         }
+        TelemetryConsentHost(
+            viewModel = consent,
+            allowed = navigationState.currentBackstack.lastOrNull() is TopLevelScreenRoute && !sheetGate.blocked,
+        )
     }
 }
 
@@ -153,6 +167,7 @@ private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
             onStartAdversary = { navigator.navigate(AgentRunScreenRoute(runId = "", caseId = it)) },
             onOpenSettings = { navigator.navigate(SettingsScreenRoute) },
             onOpenFoundry = { navigator.navigate(FoundryScreenRoute) },
+            onOpenTelemetry = { navigator.navigate(TelemetryScreenRoute) },
         )
     }
 
@@ -236,6 +251,10 @@ private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
             onOpenRulings = { router.open(RulingsScreenRoute(it)) },
             onOpenAgentRun = { navigator.navigate(AgentRunScreenRoute(runId = it)) },
         )
+    }
+
+    entry<TelemetryScreenRoute> {
+        TelemetryScreen(viewModel = koinViewModel<TelemetryViewModel>(), onBack = { navigator.goBack() })
     }
 
     // Add new screen entries below — generate_screen.sh inserts here.

@@ -13,6 +13,7 @@ import dev.counterproof.app.data.repository.RulingRepository
 import dev.counterproof.app.data.repository.SessionRepository
 import dev.counterproof.app.data.repository.SettingsRepository
 import dev.counterproof.app.data.repository.SuiteRepository
+import dev.counterproof.app.data.repository.TelemetryRepository
 import dev.counterproof.app.data.repository.TunnelRepository
 import dev.counterproof.app.data.repository.UserDataRepository
 import dev.counterproof.app.data.repository.WitnessRepository
@@ -20,6 +21,8 @@ import dev.counterproof.app.data.source.preferences.PreferencesDataStoreProvider
 import dev.counterproof.app.data.source.preferences.UserPreferences
 import dev.counterproof.app.data.source.preferences.UserPreferencesImpl
 import dev.counterproof.app.data.source.remote.HttpClientFactory
+import dev.counterproof.app.data.telemetry.TelemetryExporter
+import dev.counterproof.app.data.telemetry.TelemetryLogger
 import dev.counterproof.app.domain.usecase.ArbitrateUseCase
 import dev.counterproof.app.domain.usecase.ClearUserDataUseCase
 import dev.counterproof.app.domain.usecase.ConcludeSessionUseCase
@@ -30,6 +33,7 @@ import dev.counterproof.app.domain.usecase.RunAgentUseCase
 import dev.counterproof.app.domain.usecase.RunBoutUseCase
 import dev.counterproof.app.domain.usecase.SealWitnessUseCase
 import dev.counterproof.app.domain.usecase.VerifyCapsuleUseCase
+import dev.counterproof.app.domain.usecase.capsulePlatformName
 import dev.counterproof.app.engine.bots.BotRoster
 import dev.counterproof.app.engine.bots.Prober
 import dev.counterproof.app.engine.bots.SaboteurProber
@@ -54,6 +58,8 @@ import dev.counterproof.app.presentation.screens.lineage.LineageViewModel
 import dev.counterproof.app.presentation.screens.replay.ReplayViewModel
 import dev.counterproof.app.presentation.screens.rulings.RulingsViewModel
 import dev.counterproof.app.presentation.screens.settings.SettingsViewModel
+import dev.counterproof.app.presentation.screens.telemetry.TelemetryConsentViewModel
+import dev.counterproof.app.presentation.screens.telemetry.TelemetryViewModel
 import dev.counterproof.app.presentation.screens.tunnel.TunnelViewModel
 import dev.counterproof.app.util.AppUtil
 import dev.counterproof.app.util.ApplicationScope
@@ -114,6 +120,7 @@ private val aiModule = module {
             engine = get(),
             glicko = get(),
             engineDispatcher = Dispatchers.Default, // CPU-bound: every tool runs the engine
+            telemetry = get(),
         )
     }
 }
@@ -150,6 +157,19 @@ private val dataModule = module {
     singleOf(::AgentRunRepository)
     singleOf(::UserDataRepository)
 
+    // Opt-in telemetry (blueprint Section 5.4): one buffered single writer on the application scope; the exporter
+    // stamps lines with the capsule platform name and the app version.
+    singleOf(::TelemetryRepository)
+    single { TelemetryLogger(dao = get(), settings = get(), scope = get<ApplicationScope>()) }
+    single {
+        TelemetryExporter(
+            dao = get(),
+            settings = get(),
+            appVersion = get<AppUtil>().getAppVersionInfo(),
+            platform = capsulePlatformName(),
+        )
+    }
+
     // Bundled corpus
     single { CorpusInstaller(engine = get(), cases = get(), settings = get(), capsules = get(), agentRuns = get()) }
 }
@@ -161,7 +181,17 @@ private val useCaseModule = module {
     // The presentation layer's only door to the Koog agents (Lab, agent runs).
     factoryOf(::RunAgentUseCase)
     // Single: its mutex serialises concurrent conclusions of the same session.
-    single { ConcludeSessionUseCase(get(), get(), get(), get(), get(), get()) }
+    single {
+        ConcludeSessionUseCase(
+            sessions = get(),
+            witnesses = get(),
+            cases = get(),
+            ratings = get(),
+            classifier = get(),
+            glicko = get(),
+            telemetry = get(),
+        )
+    }
     factory {
         SealWitnessUseCase(
             cases = get(),
@@ -172,6 +202,7 @@ private val useCaseModule = module {
             codec = get(),
             verifier = get(),
             appVersion = get<AppUtil>().getAppVersionInfo(),
+            telemetry = get(),
         )
     }
     factory {
@@ -182,6 +213,7 @@ private val useCaseModule = module {
             sessions = get(),
             witnesses = get(),
             engineDispatcher = Dispatchers.Default, // CPU-bound: fuzz epochs, strikes and reductions
+            telemetry = get(),
         )
     }
     // Single: the newest distilled matrices, so the Ledger reopens a suite with its matrix.
@@ -195,6 +227,7 @@ private val useCaseModule = module {
             suites = get(),
             engineDispatcher = Dispatchers.Default, // CPU-bound: every candidate runs on every lane
             cache = get(),
+            telemetry = get(),
         )
     }
     // Single: its mutex serialises Bout conclusions (a Back and the ViewModel's clearing may both settle one).
@@ -208,6 +241,7 @@ private val useCaseModule = module {
             concludeSession = get(),
             glicko = get(),
             engineDispatcher = Dispatchers.Default, // CPU-bound: the prober's whole session runs up front
+            telemetry = get(),
         )
     }
     factory {
@@ -217,6 +251,7 @@ private val useCaseModule = module {
             verifier = get(),
             engineDispatcher = Dispatchers.Default,
             codec = get(),
+            telemetry = get(),
         )
     }
 }
@@ -234,6 +269,7 @@ private val presentationModule = module {
             sealWitness = get(),
             settings = get(),
             engineDispatcher = Dispatchers.Default, // CPU-bound engine work; RunController narrows it to one thread for the Gauge
+            telemetry = get(),
         )
     }
     viewModel { (sessionId: String) ->
@@ -271,6 +307,7 @@ private val presentationModule = module {
             engine = get(),
             engineDispatcher = Dispatchers.Default,
             initialStep = initialStep.takeIf { it >= 0 },
+            telemetry = get(),
         )
     }
 
@@ -285,6 +322,7 @@ private val presentationModule = module {
             appUtil = get(),
             benchSession = get(),
             witnesses = get(),
+            telemetry = get(),
         )
     }
     // An empty suite id distills the case now; otherwise the stored suite opens.
@@ -315,6 +353,7 @@ private val presentationModule = module {
             engineDispatcher = Dispatchers.Default, // CPU-bound: every sweep point is a lane run
             fitter = get(),
             saboteur = get(),
+            telemetry = get(),
         )
     }
 
@@ -332,6 +371,7 @@ private val presentationModule = module {
             settings = get(),
             engineDispatcher = Dispatchers.Default, // CPU-bound; RunController narrows it to one thread for the Gauge
             leaveScope = get<ApplicationScope>(), // a Bout left mid-race is still forfeited and rated
+            telemetry = get(),
         )
     }
 
@@ -377,6 +417,18 @@ private val presentationModule = module {
             benchSession = get(),
         )
     }
+
+    // Telemetry: the raw log, opt-in, export and Delete all; and the one-time consent sheet over the nav host.
+    viewModel {
+        TelemetryViewModel(
+            telemetry = get(),
+            repository = get(),
+            exporter = get(),
+            settings = get(),
+            appUtil = get(),
+        )
+    }
+    viewModel { TelemetryConsentViewModel(settings = get(), cases = get(), telemetry = get()) }
 
     // Add new view models below — generate_screen.sh inserts here.
 }

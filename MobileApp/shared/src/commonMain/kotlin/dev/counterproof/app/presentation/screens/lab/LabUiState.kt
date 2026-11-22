@@ -91,5 +91,7 @@ sealed interface LabEffect {
 
     data object OpenFoundry : LabEffect
 
+    data object OpenTelemetry : LabEffect
+
     data class Message(val text: String) : LabEffect
 }

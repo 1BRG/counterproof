@@ -41,6 +41,8 @@ data class PreparedBout(
     val prober: Prober,
     val steps: List<BoutStep>,
     val paceMs: Long,
+    /** The seed the prober's session ran with. */
+    val seed: Long = 0L,
 ) {
     val probesUsed: Int get() = steps.size
 

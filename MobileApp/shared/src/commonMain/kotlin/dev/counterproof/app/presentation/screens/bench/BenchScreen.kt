@@ -10,6 +10,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +55,7 @@ import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
 import dev.counterproof.app.presentation.navigation.LocalNavigator
 import dev.counterproof.app.presentation.navigation.ReplayScreenRoute
 import dev.counterproof.app.presentation.navigation.RulingsScreenRoute
+import dev.counterproof.app.presentation.navigation.TelemetryScreenRoute
 import dev.counterproof.app.presentation.navigation.TunnelScreenRoute
 import dev.counterproof.app.presentation.navigation.rememberInspectorRouter
 import dev.counterproof.app.presentation.screens.capsule.CapsulePanel
@@ -62,6 +64,7 @@ import dev.counterproof.app.presentation.screens.debrief.DebriefPanel
 import dev.counterproof.app.presentation.screens.debrief.DebriefViewModel
 import dev.counterproof.app.presentation.screens.rulings.RulingsPanel
 import dev.counterproof.app.presentation.screens.rulings.RulingsViewModel
+import dev.counterproof.app.presentation.screens.telemetry.LocalModalSheetGate
 import dev.counterproof.app.presentation.screens.tunnel.TunnelPanel
 import dev.counterproof.app.presentation.screens.tunnel.TunnelViewModel
 import dev.counterproof.app.presentation.theme.BenchTokens
@@ -87,6 +90,13 @@ fun BenchScreen(
     val currentWindowClass by rememberUpdatedState(windowClass)
     // The Debrief sheet (Compact and Medium); Expanded shows the Debrief in the Inspector instead.
     var debriefSheet by rememberSaveable { mutableStateOf<String?>(null) }
+    // The telemetry consent sheet waits while the Debrief sheet is open.
+    val sheetGate = LocalModalSheetGate.current
+    val debriefOpen = debriefSheet != null
+    DisposableEffect(sheetGate, debriefOpen) {
+        sheetGate.blocked = debriefOpen
+        onDispose { sheetGate.blocked = false }
+    }
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
@@ -110,6 +120,8 @@ fun BenchScreen(
 
                 // An empty id is Import mode, which is always pushed.
                 is BenchEffect.OpenCapsule -> router.open(CapsuleScreenRoute(effect.capsuleId))
+
+                BenchEffect.OpenTelemetry -> navigator.navigate(TelemetryScreenRoute)
 
                 is BenchEffect.Message -> AppGlobalUiState.showUiMessage(UiMessage.Message(effect.text))
             }
@@ -266,6 +278,7 @@ private fun handleKey(action: BenchKeyAction, state: BenchUiState, windowClass: 
         BenchKeyAction.Reduce -> BenchUiEvent.ReducePressed
         BenchKeyAction.Seal -> BenchUiEvent.SealPressed(windowClass)
         BenchKeyAction.ImportCapsule -> BenchUiEvent.ImportCapsule
+        BenchKeyAction.ExportTelemetry -> BenchUiEvent.OpenTelemetry
         BenchKeyAction.Undo -> BenchUiEvent.Undo
         BenchKeyAction.Redo -> BenchUiEvent.Redo
         BenchKeyAction.Fuzz -> if (state.isArbitrate) BenchUiEvent.ToggleFuzz(windowClass) else null

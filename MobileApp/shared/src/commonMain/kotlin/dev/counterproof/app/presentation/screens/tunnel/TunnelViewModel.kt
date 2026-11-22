@@ -9,6 +9,9 @@ import dev.counterproof.app.data.repository.SessionRepository
 import dev.counterproof.app.data.repository.SettingsRepository
 import dev.counterproof.app.data.repository.TunnelRepository
 import dev.counterproof.app.data.repository.WitnessRepository
+import dev.counterproof.app.data.telemetry.TelemetryEvents
+import dev.counterproof.app.data.telemetry.TelemetryLogger
+import dev.counterproof.app.data.telemetry.putProbe
 import dev.counterproof.app.domain.model.ActorKind
 import dev.counterproof.app.domain.model.BenchSession
 import dev.counterproof.app.domain.model.ProbeAttempt
@@ -65,6 +68,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.put
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -99,6 +103,8 @@ import kotlin.uuid.Uuid
  *   finished sweep, recipe and all; a breach found by the climb is an evolved probe with no recipe, stored as a `COST`
  *   witness of that probe. Both follow the breach rules above (one rated session, never a re-rate) and are stored
  *   non-cancellably.
+ * - **Telemetry.** Every stored sweep logs `tunnel.fit`; the breach that opens this Tunnel's session logs
+ *   `witness.found`; a Saboteur run that ends (breach or budget spent) logs `prober.session`.
  */
 class TunnelViewModel(
     private val caseId: String,
@@ -116,7 +122,10 @@ class TunnelViewModel(
     private val newId: () -> String = { Uuid.random().toString() },
     private val platform: String = BenchViewModel.platformName(),
     private val saboteur: SaboteurProber = SaboteurProber(),
+    private val telemetry: TelemetryLogger = TelemetryLogger.NoOp,
 ) : ViewModel() {
+    /** When this Tunnel opened: `witness.found` reports the time to its first breach from it. */
+    private val openedAt = clock()
     private val _uiState = MutableStateFlow(TunnelUiState(caseId = caseId))
     val uiState: StateFlow<TunnelUiState> = _uiState.asStateFlow()
 
@@ -347,6 +356,17 @@ class TunnelViewModel(
                 createdAt = clock(),
             ),
         ).onFailure { e -> _uiState.update { it.copy(message = "Could not store the $family sweep: ${e.message}") } }
+        telemetry.log(TelemetryEvents.TUNNEL_FIT, sessionId = sessionId, caseId = caseId) {
+            put("lane", lane)
+            put("family", family)
+            put("points", done.points.size)
+            put("best", fit?.best?.name)
+            put("runnerUp", fit?.runnerUp?.name)
+            put("confident", fit?.confident ?: false)
+            put("exponent", fit?.exponent)
+            put("r2", fit?.r2)
+            put("overBudgetAtN", done.verdict?.overBudgetAtN)
+        }
         val verdict = done.verdict
         val recipe = verdict?.witnessRecipe
         val violation = verdict?.violation
@@ -422,6 +442,13 @@ class TunnelViewModel(
         if (stored == null && !saveWitness(breach, owner = sid.takeIf { !concluded })) return
         if (sid != null && !concluded) {
             concluded = true
+            telemetry.log(TelemetryEvents.WITNESS_FOUND, sessionId = sid, caseId = caseId) {
+                putProbe("probe", probe)
+                put("splitKind", SplitKind.COST.name)
+                put("probesTotal", attemptOrdinal)
+                put("probesValid", attemptOrdinal)
+                put("elapsedMs", (clock() - openedAt).coerceAtLeast(0))
+            }
             concludeSession(sid, SessionOutcome.WITNESS, clock()).fold(
                 onSuccess = { r ->
                     val note = if (r.rated) "case closed" else "witness stored"
@@ -494,6 +521,13 @@ class TunnelViewModel(
                     }
                 }
                 val found = breach
+                telemetry.log(TelemetryEvents.PROBER_SESSION, sessionId = sessionId, caseId = caseId) {
+                    put("prober", saboteur.id)
+                    put("seed", runSeed)
+                    put("probes", session.probesUsed)
+                    put("found", found != null)
+                    put("witnessElements", found?.let { ProbeSize.of(it.probe).elements })
+                }
                 if (found != null) {
                     // A found breach is stored whole even if Stop or a dispose arrives now.
                     withContext(NonCancellable) { recordSaboteurBreach(c, b, runSeed, found, steps) }

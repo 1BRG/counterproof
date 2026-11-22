@@ -108,4 +108,9 @@ data class AgentRunScreenRoute(
 @SerialName("Foundry")
 data object FoundryScreenRoute : ScreenRoute
 
+/** Telemetry: the opt-in, the raw event log, JSONL export and Delete all (pushed from the Lab and by Ctrl+E). */
+@Serializable
+@SerialName("Telemetry")
+data object TelemetryScreenRoute : ScreenRoute
+
 // Add new routes below — generate_screen.sh inserts here.

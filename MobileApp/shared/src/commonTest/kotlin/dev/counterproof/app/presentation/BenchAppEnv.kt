@@ -3,6 +3,7 @@ package dev.counterproof.app.presentation
 import dev.counterproof.app.data.repository.BenchSessionHolder
 import dev.counterproof.app.data.repository.SettingsRepository
 import dev.counterproof.app.data.source.preferences.FakeUserPreferences
+import dev.counterproof.app.data.telemetry.TelemetryLogger
 import dev.counterproof.app.domain.model.CaseSource
 import dev.counterproof.app.domain.usecase.ConcludeSessionUseCase
 import dev.counterproof.app.domain.usecase.SealWitnessUseCase
@@ -26,7 +27,12 @@ import kotlin.time.TestTimeSource
  * real use cases and real bundled files ([readBundledBytes]) for the corpus, capsules and ghosts. [newBench] builds a
  * Bench ViewModel the way Koin does, so a second one sharing [settings] is a second launch.
  */
-class BenchAppEnv(val dispatcher: CoroutineDispatcher, val settings: SettingsRepository, val db: FakeBenchDatabase = FakeBenchDatabase()) {
+class BenchAppEnv(
+    val dispatcher: CoroutineDispatcher,
+    val settings: SettingsRepository,
+    val db: FakeBenchDatabase = FakeBenchDatabase(),
+    val telemetry: TelemetryLogger = TelemetryLogger.NoOp,
+) {
     private var ids = 0
     var now = DAY_100
 
@@ -37,7 +43,7 @@ class BenchAppEnv(val dispatcher: CoroutineDispatcher, val settings: SettingsRep
     val witnesses = db.witnessRepository(dispatcher)
     val ratings = db.ratingRepository(dispatcher, settings)
     val capsules = db.capsuleRepository(dispatcher)
-    val concludeSession = ConcludeSessionUseCase(sessions, witnesses, cases, ratings)
+    val concludeSession = ConcludeSessionUseCase(sessions, witnesses, cases, ratings, telemetry = telemetry)
 
     fun sealWitness(platform: String) = SealWitnessUseCase(
         cases = cases,
@@ -48,6 +54,7 @@ class BenchAppEnv(val dispatcher: CoroutineDispatcher, val settings: SettingsRep
         platform = platform,
         clock = { now },
         newId = { "cap${++ids}" },
+        telemetry = telemetry,
     )
 
     suspend fun installLongestRun() {
@@ -69,6 +76,7 @@ class BenchAppEnv(val dispatcher: CoroutineDispatcher, val settings: SettingsRep
         reductionFrameMillis = reductionFrameMillis,
         autoReduce = autoReduce,
         readBytes = ::readBundledBytes,
+        telemetry = telemetry,
     )
 
     companion object {

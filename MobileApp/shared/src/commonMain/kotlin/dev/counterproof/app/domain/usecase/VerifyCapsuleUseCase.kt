@@ -4,6 +4,8 @@ package dev.counterproof.app.domain.usecase
 
 import dev.counterproof.app.data.repository.CapsuleRepository
 import dev.counterproof.app.data.repository.CaseRepository
+import dev.counterproof.app.data.telemetry.TelemetryEvents
+import dev.counterproof.app.data.telemetry.TelemetryLogger
 import dev.counterproof.app.domain.model.Capsule
 import dev.counterproof.app.domain.model.CapsuleOriginKind
 import dev.counterproof.app.engine.capsule.CapsuleCodec
@@ -14,9 +16,11 @@ import dev.counterproof.app.engine.capsule.LaneSeal
 import dev.counterproof.app.engine.capsule.ProofCapsule
 import dev.counterproof.app.engine.capsule.VerifyOutcome
 import dev.counterproof.app.engine.casefile.CaseManifest
+import dev.counterproof.app.engine.util.StableHash
 import dev.counterproof.app.util.extensions.nowEpochMillis
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.put
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -52,7 +56,8 @@ sealed interface CapsuleCheck {
  * Both compute `matchesOtherPlatform`: true iff the capsule verified here, its case is installed, its manifest has a `referenceSeals`
  * entry for a platform other than [currentPlatform][verifyStored], and every lane's seal (result, trap kind, steps,
  * fuel, both hash words) equals that entry. This is the cross-device proof without a second device. Repository
- * failures surface as `Result.failure`; capsule problems are [CapsuleCheck.Rejected] or a non-verified outcome.
+ * failures surface as `Result.failure`; capsule problems are [CapsuleCheck.Rejected] or a non-verified outcome. Every
+ * check that reaches a result logs `capsule.verified` (hash, origin platform, outcome).
  */
 class VerifyCapsuleUseCase(
     private val capsules: CapsuleRepository,
@@ -62,6 +67,7 @@ class VerifyCapsuleUseCase(
     private val codec: CapsuleCodec = CapsuleCodec,
     private val clock: () -> Long = ::nowEpochMillis,
     private val newId: () -> String = { Uuid.random().toString() },
+    private val telemetry: TelemetryLogger = TelemetryLogger.NoOp,
 ) {
     suspend fun verifyStored(capsuleId: String, currentPlatform: String): Result<CapsuleCheck> = resultOf {
         val stored = capsules.get(capsuleId).getOrThrow() ?: throw NoSuchElementException("No capsule $capsuleId")
@@ -77,7 +83,7 @@ class VerifyCapsuleUseCase(
                 CapsuleCheck.Checked(updated, decoded.capsule, outcome, matchesOtherPlatform(decoded.capsule, outcome, currentPlatform))
             }
         }
-    }
+    }.onSuccess(::logVerified)
 
     suspend fun importAndVerify(rawToken: String, currentPlatform: String): Result<CapsuleCheck> = resultOf {
         when (val decoded = codec.decode(rawToken)) {
@@ -110,6 +116,18 @@ class VerifyCapsuleUseCase(
                 CapsuleCheck.Checked(stored, proof, outcome, matchesOtherPlatform(proof, outcome, currentPlatform), isNew = existing == null)
             }
         }
+    }.onSuccess(::logVerified)
+
+    private fun logVerified(check: CapsuleCheck) {
+        val capsule = when (check) {
+            is CapsuleCheck.Checked -> check.capsule
+            is CapsuleCheck.Rejected -> check.capsule
+        }
+        telemetry.log(TelemetryEvents.CAPSULE_VERIFIED, caseId = capsule?.caseId) {
+            put("hash", capsule?.let { capsuleHashHex(it.hashHi, it.hashLo) })
+            put("originPlatform", capsule?.originPlatform)
+            put("outcome", if (check is CapsuleCheck.Checked) capsuleOutcomeName(check.outcome) else OUTCOME_REJECTED)
+        }
     }
 
     /**
@@ -133,6 +151,9 @@ class VerifyCapsuleUseCase(
     }
 
     companion object {
+        /** The `outcome` of a `capsule.verified` event whose text did not decode as a capsule. */
+        const val OUTCOME_REJECTED = "Rejected"
+
         /**
          * True iff [manifest] records seals for a platform other than [currentPlatform] that equal [expected] lane for
          * lane (result hex, trap kind, steps, fuel, hashHi, hashLo).
@@ -143,4 +164,15 @@ class VerifyCapsuleUseCase(
             return manifest.referenceSeals.any { (platform, seals) -> platform != currentPlatform && seals.sortedBy { it.lane } == mine }
         }
     }
+}
+
+/** A capsule's primary seal as 32 lowercase hex characters (`hashHi` then `hashLo`), as telemetry records it. */
+fun capsuleHashHex(hashHi: Long, hashLo: Long): String = StableHash.hex(hashHi) + StableHash.hex(hashLo)
+
+/** `Verified`, `Mismatch`, `Incompatible` or `Invalid`: the telemetry name of a verification outcome. */
+fun capsuleOutcomeName(outcome: VerifyOutcome): String = when (outcome) {
+    is VerifyOutcome.Verified -> "Verified"
+    is VerifyOutcome.Mismatch -> "Mismatch"
+    is VerifyOutcome.Incompatible -> "Incompatible"
+    is VerifyOutcome.Invalid -> "Invalid"
 }

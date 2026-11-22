@@ -6,6 +6,11 @@ import dev.counterproof.app.data.repository.CaseRepository
 import dev.counterproof.app.data.repository.RulingRepository
 import dev.counterproof.app.data.repository.SessionRepository
 import dev.counterproof.app.data.repository.WitnessRepository
+import dev.counterproof.app.data.telemetry.TelemetryEvents
+import dev.counterproof.app.data.telemetry.TelemetryLogger
+import dev.counterproof.app.data.telemetry.putGuard
+import dev.counterproof.app.data.telemetry.putProbe
+import dev.counterproof.app.data.telemetry.putRecipe
 import dev.counterproof.app.domain.model.ActorKind
 import dev.counterproof.app.domain.model.BenchSession
 import dev.counterproof.app.domain.model.LaneInfo
@@ -42,6 +47,9 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.uuid.ExperimentalUuidApi
@@ -79,7 +87,8 @@ data class RulingOutcome(
  * ruling, session and witness repositories.
  *
  * [open] starts an [ArbitrationSession] on the case's non-struck lanes. The Room session is started lazily, on the
- * first ruling. Engine work runs on [engineDispatcher].
+ * first ruling. Engine work runs on [engineDispatcher]. Rulings log `ruling.decided` and every guard strike (complexity
+ * strikes on [open], `GuardBroken` while fuzzing) logs `guard.violation`.
  */
 class ArbitrateUseCase(
     private val engine: BenchEngine,
@@ -91,6 +100,7 @@ class ArbitrateUseCase(
     private val platform: String = capsulePlatformName(),
     private val clock: () -> Long = ::nowEpochMillis,
     private val newId: () -> String = { Uuid.random().toString() },
+    private val telemetry: TelemetryLogger = TelemetryLogger.NoOp,
 ) {
     /**
      * Opens arbitration on [caseId] with every lane not yet struck. [configure] adjusts the [FuzzConfig] (batch sizes,
@@ -114,6 +124,7 @@ class ArbitrateUseCase(
         val stored = cases.getLanes(caseId).getOrThrow()
         val open = stored.filter { !it.isStruck && it.ordinal in claim.variants }.map { it.ordinal }.toSet()
         val complexity = strikeComplexityViolations(case, open)
+        for (v in complexity) logGuardViolation(telemetry, caseId, sessionId = null, v)
         val active = open - complexity.map { it.lane }.toSet()
         val lanes = if (complexity.isEmpty()) stored else cases.getLanes(caseId).getOrThrow()
         val config = configure(FuzzConfig(seed = seed, activeLanes = active, guards = case.guards)).copy(activeLanes = active, guards = case.guards)
@@ -128,8 +139,9 @@ class ArbitrateUseCase(
             truthRevealedAtOpen = revealed,
             actorKind = actorKind,
             actorId = actorId,
-            deps = Deps(cases, rulings, sessions, witnesses, engineDispatcher, platform, clock, newId),
+            deps = Deps(cases, rulings, sessions, witnesses, engineDispatcher, platform, clock, newId, telemetry),
             initialGuardWitnesses = complexity,
+            workers = engine.parallelism,
         )
         // The guard may leave a single lane: arbitration is then over before any ruling.
         if (complexity.isNotEmpty() && active.size <= 1) session.concludeIfDone()
@@ -198,6 +210,7 @@ class ArbitrateUseCase(
         val platform: String,
         val clock: () -> Long,
         val newId: () -> String,
+        val telemetry: TelemetryLogger = TelemetryLogger.NoOp,
     )
 
     companion object {
@@ -233,6 +246,16 @@ class ArbitrateUseCase(
             return truthRevealed(closedAt, rulings, finished)
         }
 
+        /** Logs `guard.violation`: the guard, the lane, and the recipe (complexity guards) or the probe. */
+        internal fun logGuardViolation(telemetry: TelemetryLogger, caseId: String, sessionId: String?, v: GuardViolation) {
+            telemetry.log(TelemetryEvents.GUARD_VIOLATION, sessionId = sessionId, caseId = caseId) {
+                putGuard("guard", v.guard)
+                put("lane", v.lane)
+                val recipe = v.recipe
+                if (recipe != null) putRecipe("recipe", recipe) else putProbe("probe", v.probe)
+            }
+        }
+
         private suspend fun <T> attempt(block: suspend () -> T): Result<T> = try {
             Result.success(block())
         } catch (e: CancellationException) {
@@ -266,6 +289,8 @@ class ArbitrationSession internal constructor(
     private val actorId: String,
     private val deps: ArbitrateUseCase.Deps,
     initialGuardWitnesses: List<GuardViolation> = emptyList(),
+    /** How many fuzz workers the engine runs (`BenchEngine.parallelism`). */
+    val workers: Int = 1,
 ) {
     private val mutex = Mutex()
 
@@ -438,6 +463,7 @@ class ArbitrationSession internal constructor(
             ),
         ).getOrThrow()
         made = made + ruling
+        logRuling(ruling, cls.partition.signature, chosen, kind)
 
         val status = if (kind == RulingDecision.BOTH) ClassStatus.OpenClause else ClassStatus.Ruled
         val survivors = live - struck.toSet()
@@ -452,6 +478,29 @@ class ArbitrationSession internal constructor(
         return RulingOutcome(ruling.revealedIf(closed), struck, survivors, events, closed)
     }
 
+    private fun logRuling(ruling: Ruling, partition: String, chosen: Int?, kind: RulingDecision) {
+        deps.telemetry.log(TelemetryEvents.RULING_DECIDED, sessionId = ruling.sessionId, caseId = caseId) {
+            put("questionIndex", made.size)
+            put("classKey", ruling.classKey)
+            put("partition", partition)
+            putProbe("representative", ruling.representative)
+            put("decision", kind.name)
+            put("chosenBlock", chosen)
+            put("majorityBlock", ruling.majorityBlock)
+            put("agreedWithMajority", kind == RulingDecision.BLOCK && chosen == ruling.majorityBlock)
+            putJsonArray("guardFlags") {
+                for (flag in ruling.guardFlags) {
+                    addJsonObject {
+                        put("block", flag.blockIndex)
+                        putGuard("guard", flag.guard)
+                    }
+                }
+            }
+            put("matchedTruth", ruling.matchedTruth)
+            put("thinkMs", ruling.thinkMillis)
+        }
+    }
+
     private suspend fun ensureSession(): String = roomSessionId ?: deps.sessions.start(caseId, actorKind, actorId, seed, deps.platform).getOrThrow().id.also { roomSessionId = it }
 
     private suspend fun observe(event: FuzzEvent) {
@@ -462,9 +511,16 @@ class ArbitrationSession internal constructor(
     private fun track(event: FuzzEvent) {
         when (event) {
             is FuzzEvent.ClassFound -> classMap = classMap + (event.cls.id to event.cls)
+
             is FuzzEvent.ClassUpdated -> classMap = classMap + (event.cls.id to event.cls)
+
             is FuzzEvent.ClassDropped -> classMap = classMap - event.id
-            is FuzzEvent.GuardBroken -> guardBreaks = guardBreaks + event.violation
+
+            is FuzzEvent.GuardBroken -> {
+                guardBreaks = guardBreaks + event.violation
+                ArbitrateUseCase.logGuardViolation(deps.telemetry, caseId, roomSessionId, event.violation)
+            }
+
             is FuzzEvent.Progress, is FuzzEvent.Finished -> Unit
         }
     }

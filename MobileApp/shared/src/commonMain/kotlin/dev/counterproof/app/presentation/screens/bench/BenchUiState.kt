@@ -238,6 +238,9 @@ sealed interface BenchUiEvent {
     /** Ctrl+O: open the Capsule screen in Import mode ([BenchEffect.OpenCapsule] with an empty id). */
     data object ImportCapsule : BenchUiEvent
 
+    /** Ctrl+E: open the Telemetry screen (export and the raw log), [BenchEffect.OpenTelemetry]. */
+    data object OpenTelemetry : BenchUiEvent
+
     /**
      * F on an Arbitrate case: asks the case's Rulings (the single owner of the live fuzzer) to start or pause, and shows
      * them: the Inspector's Rulings tab on [AppWindowClass.Expanded], otherwise [BenchEffect.OpenRulings].
@@ -288,6 +291,9 @@ sealed interface BenchEffect {
 
     /** Push the Capsule route; an empty [capsuleId] opens it in Import mode. */
     data class OpenCapsule(val capsuleId: String) : BenchEffect
+
+    /** Push the Telemetry route (Ctrl+E). */
+    data object OpenTelemetry : BenchEffect
 
     /** Push the Replay route for [witnessId], with the playhead on [initialStep] when it is set. */
     data class OpenReplay(val witnessId: String, val initialStep: Long? = null) : BenchEffect

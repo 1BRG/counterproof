@@ -199,7 +199,7 @@ class LabViewModelTest {
                 LabEffect.StartAdversary("longest-run"),
                 LabEffect.OpenSettings,
                 LabEffect.OpenFoundry,
-                LabEffect.Message(LabViewModel.TELEMETRY_NEXT),
+                LabEffect.OpenTelemetry,
                 LabEffect.Message(LabViewModel.IMPORT_NEXT),
             ),
             e.effects,

@@ -4,6 +4,8 @@ import dev.counterproof.app.data.repository.CaseRepository
 import dev.counterproof.app.data.repository.RatingRepository
 import dev.counterproof.app.data.repository.SessionRepository
 import dev.counterproof.app.data.repository.WitnessRepository
+import dev.counterproof.app.data.telemetry.TelemetryEvents
+import dev.counterproof.app.data.telemetry.TelemetryLogger
 import dev.counterproof.app.domain.model.ActorKind
 import dev.counterproof.app.domain.model.BenchSession
 import dev.counterproof.app.domain.model.CaseSource
@@ -25,6 +27,8 @@ import dev.counterproof.app.engine.rating.RatingState
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import kotlin.coroutines.cancellation.CancellationException
 
 /** What a finished session amounted to: the Debrief's data. */
@@ -72,6 +76,8 @@ data class SessionConclusion(
  * - **Closing.** The session is finished first (so a crash can never rate twice); then ratings; then a witness
  *   session of the player marks the case closed with its Efficiency (`bestEfficiency` keeps the larger value).
  *
+ * - **Telemetry.** A newly concluded session logs `session.concluded` once (never an idempotent summary).
+ *
  * Calls are serialised by a mutex, so register the use case as a single instance.
  */
 class ConcludeSessionUseCase(
@@ -81,12 +87,13 @@ class ConcludeSessionUseCase(
     private val ratings: RatingRepository,
     private val classifier: AttemptClassifier = AttemptClassifier,
     private val glicko: Glicko2 = Glicko2(),
+    private val telemetry: TelemetryLogger = TelemetryLogger.NoOp,
 ) {
     private val mutex = Mutex()
 
     suspend operator fun invoke(sessionId: String, outcome: SessionOutcome, nowEpochMillis: Long): Result<SessionConclusion> = mutex.withLock {
         try {
-            Result.success(conclude(sessionId, outcome, nowEpochMillis))
+            Result.success(conclude(sessionId, outcome, nowEpochMillis).also { if (!it.alreadyConcluded) logConcluded(it) })
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -177,6 +184,21 @@ class ConcludeSessionUseCase(
             resilienceAfter = update?.resilienceAfter,
             witness = best,
         )
+    }
+
+    private fun logConcluded(c: SessionConclusion) {
+        telemetry.log(TelemetryEvents.SESSION_CONCLUDED, sessionId = c.session.id, caseId = c.session.caseId) {
+            put("outcome", c.outcome.name)
+            put("score", c.score)
+            put("efficiency", c.efficiency)
+            putJsonObject("gradeCounts") {
+                for ((grade, count) in c.grades.groupingBy { it.grade.name }.eachCount().toSortedMap()) put(grade, count)
+            }
+            put("ratingBefore", c.ratingBefore?.rating)
+            put("ratingAfter", c.ratingAfter?.rating)
+            put("resilienceBefore", c.resilienceBefore?.rating)
+            put("resilienceAfter", c.resilienceAfter?.rating)
+        }
     }
 
     /** [rigorLastDay] is Glicko-2's `lastPlayedDay`: never earlier than the stored one, even if the clock went back. */

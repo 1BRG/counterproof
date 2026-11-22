@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.counterproof.app.data.repository.CaseRepository
 import dev.counterproof.app.data.repository.WitnessRepository
+import dev.counterproof.app.data.telemetry.TelemetryEvents
+import dev.counterproof.app.data.telemetry.TelemetryLogger
 import dev.counterproof.app.engine.casefile.CompileOutcome
 import dev.counterproof.app.engine.run.BenchEngine
 import dev.counterproof.app.presentation.components.common.VisibleSource
@@ -23,6 +25,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.put
+import kotlin.time.TimeSource
 
 /**
  * Trace Replay of witness [witnessId] (blueprint Section 7.1): loads the witness, compiles its case and records its
@@ -30,6 +34,9 @@ import kotlinx.coroutines.withContext
  * forks and playback. A sealed lane of an open case keeps its source and locals hidden; its waveform still draws.
  * A non-null [initialStep] (a Detective evidence link) moves the playhead to that step once the trace is loaded.
  * [ReplayUiEvent.AskDetective] asks the shell to start the Detective on this witness ([ReplayEffect.AskDetective]).
+ *
+ * Closing Replay ([ReplayUiEvent.Back], or the ViewModel being cleared) logs `replay.viewed` once: scrubs (seeks and
+ * steps), whether the split marker or the Slice was used, the distinct source lines the playhead showed, and the dwell.
  */
 class ReplayViewModel(
     private val witnessId: String,
@@ -38,7 +45,17 @@ class ReplayViewModel(
     private val engine: BenchEngine,
     private val engineDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val initialStep: Long? = null,
+    private val telemetry: TelemetryLogger = TelemetryLogger.NoOp,
+    timeSource: TimeSource = TimeSource.Monotonic,
 ) : ViewModel() {
+    private val openedMark = timeSource.markNow()
+    private var stepsScrubbed = 0
+    private var jumpedToSplit = false
+    private var sliceUsed = false
+    private val linesInspected = HashSet<Pair<Int, Int>>()
+    private var viewLogged = false
+    private var caseId: String? = null
+    private var sessionId: String? = null
     private val _uiState = MutableStateFlow(ReplayUiState())
     val uiState: StateFlow<ReplayUiState> = _uiState.asStateFlow()
 
@@ -48,7 +65,12 @@ class ReplayViewModel(
     private val trace = TraceController(engine, engineDispatcher, viewModelScope)
 
     init {
-        viewModelScope.launch { trace.trace.collect { t -> _uiState.update { it.copy(trace = t) } } }
+        viewModelScope.launch {
+            trace.trace.collect { t ->
+                t?.let { tr -> tr.playheadLine(tr.selectedLane)?.let { line -> linesInspected += tr.selectedLane to line } }
+                _uiState.update { it.copy(trace = t) }
+            }
+        }
         viewModelScope.launch { load() }
     }
 
@@ -65,9 +87,33 @@ class ReplayViewModel(
             is ReplayUiEvent.Fork -> TraceAction.Fork(event.lane, event.slot, event.name, event.newValue)
             ReplayUiEvent.ClearFork -> TraceAction.ClearFork
             ReplayUiEvent.AskDetective -> return askDetective()
-            ReplayUiEvent.Back -> return // navigation is the screen's
+            ReplayUiEvent.Back -> return logViewed() // navigation is the screen's
+        }
+        when (action) {
+            is TraceAction.Seek, is TraceAction.StepBy -> stepsScrubbed++
+            TraceAction.JumpToSplit -> jumpedToSplit = true
+            TraceAction.ToggleSlice -> sliceUsed = true
+            else -> Unit
         }
         trace.handle(action)
+    }
+
+    override fun onCleared() {
+        logViewed()
+        super.onCleared()
+    }
+
+    /** `replay.viewed`, at most once per Replay. */
+    private fun logViewed() {
+        if (viewLogged) return
+        viewLogged = true
+        telemetry.log(TelemetryEvents.REPLAY_VIEWED, sessionId = sessionId, caseId = caseId) {
+            put("stepsScrubbed", stepsScrubbed)
+            put("jumpedToSplit", jumpedToSplit)
+            put("sliceUsed", sliceUsed)
+            put("linesInspected", linesInspected.size)
+            put("dwellMs", openedMark.elapsedNow().inWholeMilliseconds)
+        }
     }
 
     private fun askDetective() {
@@ -88,6 +134,8 @@ class ReplayViewModel(
             fail("Case ${witness.caseId} is not installed.")
             return
         }
+        caseId = witness.caseId
+        sessionId = witness.sessionId
         val summary = cases.getCase(witness.caseId).getOrNull()
         val stored = cases.getLanes(witness.caseId).getOrNull().orEmpty()
         val compiled = when (val r = withContext(engineDispatcher) { engine.compile(spec) }) {

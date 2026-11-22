@@ -6,6 +6,7 @@ import dev.counterproof.app.data.repository.CaseRepository
 import dev.counterproof.app.data.repository.SessionRepository
 import dev.counterproof.app.data.repository.SettingsRepository
 import dev.counterproof.app.data.repository.WitnessRepository
+import dev.counterproof.app.data.telemetry.TelemetryLogger
 import dev.counterproof.app.domain.model.BoutStep
 import dev.counterproof.app.domain.model.BoutWinner
 import dev.counterproof.app.domain.model.PreparedBout
@@ -84,6 +85,7 @@ class BoutViewModel(
     private val clock: () -> Long = ::nowEpochMillis,
     private val timeSource: TimeSource = TimeSource.Monotonic,
     private val platform: String = BenchViewModel.platformName(),
+    private val telemetry: TelemetryLogger = TelemetryLogger.NoOp,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(BoutUiState())
     val uiState: StateFlow<BoutUiState> = _uiState.asStateFlow()
@@ -105,6 +107,9 @@ class BoutViewModel(
     private var currentOrdinal: Int? = null
     private var lastCommitAt = 0L
     private var settled = false
+
+    /** Builder edits since the last commit (`probe.committed`'s `dragSamples`). */
+    private var dragSamples = 0
 
     init {
         viewModelScope.launch {
@@ -162,6 +167,7 @@ class BoutViewModel(
             engineDispatcher = engineDispatcher,
             clock = clock,
             timeSource = timeSource,
+            telemetry = telemetry,
         )
         val edit = ProbeEditorState(run.initialProbe())
         sources = compiled.lanes.associate { lane -> lane.index to VisibleSource.of(spec?.laneSources?.getOrNull(lane.index).orEmpty()) }
@@ -237,6 +243,7 @@ class BoutViewModel(
             is BenchUiEvent.ProbeChanged -> withEditor { e ->
                 if (!live || bench.busy == BenchBusy.Reducing) return@withEditor
                 e.edit(event.param, event.value)
+                dragSamples++
                 updateBench { it.copy(params = it.params.withProbe(e.probe.value), reduction = null) }
             }
 
@@ -311,7 +318,7 @@ class BoutViewModel(
         if (bench.revealsLeft <= 0 || gauge.gateText != null) return@withEditor
         updateBench { it.copy(revealsLeft = it.revealsLeft - 1) }
         viewModelScope.launch {
-            run.reveal(lane)
+            run.reveal(lane, gauge.gateIndex)
             val probe = e.probe.value
             val reading = run.gauge(probe)
             if (e.probe.value == probe) updateBench { it.withReading(reading, ::displayLine) }
@@ -328,19 +335,21 @@ class BoutViewModel(
         val now = clock()
         val think = (now - lastCommitAt).coerceAtLeast(0)
         lastCommitAt = now
+        val drags = dragSamples
+        dragSamples = 0
         val releasedFirst = !proberSplitRevealed
         commitInFlight = true
         updateBench { it.copy(busy = BenchBusy.Running, canUndo = e.canUndo, canRedo = e.canRedo) }
         // A released probe always resolves, even once the screen is gone (Back, a cleared ViewModel): undispatched, so
         // it is past this point before a cancellation can land, and non-cancellable, so a forfeit asked meanwhile is
         // settled after it rather than leaving its session open.
-        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable) { finishCommit(run, e, probe, viaBrush, think, releasedFirst) } }
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable) { finishCommit(run, e, probe, viaBrush, think, drags, releasedFirst) } }
     }
 
     /** Runs and stores the released [probe], then settles what it decides ([releasedFirst]: before the prober split showed). */
-    private suspend fun finishCommit(run: RunController, e: ProbeEditorState, probe: Probe, viaBrush: String?, think: Long, releasedFirst: Boolean) {
+    private suspend fun finishCommit(run: RunController, e: ProbeEditorState, probe: Probe, viaBrush: String?, think: Long, drags: Int, releasedFirst: Boolean) {
         val commit = try {
-            run.commit(probe, viaBrush, think)
+            run.commit(probe, viaBrush, think, drags)
         } finally {
             commitInFlight = false
         }

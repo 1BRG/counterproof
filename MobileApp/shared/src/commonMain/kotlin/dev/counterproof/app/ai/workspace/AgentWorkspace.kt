@@ -165,6 +165,13 @@ class AgentWorkspace(
     var toolOrdinal: Int = 0
         private set
 
+    /**
+     * Called after every tool call with its 1-based ordinal, the tool, the FNV-64 hash of its arguments (16 hex) and
+     * whether it succeeded (its answer starts with neither `ERROR:` nor `REJECTED:`). The runner turns it into the
+     * `agent.tool` telemetry event; arguments and answers themselves never leave the workspace.
+     */
+    var onToolCompleted: ((ordinal: Int, tool: String, argsHash: String, ok: Boolean) -> Unit)? = null
+
     /** Replay: tool results that matched the recording. */
     var reproducedCount: Int = 0
         private set
@@ -229,6 +236,7 @@ class AgentWorkspace(
             }
         }
         emit(AgentEvent.ToolReturned(ordinal, name, preview(result), reproduced))
+        onToolCompleted?.invoke(ordinal, name, argsHash, isOk(result))
         result
     }
 
@@ -318,6 +326,9 @@ class AgentWorkspace(
         const val MAX_TOOL_OUTPUT = 1_500
         const val PREVIEW_LENGTH = 120
         const val ERROR_PREFIX = "ERROR: "
+
+        /** A tool answer counts as a success unless it starts with `ERROR:` or `REJECTED:`. */
+        fun isOk(result: String): Boolean = !result.startsWith("ERROR:") && !result.startsWith("REJECTED:")
         const val BUDGET_SPENT = "ERROR: tool budget spent, submit now"
         private const val ELLIPSIS = "…"
 

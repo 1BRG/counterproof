@@ -6,6 +6,8 @@ import dev.counterproof.app.data.repository.BenchSessionHolder
 import dev.counterproof.app.data.repository.RulingRepository
 import dev.counterproof.app.data.repository.SettingsRepository
 import dev.counterproof.app.data.repository.WitnessRepository
+import dev.counterproof.app.data.telemetry.TelemetryEvents
+import dev.counterproof.app.data.telemetry.TelemetryLogger
 import dev.counterproof.app.domain.model.Ruling
 import dev.counterproof.app.domain.model.RulingDecision
 import dev.counterproof.app.domain.model.SplitKind
@@ -37,6 +39,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.put
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
@@ -71,6 +74,7 @@ class RulingsViewModel(
     private val clock: () -> Long = ::nowEpochMillis,
     private val configure: (FuzzConfig) -> FuzzConfig = { it },
     private val isDesktop: Boolean = getPlatform() == Platform.Desktop,
+    private val telemetry: TelemetryLogger = TelemetryLogger.NoOp,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(RulingsUiState(caseId = caseId))
     val uiState: StateFlow<RulingsUiState> = _uiState.asStateFlow()
@@ -94,6 +98,10 @@ class RulingsViewModel(
     private var runMark: TimeMark? = null
     private var runStartExecutions = 0L
     private var toggleWhenOpen = false
+
+    /** Fuzzing wall time of earlier runs of this session (pauses excluded), and its latest progress: `fuzz.finished`. */
+    private var fuzzWallMs = 0L
+    private var lastProgress: FuzzEvent.Progress? = null
 
     init {
         viewModelScope.launch {
@@ -146,6 +154,7 @@ class RulingsViewModel(
     fun pause() {
         fuzzJob?.cancel()
         fuzzJob = null
+        closeRunClock()
         _uiState.update { it.copy(fuzz = it.fuzz.copy(running = false)) }
     }
 
@@ -162,6 +171,9 @@ class RulingsViewModel(
         arbitrate.open(caseId, seed = seed, configure = configure).fold(
             onSuccess = { s ->
                 session = s
+                fuzzWallMs = 0L
+                lastProgress = null
+                runMark = null
                 live = emptyMap()
                 rulingOfClass.clear()
                 frontOverride = null
@@ -264,6 +276,7 @@ class RulingsViewModel(
             }
 
             is FuzzEvent.Progress -> {
+                lastProgress = event
                 val elapsedMs = runMark?.elapsedNow()?.inWholeMilliseconds ?: 0L
                 val ran = (event.executions - runStartExecutions).coerceAtLeast(0)
                 val rate = if (elapsedMs > 0) ran * 1000 / elapsedMs else 0L
@@ -281,7 +294,33 @@ class RulingsViewModel(
                 }
             }
 
-            is FuzzEvent.Finished -> _uiState.update { it.copy(fuzz = it.fuzz.copy(finished = event.reason, executions = event.executions)) }
+            is FuzzEvent.Finished -> {
+                _uiState.update { it.copy(fuzz = it.fuzz.copy(finished = event.reason, executions = event.executions)) }
+                logFuzzFinished(event)
+            }
+        }
+    }
+
+    /** Adds the current run's wall time to [fuzzWallMs] (on pause and when the fuzzer finishes). */
+    private fun closeRunClock() {
+        runMark?.let { fuzzWallMs += it.elapsedNow().inWholeMilliseconds }
+        runMark = null
+    }
+
+    private fun logFuzzFinished(event: FuzzEvent.Finished) {
+        val s = session ?: return
+        closeRunClock()
+        val progress = lastProgress
+        telemetry.log(TelemetryEvents.FUZZ_FINISHED, sessionId = s.sessionId, caseId = caseId) {
+            put("seed", s.seed)
+            put("epochs", progress?.let { it.epoch + 1 } ?: 0)
+            put("executions", event.executions)
+            put("rejected", progress?.rejected ?: 0L)
+            put("coverage", progress?.coverage ?: 0)
+            put("classes", s.classes.size)
+            put("reason", event.reason.name)
+            put("workers", s.workers)
+            put("wallMs", fuzzWallMs)
         }
     }
 

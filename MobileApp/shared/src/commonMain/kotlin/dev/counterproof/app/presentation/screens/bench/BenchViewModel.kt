@@ -10,6 +10,8 @@ import dev.counterproof.app.data.repository.InspectorRequest
 import dev.counterproof.app.data.repository.SessionRepository
 import dev.counterproof.app.data.repository.SettingsRepository
 import dev.counterproof.app.data.repository.WitnessRepository
+import dev.counterproof.app.data.telemetry.TelemetryEvents
+import dev.counterproof.app.data.telemetry.TelemetryLogger
 import dev.counterproof.app.domain.model.AppSettings
 import dev.counterproof.app.domain.model.CaseSummary
 import dev.counterproof.app.domain.model.LaneInfo
@@ -56,6 +58,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.put
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.max
@@ -95,6 +98,7 @@ class BenchViewModel(
     private val autoReduce: Boolean = true,
     private val readBytes: suspend (String) -> ByteArray = { Res.readBytes(it) },
     private val introGhostCaseId: String = GhostScript.INTRO_CASE_ID,
+    private val telemetry: TelemetryLogger = TelemetryLogger.NoOp,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(BenchUiState())
     val uiState: StateFlow<BenchUiState> = _uiState.asStateFlow()
@@ -141,6 +145,8 @@ class BenchViewModel(
         var tracedProbe: Probe? = null,
         /** An evidence step asked for while the witness's recording was still loading: applied once it is on screen. */
         var pendingSeek: Pair<Probe, Long>? = null,
+        /** Builder edits since the last commit (`probe.committed`'s `dragSamples`). */
+        var dragSamples: Int = 0,
     ) {
         /** [line] of [lane] (original numbering) as numbered on screen. */
         fun displayLine(lane: Int, line: Int): Int? = (sources[lane] ?: VisibleSource.Identity).displayLine(line)
@@ -250,6 +256,8 @@ class BenchViewModel(
 
             BenchUiEvent.ImportCapsule -> _effects.trySend(BenchEffect.OpenCapsule(""))
 
+            BenchUiEvent.OpenTelemetry -> _effects.trySend(BenchEffect.OpenTelemetry)
+
             is BenchUiEvent.OpenReplay -> onOpenReplay(event.windowClass)
 
             is BenchUiEvent.TraceSeek -> withOpen { it.trace.seek(event.step) }
@@ -349,7 +357,14 @@ class BenchViewModel(
             timeSource = timeSource,
             onHaptic = ::haptic,
             lineagePair = pair,
+            telemetry = telemetry,
         )
+        telemetry.log(TelemetryEvents.CASE_OPENED, caseId = id) {
+            put("claim", compiled.manifest.claim.name)
+            put("family", compiled.manifest.family)
+            put("resilience", summary?.resilience?.rating ?: compiled.manifest.resilience)
+            put("source", summary?.source?.name)
+        }
         val editor = ProbeEditorState(controller.initialProbe())
         val closed = summary?.isClosed == true
         // Compiled from spec.laneSources, so the engine's line numbers are that text's; shown without `//@target`.
@@ -473,6 +488,7 @@ class BenchViewModel(
     private fun onProbeChanged(param: Int, value: ProbeValue) = withOpen { o ->
         if (_uiState.value.busy == BenchBusy.Reducing) return@withOpen
         o.editor.edit(param, value)
+        o.dragSamples++
         _uiState.update { it.copy(params = it.params.withProbe(o.editor.probe.value), reduction = null) }
     }
 
@@ -507,8 +523,9 @@ class BenchViewModel(
         val lane = state.gauge.gateLane ?: return@withOpen
         if (state.revealsLeft <= 0 || state.gauge.gateText != null) return@withOpen
         _uiState.update { it.copy(revealsLeft = it.revealsLeft - 1) }
+        val gateIndex = state.gauge.gateIndex
         o.scope.launch {
-            o.controller.reveal(lane)
+            o.controller.reveal(lane, gateIndex)
             val probe = o.editor.probe.value
             val reading = o.controller.gauge(probe)
             if (o.editor.probe.value == probe) _uiState.update { it.withReading(reading, o::displayLine) }
@@ -523,11 +540,13 @@ class BenchViewModel(
         val now = clock()
         val think = (now - o.lastCommitAt).coerceAtLeast(0)
         o.lastCommitAt = now
+        val drags = o.dragSamples
+        o.dragSamples = 0
         // The trace on screen belongs to the previous probe; stop its playback now rather than when the new one loads.
         o.trace.pause()
         _uiState.update { it.copy(busy = BenchBusy.Running, canUndo = o.editor.canUndo, canRedo = o.editor.canRedo) }
         o.scope.launch {
-            val commit = o.controller.commit(probe, viaBrush, think)
+            val commit = o.controller.commit(probe, viaBrush, think, drags)
             val ordinal = commit.attempt.ordinal
             o.currentOrdinal = ordinal
             val split = commit.outcome.split != null

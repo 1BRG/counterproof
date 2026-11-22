@@ -2,6 +2,9 @@ package dev.counterproof.app.presentation.screens.bench.state
 
 import dev.counterproof.app.data.repository.SessionRepository
 import dev.counterproof.app.data.repository.WitnessRepository
+import dev.counterproof.app.data.telemetry.TelemetryEvents
+import dev.counterproof.app.data.telemetry.TelemetryLogger
+import dev.counterproof.app.data.telemetry.putProbe
 import dev.counterproof.app.domain.model.ActorKind
 import dev.counterproof.app.domain.model.BenchSession
 import dev.counterproof.app.domain.model.ProbeAttempt
@@ -24,6 +27,7 @@ import dev.counterproof.app.engine.run.BenchEngine
 import dev.counterproof.app.engine.run.RunOutcome
 import dev.counterproof.app.engine.run.Split
 import dev.counterproof.app.engine.shrink.ShrinkFrame
+import dev.counterproof.app.engine.util.StableHash
 import dev.counterproof.app.engine.vm.RunConfig
 import dev.counterproof.app.presentation.screens.bench.HapticKind
 import kotlinx.coroutines.CoroutineDispatcher
@@ -34,9 +38,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
@@ -55,6 +62,9 @@ import kotlin.time.TimeSource
  * - **Lineage.** With a [lineagePair], the Gauge, commits and reductions split only on that pair of revisions.
  * - **Reduction.** [reduce] streams [ShrinkFrame]s for a committed witness; [recordWitness] stores the [Witness] and
  *   regrades (a witness that does not shrink becomes a Minimal Witness).
+ * - **Telemetry.** Commits log `probe.committed` (and `witness.found` for the session's first split), Reveals
+ *   `reveal.used`, and a reduction that ran to its end `reduce.completed` with the frames each pass accepted. The ghost
+ *   replay never goes through this controller, so it records nothing.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RunController(
@@ -71,7 +81,10 @@ class RunController(
     private val onHaptic: (HapticKind) -> Unit = {},
     /** The Lineage pair `(S_i, S_i+1)` this session separates; null = the first pair that separates. */
     val lineagePair: Int? = null,
+    private val telemetry: TelemetryLogger = TelemetryLogger.NoOp,
 ) {
+    /** When the case opened here: `witness.found` reports the time to the first split from it. */
+    private val openedAt = clock()
     private val gaugeDispatcher = engineDispatcher.limitedParallelism(1)
     private val gaugeSession = engine.session(case).also { it.lineagePair = lineagePair }
 
@@ -92,6 +105,10 @@ class RunController(
     private val facts = ArrayList<AttemptFacts>()
     private val splitOutcomes = HashMap<Int, RunOutcome>()
     private var brushCount = 0L
+    private var witnessLogged = false
+
+    /** Accepted reduction frames per pass name, per committed witness ordinal (the latest reduction of each). */
+    private val acceptedByPass = HashMap<Int, LinkedHashMap<String, Int>>()
 
     /** The session's committed probes in order, with their current grades. */
     val attempts: List<ProbeAttempt> get() = _attempts.toList()
@@ -143,14 +160,21 @@ class RunController(
         }
     }
 
-    /** Marks a sealed lane's gate as revealed, counting the Reveal on the session. */
-    suspend fun reveal(lane: Int) {
+    /** Marks a sealed lane's gate as revealed, counting the Reveal on the session. [gateIndex] is the gate shown. */
+    suspend fun reveal(lane: Int, gateIndex: Int? = null) {
         withContext(gaugeDispatcher) { gaugeSession.reveal(lane) }
-        mutex.withLock { sessions.bumpCounts(ensureSession(), reveals = 1) }
+        mutex.withLock {
+            val sid = ensureSession()
+            sessions.bumpCounts(sid, reveals = 1)
+            telemetry.log(TelemetryEvents.REVEAL_USED, sessionId = sid, caseId = case.id) { put("gateIndex", gateIndex) }
+        }
     }
 
-    /** Runs, stores and grades a committed probe. */
-    suspend fun commit(probe: Probe, viaBrush: String?, thinkMillis: Long): Commit {
+    /**
+     * Runs, stores and grades a committed probe. [dragSamples] is how many builder edits led to it since the previous
+     * commit (telemetry only).
+     */
+    suspend fun commit(probe: Probe, viaBrush: String?, thinkMillis: Long, dragSamples: Int = 0): Commit {
         val outcome = withContext(gaugeDispatcher) { engine.run(case, probe, RunConfig.Standard, gaugeSession) }
         return mutex.withLock {
             val sid = ensureSession()
@@ -181,6 +205,17 @@ class RunController(
             _attempts += attempt
             if (split) splitOutcomes[ordinal] = outcome
             if (!outcome.valid) onHaptic(HapticKind.ContractReject)
+            logCommit(attempt, reading.targetKind.name, dragSamples)
+            if (split && outcome.valid && !witnessLogged) {
+                witnessLogged = true
+                telemetry.log(TelemetryEvents.WITNESS_FOUND, sessionId = sid, caseId = case.id) {
+                    putProbe("probe", probe)
+                    put("splitKind", splitKindOf(outcome.split).name)
+                    put("probesTotal", ordinal)
+                    put("probesValid", _attempts.count { it.valid })
+                    put("elapsedMs", (clock() - openedAt).coerceAtLeast(0))
+                }
+            }
             Commit(outcome, attempt)
         }
     }
@@ -188,7 +223,29 @@ class RunController(
     /** The reduction of committed witness [ordinal], on the engine dispatcher; null when it did not split. */
     fun reduce(ordinal: Int): Flow<ShrinkFrame>? {
         val outcome = splitOutcomes[ordinal] ?: return null
-        return engine.reduce(case, outcome)?.flowOn(engineDispatcher)
+        val frames = engine.reduce(case, outcome) ?: return null
+        val counts = LinkedHashMap<String, Int>()
+        acceptedByPass[ordinal] = counts
+        // Counted in the collector's context (after flowOn): one reduction is collected by one coroutine.
+        return frames.flowOn(engineDispatcher).onEach { f -> if (!f.done) counts[f.pass] = (counts[f.pass] ?: 0) + 1 }
+    }
+
+    private fun logCommit(attempt: ProbeAttempt, targetKind: String, dragSamples: Int) {
+        telemetry.log(TelemetryEvents.PROBE_COMMITTED, sessionId = attempt.sessionId, caseId = case.id) {
+            put("ordinal", attempt.ordinal)
+            putProbe("probe", attempt.probe)
+            put("valid", attempt.valid)
+            put("split", attempt.split)
+            put("proximity", attempt.proximity)
+            put("gateIndex", attempt.gateIndex)
+            put("gateCount", attempt.gateCount)
+            put("targetKind", targetKind)
+            put("pathSignature", StableHash.hex(attempt.pathSignature))
+            put("elements", attempt.elements)
+            put("thinkMs", attempt.thinkMillis)
+            put("viaBrush", attempt.viaBrush)
+            put("dragSamples", dragSamples)
+        }
     }
 
     /** Stores the witness committed as [ordinal] with its reduction's [final] frame, and regrades the session. */
@@ -220,6 +277,17 @@ class RunController(
         )
         witnesses.save(stored)
         witness = stored
+        if (final.done) {
+            telemetry.log(TelemetryEvents.REDUCE_COMPLETED, sessionId = sid, caseId = case.id) {
+                put("fromElements", ProbeSize.of(outcome.probe).elements)
+                put("toElements", ProbeSize.of(minimalProbe).elements)
+                put("evaluations", final.evaluations)
+                put("minimal", stored.isMinimal)
+                putJsonObject("acceptedByPass") {
+                    for ((pass, count) in acceptedByPass[ordinal].orEmpty()) put(pass, count)
+                }
+            }
+        }
         stored
     }
 

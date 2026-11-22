@@ -570,4 +570,33 @@
     <string name="foundry_view_run">View run</string>
     <string name="foundry_open_case">Open saved case</string>
     <string name="foundry_activity_title">Activity</string>
+    <!-- Telemetry (Epic 12A, blueprint Section 5.4) -->
+    <string name="title_screen_telemetry">Telemetry</string>
+    <string name="telemetry_loading">Loading telemetry…</string>
+    <string name="telemetry_section_recording">Recording</string>
+    <string name="telemetry_opt_in">Record my sessions</string>
+    <string name="telemetry_recording_as">Recording as participant %1$s</string>
+    <string name="telemetry_not_recording">Off: nothing is recorded.</string>
+    <string name="telemetry_consent_copy">Counterproof can record how you probe: the inputs you build, timings, grades and rulings. It never records API keys or anything outside the app. Data stays on this device until you export it yourself. It supports a university thesis on falsification.</string>
+    <string name="telemetry_section_summary">Stored events</string>
+    <string name="telemetry_counts">%1$d stored · %2$d not exported</string>
+    <string name="telemetry_section_export">Export</string>
+    <string name="telemetry_export_pending">Export pending JSONL</string>
+    <string name="telemetry_export_all">Export all JSONL</string>
+    <string name="telemetry_share">Share JSONL</string>
+    <string name="telemetry_exporting">Preparing the export…</string>
+    <string name="telemetry_export_hint">One JSON object per line. Pending exports are marked as exported once the file is saved.</string>
+    <string name="telemetry_delete_all">Delete all</string>
+    <string name="telemetry_delete_title">Delete all telemetry?</string>
+    <string name="telemetry_delete_body">Every stored event on this device is removed. Files you already exported are not affected.</string>
+    <string name="telemetry_delete_confirm">Delete</string>
+    <string name="telemetry_delete_cancel">Cancel</string>
+    <string name="telemetry_section_events">Raw events</string>
+    <string name="telemetry_events_latest">The latest %1$d of %2$d, newest first</string>
+    <string name="telemetry_empty_off">No events. Turn on recording to log your sessions on this device.</string>
+    <string name="telemetry_empty_on">No events yet. Commit a probe on the Bench and it shows here.</string>
+    <string name="telemetry_consent_title">Help a thesis on falsification?</string>
+    <string name="telemetry_consent_accept">Record my sessions</string>
+    <string name="telemetry_consent_decline">Not now</string>
+    <string name="telemetry_consent_later">You can change this any time in Lab → Telemetry.</string>
 </resources>

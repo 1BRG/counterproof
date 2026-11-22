@@ -1,5 +1,6 @@
 package dev.counterproof.app.domain.usecase
 
+import dev.counterproof.app.data.telemetry.TelemetryLogger
 import dev.counterproof.app.domain.model.CaseSource
 import dev.counterproof.app.engine.fuzz.EquivalenceClass
 import dev.counterproof.app.engine.run.BenchEngine
@@ -13,7 +14,7 @@ import kotlin.test.fail
  * The real repositories over [FakeBenchDatabase], the real engine and the real bundled corpus, for the Epic 8 use-case
  * tests ([ArbitrateUseCase], [DistillSuiteUseCase]). Fuzzing uses small epochs (4 batches of 64 probes).
  */
-class ArbitrateTestEnv(scope: TestScope) {
+class ArbitrateTestEnv(scope: TestScope, telemetry: TelemetryLogger = TelemetryLogger.NoOp) {
     val db = FakeBenchDatabase()
     val dispatcher = StandardTestDispatcher(scope.testScheduler)
     val engine = BenchEngine()
@@ -36,6 +37,7 @@ class ArbitrateTestEnv(scope: TestScope) {
         platform = "desktop-jvm",
         clock = { now },
         newId = { "id${++ids}" },
+        telemetry = telemetry,
     )
 
     val distill = DistillSuiteUseCase(
@@ -47,6 +49,7 @@ class ArbitrateTestEnv(scope: TestScope) {
         engineDispatcher = dispatcher,
         clock = { now },
         newId = { "suite${++ids}" },
+        telemetry = telemetry,
     )
 
     suspend fun install(id: String) {

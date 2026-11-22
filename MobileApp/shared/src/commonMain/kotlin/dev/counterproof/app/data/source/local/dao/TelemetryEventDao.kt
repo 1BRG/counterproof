@@ -31,8 +31,15 @@ interface TelemetryEventDao {
     @Query("SELECT COUNT(*) FROM telemetry_events")
     fun observeCount(): Flow<Int>
 
+    /** How many of this device's own rows have not been exported yet. */
+    @Query("SELECT COUNT(*) FROM telemetry_events WHERE exported = 0 AND importedFrom IS NULL")
+    fun observePendingCount(): Flow<Int>
+
     @Query("SELECT type AS type, COUNT(*) AS count FROM telemetry_events GROUP BY type ORDER BY type")
     suspend fun countByType(): List<TypeCountRow>
+
+    @Query("SELECT type AS type, COUNT(*) AS count FROM telemetry_events GROUP BY type ORDER BY type")
+    fun observeCountByType(): Flow<List<TypeCountRow>>
 
     @Query("DELETE FROM telemetry_events")
     suspend fun deleteAll()

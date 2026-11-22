@@ -91,7 +91,11 @@ fun ReplayScreen(
     }
     ReplayScreen(
         uiState = uiState,
-        onUiEvent = { event -> if (event == ReplayUiEvent.Back) onBack() else viewModel.onUiEvent(event) },
+        onUiEvent = { event ->
+            // Back also reaches the ViewModel first, so Replay's `replay.viewed` is logged as it closes.
+            viewModel.onUiEvent(event)
+            if (event == ReplayUiEvent.Back) onBack()
+        },
         windowClass = LocalAppWindowClass.current,
         modifier = modifier.fillMaxSize(),
         showAskDetective = onAskDetective != null,

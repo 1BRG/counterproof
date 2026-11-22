@@ -3,6 +3,8 @@ package dev.counterproof.app.domain.usecase
 import dev.counterproof.app.data.repository.CaseRepository
 import dev.counterproof.app.data.repository.RatingRepository
 import dev.counterproof.app.data.repository.SessionRepository
+import dev.counterproof.app.data.telemetry.TelemetryEvents
+import dev.counterproof.app.data.telemetry.TelemetryLogger
 import dev.counterproof.app.domain.model.BenchSession
 import dev.counterproof.app.domain.model.BoutConclusion
 import dev.counterproof.app.domain.model.BoutStep
@@ -13,6 +15,7 @@ import dev.counterproof.app.domain.model.SessionOutcome
 import dev.counterproof.app.engine.bots.Prober
 import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.engine.casefile.CompileOutcome
+import dev.counterproof.app.engine.probe.ProbeSize
 import dev.counterproof.app.engine.rating.Glicko2
 import dev.counterproof.app.engine.rating.RatingState
 import dev.counterproof.app.engine.run.BenchEngine
@@ -23,6 +26,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.put
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 
@@ -38,6 +42,9 @@ import kotlin.math.abs
  *   Bout's id when the person never committed a probe), which keeps the session's own Debrief rows intact and makes a
  *   second [conclude] a summary with no writes.
  *
+ * A newly settled Bout logs `prober.session` (the opponent's precomputed session) and `bout.finished`; an idempotent
+ * second [conclude] logs nothing.
+ *
  * Calls to [conclude] are serialised by a mutex: register the use case as a single instance.
  */
 class RunBoutUseCase(
@@ -50,6 +57,7 @@ class RunBoutUseCase(
     private val glicko: Glicko2,
     private val engineDispatcher: CoroutineDispatcher,
     private val clock: () -> Long = ::nowEpochMillis,
+    private val telemetry: TelemetryLogger = TelemetryLogger.NoOp,
 ) {
     private val mutex = Mutex()
     private var prepared = 0L
@@ -83,6 +91,7 @@ class RunBoutUseCase(
                 prober = prober,
                 steps = steps,
                 paceMs = paceMs(prober),
+                seed = seed,
             )
         }
     }
@@ -115,7 +124,27 @@ class RunBoutUseCase(
             ratings.recordRating(BenchSession.ACTOR_ME, snapshot, key, nowEpochMillis, after.lastPlayedDay).getOrThrow()
 
             val before = caseConclusion?.ratingBefore?.takeIf { caseConclusion.rated } ?: start
+            logSettled(bout, sessionId, winner, humanProbes, proberProbes)
             BoutConclusion(winner, humanProbes, proberProbes, winner.score, before, snapshot, caseConclusion)
+        }
+    }
+
+    private fun logSettled(bout: PreparedBout, sessionId: String?, winner: BoutWinner, humanProbes: Int, proberProbes: Int) {
+        val prober = bout.prober
+        val caseId = bout.case.id
+        telemetry.log(TelemetryEvents.PROBER_SESSION, sessionId = sessionId, caseId = caseId) {
+            put("prober", prober.id)
+            put("seed", bout.seed)
+            put("probes", bout.probesUsed)
+            put("found", bout.foundSplit)
+            put("witnessElements", bout.splitStep?.let { ProbeSize.of(it.probe).elements })
+        }
+        telemetry.log(TelemetryEvents.BOUT_FINISHED, sessionId = sessionId, caseId = caseId) {
+            put("opponent", prober.id)
+            put("opponentRating", prober.rigor.rating)
+            put("humanProbes", humanProbes)
+            put("opponentProbes", proberProbes)
+            put("winner", winner.name)
         }
     }
 

@@ -31,8 +31,8 @@ import kotlinx.coroutines.flow.stateIn
  *
  * The selected case defaults to the case open on the Bench (when installed), else `longest-run`, else the first case;
  * a pick from the selector wins. Opening a run, starting the Adversary and opening Settings are [LabEffect]s for the
- * screen shell, as is opening the Foundry; Telemetry and Import answer with a message until their screens arrive
- * (Epic 12).
+ * screen shell, as are opening the Foundry and Telemetry; Import answers with a message until its screen arrives
+ * (Epic 12B).
  */
 class LabViewModel(
     runs: AgentRunRepository,
@@ -78,7 +78,7 @@ class LabViewModel(
 
             LabUiEvent.OpenFoundry -> _effects.trySend(LabEffect.OpenFoundry)
 
-            LabUiEvent.OpenTelemetry -> _effects.trySend(LabEffect.Message(TELEMETRY_NEXT))
+            LabUiEvent.OpenTelemetry -> _effects.trySend(LabEffect.OpenTelemetry)
 
             LabUiEvent.OpenImport -> _effects.trySend(LabEffect.Message(IMPORT_NEXT))
 
@@ -109,7 +109,6 @@ class LabViewModel(
     companion object {
         private const val STOP_TIMEOUT_MS = 5_000L
         const val DEFAULT_CASE = "longest-run"
-        const val TELEMETRY_NEXT = "Telemetry screen arrives in Epic 12"
         const val IMPORT_NEXT = "Data import arrives in Epic 12"
         const val PICK_A_CASE = "Pick a case to start the Adversary"
 

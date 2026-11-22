@@ -5,6 +5,8 @@ package dev.counterproof.app.domain.usecase
 import dev.counterproof.app.data.repository.CapsuleRepository
 import dev.counterproof.app.data.repository.CaseRepository
 import dev.counterproof.app.data.repository.WitnessRepository
+import dev.counterproof.app.data.telemetry.TelemetryEvents
+import dev.counterproof.app.data.telemetry.TelemetryLogger
 import dev.counterproof.app.domain.model.Capsule
 import dev.counterproof.app.domain.model.CapsuleOriginKind
 import dev.counterproof.app.domain.model.Witness
@@ -23,6 +25,7 @@ import dev.counterproof.app.util.getPlatform
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.put
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -46,6 +49,8 @@ data class SealedCapsule(
  * 4. The token ([CapsuleCodec]) is stored as a [CapsuleOriginKind.LOCAL] capsule. Sealing the same capsule bytes twice
  *    returns the stored row (with its verification refreshed) instead of a duplicate.
  *
+ * 5. `capsule.sealed` is logged (hash, origin platform, local verification outcome).
+ *
  * Engine work runs on [engineDispatcher]. [platform] is `android` or `desktop-jvm` ([capsulePlatformName]).
  */
 class SealWitnessUseCase(
@@ -60,6 +65,7 @@ class SealWitnessUseCase(
     private val appVersion: String = "",
     private val clock: () -> Long = ::nowEpochMillis,
     private val newId: () -> String = { Uuid.random().toString() },
+    private val telemetry: TelemetryLogger = TelemetryLogger.NoOp,
 ) {
     suspend operator fun invoke(witnessId: String, note: String? = null): Result<SealedCapsule> = try {
         Result.success(seal(witnessId, note))
@@ -112,6 +118,11 @@ class SealWitnessUseCase(
                 verifyDetail = detail,
                 createdAt = now,
             ).also { capsules.save(it).getOrThrow() }
+        }
+        telemetry.log(TelemetryEvents.CAPSULE_SEALED, sessionId = witness.sessionId, caseId = stored.caseId) {
+            put("hash", capsuleHashHex(stored.hashHi, stored.hashLo))
+            put("originPlatform", stored.originPlatform)
+            put("outcome", capsuleOutcomeName(outcome))
         }
         return SealedCapsule(stored, proof, outcome, witness)
     }
