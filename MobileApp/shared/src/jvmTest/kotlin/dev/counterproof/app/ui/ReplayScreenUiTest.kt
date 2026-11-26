@@ -70,9 +70,9 @@ class ReplayScreenUiTest {
     fun `the lanes and the timeline expose the playhead and the split`() = runComposeUiTest {
         replay()
 
-        onNodeWithContentDescription("Execution lanes")
+        onNodeWithContentDescription("Execution trace")
             .assertIsDisplayed()
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2 lanes · step 4 of 8 · split at step 4 · Slice on"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2 runs · step 4 of 8 · mismatch at step 4 · Root Cause on"))
         onNodeWithContentDescription("Trace timeline")
             .assertIsDisplayed()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Step 4 of 8"))
@@ -126,9 +126,9 @@ class ReplayScreenUiTest {
     fun `the compact layout stacks the trace and the source`() = runComposeUiTest {
         replay(windowClass = AppWindowClass.Compact)
 
-        onNodeWithContentDescription("Execution lanes").assertIsDisplayed()
+        onNodeWithContentDescription("Execution trace").assertIsDisplayed()
         onNodeWithContentDescription("Trace timeline").assertIsDisplayed()
-        onNodeWithContentDescription("Watch").assertExists()
+        onNodeWithContentDescription("Variables").assertExists()
     }
 
     @Test
@@ -147,7 +147,7 @@ class ReplayScreenUiTest {
             }
         }
 
-        onNodeWithContentDescription("Execution lanes").assertIsDisplayed()
+        onNodeWithContentDescription("Execution trace").assertIsDisplayed()
         onNodeWithContentDescription("Jump to mismatch").performScrollTo().performClick()
         onNodeWithText("Open full trace").performScrollTo().performClick()
 

@@ -39,7 +39,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.counterproof.app.designsystem.components.ScreenWithToolbar
 import dev.counterproof.app.designsystem.generated.resources.UiRes
 import dev.counterproof.app.designsystem.generated.resources.ic_back
-import dev.counterproof.app.designsystem.theme.AppTheme
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.replay_ask_detective
 import dev.counterproof.app.generated.resources.replay_loading
@@ -58,6 +57,7 @@ import dev.counterproof.app.presentation.components.replay.traceActionFor
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
 import dev.counterproof.app.presentation.theme.BenchTokens
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import dev.counterproof.app.presentation.theme.LaneColors
 import dev.counterproof.app.presentation.theme.MonoType
 import dev.counterproof.app.util.StoreDevice
@@ -240,7 +240,7 @@ private fun ReplaySource(state: ReplayUiState, onUiEvent: (ReplayUiEvent) -> Uni
 @Preview
 @Composable
 private fun ReplayScreenCompactPreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         ReplayScreen(uiState = ReplayPreviewData.state, onUiEvent = {}, windowClass = AppWindowClass.Compact)
     }
 }
@@ -248,7 +248,7 @@ private fun ReplayScreenCompactPreview() {
 @Preview
 @Composable
 private fun ReplayScreenLoadingPreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         ReplayScreen(uiState = ReplayPreviewData.loading, onUiEvent = {}, windowClass = AppWindowClass.Compact)
     }
 }
@@ -256,7 +256,7 @@ private fun ReplayScreenLoadingPreview() {
 @Preview(widthDp = 1280, heightDp = 800)
 @Composable
 private fun ReplayScreenExpandedPreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         ReplayScreen(uiState = ReplayPreviewData.state, onUiEvent = {}, windowClass = AppWindowClass.Expanded)
     }
 }
@@ -265,7 +265,7 @@ private fun ReplayScreenExpandedPreview() {
 @StoreScreenshot(device = StoreDevice.ANDROID_TABLET_10, locale = "en", tag = "08-replay")
 @Composable
 private fun ReplayStoreScreenshot_Tablet_en() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         ReplayScreen(uiState = ReplayPreviewData.state, onUiEvent = {}, windowClass = AppWindowClass.Expanded)
     }
 }

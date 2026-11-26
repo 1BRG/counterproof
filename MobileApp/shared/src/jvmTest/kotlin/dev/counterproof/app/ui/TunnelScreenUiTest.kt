@@ -187,12 +187,12 @@ class TunnelScreenUiTest {
         }
         waitForIdle()
 
-        onNodeWithText("Open Stress Test").performClick()
+        onNodeWithText("Open Benchmark").performClick()
         assertEquals(listOf<BenchUiEvent>(BenchUiEvent.OpenTunnel(AppWindowClass.Compact)), events)
 
         windowClass = AppWindowClass.Medium
         waitForIdle()
-        onNodeWithText("Open Stress Test").performClick()
+        onNodeWithText("Open Benchmark").performClick()
         assertEquals(BenchUiEvent.OpenTunnel(AppWindowClass.Medium), events.last())
 
         // Expanded: the Inspector's Tunnel tab hosts the live panel; no dock row.
@@ -201,12 +201,14 @@ class TunnelScreenUiTest {
         windowClass = AppWindowClass.Expanded
         waitForIdle()
         onNodeWithText("Tunnel panel for ${stress.case!!.id}").assertExists()
+        onNodeWithText("Open Benchmark").assertDoesNotExist()
         onNodeWithText("Open Stress Test").assertDoesNotExist()
 
-        // A Refute case's Tunnel tab explains that the Tunnel judges Stress cases.
+        // A Find the Bug puzzle never shows a dead Benchmark panel or tab: its drawer offers the Trace only.
         state = BenchPreviewData.split.copy(inspector = InspectorTab.Tunnel)
         waitForIdle()
-        onNodeWithContentDescription("Tunnel unavailable").assertExists()
+        onNodeWithText("Benchmark").assertDoesNotExist()
+        onNodeWithContentDescription("Execution trace").assertExists()
         onNodeWithText("Tunnel panel for ${stress.case!!.id}").assertDoesNotExist()
         assertTrue(events.none { it is BenchUiEvent.OpenTunnel })
     }

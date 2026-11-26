@@ -203,7 +203,7 @@ class RulingsAndDistillUiTest {
         }
         waitForIdle()
 
-        onNodeWithText("Open votes").performClick()
+        onNodeWithText("Open Votes").performClick()
         onRoot().performKeyInput { pressKey(Key.F) }
         assertEquals(listOf(BenchUiEvent.OpenRulings(AppWindowClass.Compact), BenchUiEvent.ToggleFuzz(AppWindowClass.Compact)), events)
 

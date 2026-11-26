@@ -1,0 +1,869 @@
+package dev.counterproof.app.presentation.screens.bench
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.counterproof.app.designsystem.theme.CounterproofColors
+import dev.counterproof.app.engine.casefile.LaneRole
+import dev.counterproof.app.generated.resources.Res
+import dev.counterproof.app.generated.resources.bench_arbitrate_hint
+import dev.counterproof.app.generated.resources.bench_debrief_summary
+import dev.counterproof.app.generated.resources.bench_inspector_capsule_pending
+import dev.counterproof.app.generated.resources.bench_lineage_pair
+import dev.counterproof.app.generated.resources.bench_open_replay
+import dev.counterproof.app.generated.resources.bench_open_rulings
+import dev.counterproof.app.generated.resources.bench_open_tunnel
+import dev.counterproof.app.generated.resources.bench_stress_hint
+import dev.counterproof.app.generated.resources.bench_trace_pending
+import dev.counterproof.app.generated.resources.capsule_import_title
+import dev.counterproof.app.generated.resources.closeness_label
+import dev.counterproof.app.generated.resources.drawer_collapse
+import dev.counterproof.app.generated.resources.drawer_expand
+import dev.counterproof.app.generated.resources.drawer_proof
+import dev.counterproof.app.generated.resources.drawer_toggle
+import dev.counterproof.app.generated.resources.hint_locked
+import dev.counterproof.app.generated.resources.history_chip
+import dev.counterproof.app.generated.resources.history_empty
+import dev.counterproof.app.generated.resources.lane_sealed
+import dev.counterproof.app.generated.resources.lane_trap
+import dev.counterproof.app.generated.resources.mode_versions
+import dev.counterproof.app.generated.resources.output_buggy
+import dev.counterproof.app.generated.resources.output_expected
+import dev.counterproof.app.generated.resources.proof_pending_cd
+import dev.counterproof.app.generated.resources.results_summary_cd
+import dev.counterproof.app.generated.resources.root_cause
+import dev.counterproof.app.generated.resources.run_bar_redo
+import dev.counterproof.app.generated.resources.run_bar_reducing
+import dev.counterproof.app.generated.resources.run_bar_run
+import dev.counterproof.app.generated.resources.run_bar_undo
+import dev.counterproof.app.generated.resources.side_panel_benchmark
+import dev.counterproof.app.generated.resources.side_panel_votes
+import dev.counterproof.app.generated.resources.solve_code_footer
+import dev.counterproof.app.generated.resources.solve_code_window
+import dev.counterproof.app.generated.resources.solve_expand
+import dev.counterproof.app.generated.resources.solve_open_benchmark
+import dev.counterproof.app.generated.resources.solve_open_votes
+import dev.counterproof.app.generated.resources.solve_percent
+import dev.counterproof.app.generated.resources.solve_redo_glyph
+import dev.counterproof.app.generated.resources.solve_results
+import dev.counterproof.app.generated.resources.solve_run_shortcut
+import dev.counterproof.app.generated.resources.solve_save_proof
+import dev.counterproof.app.generated.resources.solve_shrink
+import dev.counterproof.app.generated.resources.solve_trace
+import dev.counterproof.app.generated.resources.solve_tries
+import dev.counterproof.app.generated.resources.solve_tries_label
+import dev.counterproof.app.generated.resources.solve_undo_glyph
+import dev.counterproof.app.generated.resources.solve_versions_hint
+import dev.counterproof.app.generated.resources.trace_caption_returns
+import dev.counterproof.app.generated.resources.trace_caption_step
+import dev.counterproof.app.generated.resources.trace_cd_slice
+import dev.counterproof.app.presentation.components.bench.ExecutionLanes
+import dev.counterproof.app.presentation.components.bench.SourcePane
+import dev.counterproof.app.presentation.components.bench.gradeLabel
+import dev.counterproof.app.presentation.components.builder.BrushStrip
+import dev.counterproof.app.presentation.components.builder.StructureBuilder
+import dev.counterproof.app.presentation.components.replay.TraceAction
+import dev.counterproof.app.presentation.components.replay.TraceInspector
+import dev.counterproof.app.presentation.components.replay.TraceTimelineFor
+import dev.counterproof.app.presentation.components.replay.TraceUi
+import dev.counterproof.app.presentation.components.replay.WatchPane
+import dev.counterproof.app.presentation.components.replay.rememberPlayhead
+import dev.counterproof.app.presentation.components.studio.ClosenessBar
+import dev.counterproof.app.presentation.components.studio.LineagePairStrip
+import dev.counterproof.app.presentation.components.studio.LineagePairUi
+import dev.counterproof.app.presentation.components.studio.OutputPill
+import dev.counterproof.app.presentation.components.studio.OutputSide
+import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
+import dev.counterproof.app.presentation.components.studio.SyntaxCodeCard
+import dev.counterproof.app.presentation.components.studio.TonalPillButton
+import dev.counterproof.app.presentation.navigation.AppWindowClass
+import dev.counterproof.app.presentation.theme.CounterproofTokens
+import dev.counterproof.app.presentation.theme.CounterproofTypography
+import org.jetbrains.compose.resources.stringResource
+import kotlin.math.roundToInt
+
+// ── Implementations: Buggy Code / Expected, options, versions ─────────────────────────────────────────────────────
+
+/** The borderless implementation switcher: `• Buggy Code`, `Expected 🔒` (or each option / version by its label). */
+@Composable
+internal fun ImplementationPills(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, modifier: Modifier = Modifier) {
+    val shown = state.lanes.filter { it.visible }
+    Row(
+        modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        shown.forEach { lane ->
+            ImplementationPill(
+                text = laneDisplayName(lane),
+                selected = lane.index == state.selectedLane,
+                hidden = lane.isHidden,
+                struck = lane.struck,
+                onClick = { onUiEvent(BenchUiEvent.LaneSelected(lane.index)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ImplementationPill(text: String, selected: Boolean, hidden: Boolean, struck: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .height(30.dp)
+            .clip(CircleShape)
+            .background(if (selected) CounterproofColors.bgHover else CounterproofColors.bgElevated)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (selected) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(CounterproofColors.buggyAccent))
+            Spacer(Modifier.width(7.dp))
+        }
+        Text(
+            text,
+            style = (if (selected) CounterproofTypography.uiLabel else CounterproofTypography.uiBody).copy(
+                textDecoration = if (struck) TextDecoration.LineThrough else null,
+            ),
+            color = if (selected) CounterproofColors.textPrimary else CounterproofColors.textSecondary,
+            maxLines = 1,
+        )
+        if (hidden) {
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(Res.string.hint_locked), style = CounterproofTypography.uiCaption)
+        }
+    }
+}
+
+/**
+ * Version History's pair strip, `v1→v2 ✓ · v2→v3 ●`: the pair being solved is active (told apart once its bug is
+ * found here); tapping any pair opens the version ladder. Semantics "Version History" with the focused pair as state.
+ */
+@Composable
+internal fun VersionStrip(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, modifier: Modifier = Modifier) {
+    val count = state.lanes.size
+    if (count < 2) return
+    val pairs = (0 until count - 1).map { i ->
+        LineagePairUi(versionLabel(i), versionLabel(i + 1), separated = state.lineagePair == i && state.bugFound, active = state.lineagePair == i)
+    }
+    val description = stringResource(Res.string.mode_versions)
+    val pairText = state.lineagePairText?.let { stringResource(Res.string.bench_lineage_pair, it) } ?: stringResource(Res.string.solve_versions_hint)
+    Box(
+        modifier.semantics {
+            contentDescription = description
+            stateDescription = pairText
+        },
+    ) {
+        LineagePairStrip(pairs, onSelect = { onUiEvent(BenchUiEvent.OpenLineage) })
+    }
+}
+
+// ── Code ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Phone: the elastic 4-line code window, auto-centred on the playhead / checkpoint / mismatch line, with the
+ * implementation pills and `Expand ⤢` in its header. A hidden Expected shows only that it is hidden.
+ */
+@Composable
+internal fun CompactCodeCard(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, onExpand: () -> Unit, modifier: Modifier = Modifier) {
+    val lane = state.lanes.getOrNull(state.selectedLane)
+    val focus = state.codeFocusLine()
+    val window = codeWindow(lane?.lines?.size ?: 0, focus)
+    val lines = state.codeLines(window)
+    val description = stringResource(Res.string.solve_code_window, focus ?: window.first.coerceAtLeast(1))
+    val expand = stringResource(Res.string.solve_expand)
+    val header: @Composable ColumnScope.() -> Unit = {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            ImplementationPills(state, onUiEvent, Modifier.weight(1f))
+            Text(
+                "$expand ⤢",
+                style = CounterproofTypography.uiCaption,
+                color = CounterproofColors.textSecondary,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onExpand)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            )
+        }
+    }
+    if (lines.isEmpty()) {
+        Column(
+            modifier.fillMaxWidth().clip(RoundedCornerShape(CounterproofTokens.CardRadius)).background(CounterproofColors.bgSurface).padding(vertical = 10.dp),
+        ) {
+            Column(Modifier.padding(horizontal = 10.dp).padding(bottom = 8.dp), content = header)
+            Box(Modifier.fillMaxWidth().height(CODE_WINDOW_HEIGHT), contentAlignment = Alignment.Center) {
+                Text(
+                    stringResource(Res.string.hint_locked) + "  " + stringResource(Res.string.lane_sealed),
+                    style = CounterproofTypography.uiBody,
+                    color = CounterproofColors.textMuted,
+                )
+            }
+        }
+    } else {
+        SyntaxCodeCard(lines = lines, contentDescription = description, modifier = modifier, compact = true, header = header)
+    }
+}
+
+private val CODE_WINDOW_HEIGHT = 76.dp
+
+/**
+ * The full code surface (Desktop column, phone Expand sheet): the scrolling [SourcePane] in the syntax colours with
+ * tap-to-inspect, heat and run counts, on `bgSurface`, with a quiet `Kotlin · N lines · read-only while solving` footer.
+ */
+@Composable
+internal fun CodePanel(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, modifier: Modifier = Modifier) {
+    val lane = state.lanes.getOrNull(state.selectedLane)
+    val trace = state.trace
+    val slice = trace?.slice
+    Column(modifier.clip(RoundedCornerShape(CounterproofTokens.CardRadius)).background(CounterproofColors.bgSurface)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            SourcePane(
+                lane,
+                highlightLine = state.gauge.gateLine.takeIf { state.gauge.gateLane == state.selectedLane },
+                playheadLine = trace?.playheadLine(state.selectedLane),
+                lineCounts = trace?.lane(state.selectedLane)?.lineCounts.orEmpty(),
+                sliceLines = if (slice != null && slice.enabled && slice.lane == state.selectedLane) slice.lines else null,
+                hoveredVar = trace?.hover?.name,
+                onHoverVar = if (trace != null) ({ onUiEvent(BenchUiEvent.TraceHoverVar(it)) }) else null,
+            )
+        }
+        if (lane != null && lane.lines.isNotEmpty()) {
+            Text(
+                stringResource(Res.string.solve_code_footer, lane.lines.size),
+                style = CounterproofTypography.uiCaption,
+                color = CounterproofColors.textMuted,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+        }
+    }
+}
+
+// ── Closeness and outputs ────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The closeness strip: the status (`Close! · line 12`, `Bug found!`, the invalid-input rule) and the percent, the
+ * [ClosenessBar] (draw-phase lambda, spring-animated), and on phone the output pills 8 dp below.
+ */
+@Composable
+internal fun ClosenessStrip(state: BenchUiState, detailed: Boolean, showOutputs: Boolean, modifier: Modifier = Modifier) {
+    val status = state.ghost?.let { ClosenessStatus(it.text, null) } ?: closenessWithResults(state, detailed)
+    val percent = state.closenessPercent
+    val target = percent / 100f
+    val animated = animateFloatAsState(
+        targetValue = target,
+        animationSpec = if (state.reduceMotion) snap() else spring(dampingRatio = 1f, stiffness = CLOSENESS_STIFFNESS),
+        label = "closeness",
+    )
+    val headColor = when {
+        status.hit -> CounterproofColors.solved
+        status.close -> CounterproofColors.closenessWarm
+        else -> CounterproofColors.textPrimary
+    }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = headColor)) { append(status.head) }
+                    status.detail?.let { withStyle(SpanStyle(color = CounterproofColors.textMuted)) { append(" · $it") } }
+                },
+                style = CounterproofTypography.uiBody,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(stringResource(Res.string.solve_percent, percent), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
+        }
+        ClosenessBar(
+            fraction = { animated.value },
+            contentDescription = stringResource(Res.string.closeness_label),
+            semanticsFraction = target,
+            stateDescription = status.text,
+        )
+        if (showOutputs && state.outputs.isNotEmpty()) OutputsRow(state, Modifier.padding(top = 2.dp))
+    }
+}
+
+/** [closenessStatus], with a concluded session's headline numbers as the detail once the bug is found. */
+@Composable
+private fun closenessWithResults(state: BenchUiState, detailed: Boolean): ClosenessStatus {
+    val base = closenessStatus(state, detailed)
+    val debrief = state.debrief ?: return base
+    if (!state.bugFound) return base
+    val text = stringResource(Res.string.bench_debrief_summary, debrief.efficiency?.toString() ?: "–", debrief.rigorText ?: "–") + (debrief.band?.let { " · $it" } ?: "")
+    return base.copy(detail = text)
+}
+
+private const val CLOSENESS_STIFFNESS = 380f
+
+/** `Buggy: false` / `Expected: false` (or each option by label), left-aligned, scrolling sideways when wide. */
+@Composable
+internal fun OutputsRow(state: BenchUiState, modifier: Modifier = Modifier) {
+    val buggy = stringResource(Res.string.output_buggy)
+    val expected = stringResource(Res.string.output_expected)
+    val crash = stringResource(Res.string.lane_trap)
+    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        state.outputs.forEach { o ->
+            val lane = state.lanes.getOrNull(o.lane)
+            if (lane != null && !lane.visible) return@forEach
+            val side = when (lane?.role) {
+                LaneRole.SUSPECT -> OutputSide.Buggy
+                LaneRole.REFERENCE -> OutputSide.Expected
+                else -> if (o.block == 0) OutputSide.Buggy else OutputSide.Expected
+            }
+            val label = when (lane?.role) {
+                LaneRole.SUSPECT -> buggy
+                LaneRole.REFERENCE -> expected
+                else -> "${lane?.label ?: o.lane}:"
+            }
+            val raw = (if (o.isTrap) "$crash " else "") + o.text
+            OutputPill(side, label, if (raw.length > OUTPUT_CHARS) raw.take(OUTPUT_CHARS - 1) + "…" else raw)
+        }
+    }
+}
+
+private const val OUTPUT_CHARS = 28
+
+// ── Input stage and presets ──────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The matte `bgSurface` input stage (no border) hosting the [StructureBuilder], or the Auto-Shrink theatre while
+ * shrinking. Canvas builders are sized to the stage, and anything taller scrolls inside it (never the screen).
+ */
+@Composable
+internal fun InputStage(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, radius: Dp, modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier.clip(RoundedCornerShape(radius)).background(CounterproofColors.bgSurface)) {
+        val pills = if (state.params.size > 1) 42.dp else 0.dp
+        val chrome = STAGE_PADDING * 2 + pills + STAGE_CONTROLS + if (state.reduction != null) THEATRE_HEADER else 0.dp
+        val canvas = if (maxHeight == Dp.Infinity) null else (maxHeight - chrome).coerceIn(MIN_CANVAS, MAX_CANVAS)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(STAGE_PADDING)) {
+            StructureBuilder(
+                params = state.params,
+                selected = state.selectedParam,
+                onSelect = { onUiEvent(BenchUiEvent.ParamSelected(it)) },
+                onChange = { p, v -> onUiEvent(BenchUiEvent.ProbeChanged(p, v)) },
+                onCommit = { onUiEvent(BenchUiEvent.ProbeCommitted) },
+                onBrush = { p, id -> onUiEvent(BenchUiEvent.BrushApplied(p, id)) },
+                highlight = state.builderHighlight,
+                reduction = state.reduction,
+                reduceMotion = state.reduceMotion,
+                enabled = state.busy != BenchBusy.Reducing,
+                showBrushes = false,
+                canvasHeight = canvas,
+            )
+        }
+    }
+}
+
+private val STAGE_PADDING = 16.dp
+private val STAGE_CONTROLS = 76.dp // the canvas editors' control row and the micro-cue
+private val THEATRE_HEADER = 84.dp
+private val MIN_CANVAS = 140.dp
+private val MAX_CANVAS = 420.dp
+
+/** The borderless preset row of the selected input (36 dp, scrolling, never squeezed). */
+@Composable
+internal fun PresetsRow(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, modifier: Modifier = Modifier) {
+    val param = state.params.getOrNull(state.selectedParam) ?: return
+    BrushStrip(param.brushes, onBrush = { onUiEvent(BenchUiEvent.BrushApplied(state.selectedParam, it)) }, modifier = modifier, enabled = state.busy != BenchBusy.Reducing)
+}
+
+// ── The dock: Undo, Tries, contextual tonal actions, the single warm-white CTA ───────────────────────────────────
+
+/** Phone: the floating 64 dp thumb dock. */
+@Composable
+internal fun PhoneDock(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, onOpenTries: () -> Unit, modifier: Modifier = Modifier) {
+    val cta = state.solveCta(phone = true)
+    val contextual = contextualActions(state, cta)
+    Row(
+        modifier.fillMaxWidth().height(64.dp).clip(CircleShape).background(CounterproofColors.bgSurface).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        RoundAction(stringResource(Res.string.solve_undo_glyph), stringResource(Res.string.run_bar_undo), enabled = state.canUndo) { onUiEvent(BenchUiEvent.Undo) }
+        val tries = stringResource(Res.string.solve_tries, state.history.size)
+        Box(Modifier.weight(1f)) {
+            DockPill(if (contextual.isEmpty()) tries else "${state.history.size}", onClick = onOpenTries, description = tries)
+        }
+        contextual.forEach { action -> DockPill(stringResource(action.label), onClick = { action.run(onUiEvent, AppWindowClass.Compact) }) }
+        PrimaryCta(state, cta, onUiEvent, AppWindowClass.Compact, shortcut = false)
+    }
+}
+
+/** Desktop and Medium: Undo, Redo, the numbered try dots, contextual tonal actions and the CTA (`Run ⌘↵`). */
+@Composable
+internal fun DesktopDock(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, windowClass: AppWindowClass, onShowTrace: () -> Unit, modifier: Modifier = Modifier) {
+    val cta = state.solveCta(phone = windowClass != AppWindowClass.Expanded)
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        RoundAction(stringResource(Res.string.solve_undo_glyph), stringResource(Res.string.run_bar_undo), enabled = state.canUndo) { onUiEvent(BenchUiEvent.Undo) }
+        RoundAction(stringResource(Res.string.solve_redo_glyph), stringResource(Res.string.run_bar_redo), enabled = state.canRedo) { onUiEvent(BenchUiEvent.Redo) }
+        Spacer(Modifier.width(8.dp))
+        if (state.history.isNotEmpty()) {
+            Text(stringResource(Res.string.solve_tries_label), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
+            // The dots take what they need first (up to most of the free width); the spacer gets the rest.
+            TryDots(state.history, onSelect = { onUiEvent(BenchUiEvent.HistorySelected(it)) }, modifier = Modifier.weight(4f, fill = false))
+        }
+        Spacer(Modifier.weight(1f))
+        contextualActions(state, cta).forEach { action ->
+            TonalPillButton(stringResource(action.label), onClick = {
+                if (action == ContextualAction.Trace) onShowTrace() else action.run(onUiEvent, windowClass)
+            })
+        }
+        PrimaryCta(state, cta, onUiEvent, windowClass, shortcut = windowClass == AppWindowClass.Expanded)
+    }
+}
+
+/** The tonal actions a state has earned: `Trace` next to `Shrink`, `Results` next to `Save Proof` once concluded. */
+internal enum class ContextualAction(val label: org.jetbrains.compose.resources.StringResource) {
+    Trace(Res.string.solve_trace),
+    Results(Res.string.solve_results),
+    ;
+
+    fun run(onUiEvent: (BenchUiEvent) -> Unit, windowClass: AppWindowClass) = when (this) {
+        Trace -> onUiEvent(if (windowClass == AppWindowClass.Compact) BenchUiEvent.PanelSelected(BenchPanel.Trace) else BenchUiEvent.OpenReplay(windowClass))
+        Results -> onUiEvent(BenchUiEvent.OpenDebrief(windowClass))
+    }
+}
+
+internal fun contextualActions(state: BenchUiState, cta: SolveCta): List<ContextualAction> = when {
+    cta == SolveCta.Shrink && state.trace != null -> listOf(ContextualAction.Trace)
+    cta == SolveCta.SaveProof && state.hasResults -> listOf(ContextualAction.Results)
+    else -> emptyList()
+}
+
+/** The single warm-white action, morphing Run → Shrink → Save Proof (or Open Votes / Open Benchmark). */
+@Composable
+internal fun PrimaryCta(state: BenchUiState, cta: SolveCta, onUiEvent: (BenchUiEvent) -> Unit, windowClass: AppWindowClass, shortcut: Boolean, modifier: Modifier = Modifier) {
+    val label = stringResource(
+        when (cta) {
+            SolveCta.Run -> Res.string.run_bar_run
+            SolveCta.Shrinking -> Res.string.run_bar_reducing
+            SolveCta.Shrink -> Res.string.solve_shrink
+            SolveCta.SaveProof -> Res.string.solve_save_proof
+            SolveCta.OpenVotes -> Res.string.solve_open_votes
+            SolveCta.OpenBenchmark -> Res.string.solve_open_benchmark
+        },
+    )
+    val enabled = when (cta) {
+        SolveCta.Run -> state.canRun
+        SolveCta.Shrinking -> false
+        SolveCta.Shrink -> state.busy == BenchBusy.Idle
+        SolveCta.SaveProof -> state.canSeal
+        SolveCta.OpenVotes, SolveCta.OpenBenchmark -> true
+    }
+    PrimaryPillButton(
+        text = label,
+        enabled = enabled,
+        shortcut = if (shortcut && cta == SolveCta.Run) stringResource(Res.string.solve_run_shortcut) else null,
+        modifier = modifier,
+        onClick = {
+            onUiEvent(
+                when (cta) {
+                    SolveCta.Run, SolveCta.Shrinking -> BenchUiEvent.RunPressed
+                    SolveCta.Shrink -> BenchUiEvent.ReducePressed
+                    SolveCta.SaveProof -> BenchUiEvent.SealPressed(windowClass)
+                    SolveCta.OpenVotes -> BenchUiEvent.OpenRulings(windowClass)
+                    SolveCta.OpenBenchmark -> BenchUiEvent.OpenTunnel(windowClass)
+                },
+            )
+        },
+    )
+}
+
+/** A 44 dp circular tonal control (`↺`, `↻`, `⋯`). */
+@Composable
+internal fun RoundAction(glyph: String, description: String, enabled: Boolean = true, size: Dp = 44.dp, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(CounterproofColors.bgElevated)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(glyph, style = CounterproofTypography.titleCard, color = if (enabled) CounterproofColors.textPrimary else CounterproofColors.textSecondary)
+    }
+}
+
+/** The compact 40 dp tonal pill of the phone dock (tighter than [TonalPillButton] so a 360 dp dock fits). */
+@Composable
+private fun DockPill(text: String, onClick: () -> Unit, description: String? = null) {
+    Box(
+        Modifier
+            .height(40.dp)
+            .widthIn(min = 40.dp)
+            .clip(CircleShape)
+            .background(CounterproofColors.bgElevated)
+            .clickable(role = Role.Button, onClick = onClick)
+            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = CounterproofTypography.uiBody, color = CounterproofColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Desktop: one numbered dot per try; the current one carries the 2 dp `buggyAccent` ring. */
+@Composable
+private fun TryDots(history: List<AttemptChipUi>, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        history.forEach { a ->
+            val label = stringResource(Res.string.history_chip, a.ordinal, gradeLabel(a.grade))
+            Box(
+                Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(if (a.isCurrent) CounterproofColors.bgHover else CounterproofColors.bgElevated)
+                    .then(if (a.isCurrent) Modifier.border(CounterproofTokens.SelectionRing, CounterproofColors.buggyAccent, CircleShape) else Modifier)
+                    .clickable(role = Role.Button) { onSelect(a.ordinal) }
+                    .semantics { contentDescription = label },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("${a.ordinal}", style = CounterproofTypography.codeInline, color = CounterproofColors.textPrimary)
+            }
+        }
+    }
+}
+
+/** The phone's attempt history (the Tries sheet): newest first, each row selects that try. */
+@Composable
+internal fun TriesList(history: List<AttemptChipUi>, onSelect: (Int) -> Unit) {
+    if (history.isEmpty()) {
+        Text(stringResource(Res.string.history_empty), style = CounterproofTypography.uiBody, color = CounterproofColors.textMuted)
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        history.asReversed().forEach { a ->
+            val grade = gradeLabel(a.grade)
+            val label = stringResource(Res.string.history_chip, a.ordinal, grade)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = CounterproofTokens.MinTouch)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (a.isCurrent) CounterproofColors.bgHover else CounterproofColors.bgSurface)
+                    .clickable(role = Role.Button) { onSelect(a.ordinal) }
+                    .semantics(mergeDescendants = true) { contentDescription = label }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("${a.ordinal}", style = CounterproofTypography.codeInline, color = CounterproofColors.textSecondary)
+                Text(grade, style = CounterproofTypography.uiBody, color = CounterproofColors.textPrimary, modifier = Modifier.weight(1f))
+                Text(stringResource(Res.string.solve_percent, (a.proximity * 100).roundToInt()), style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary)
+            }
+        }
+    }
+}
+
+// ── The Trace: the phone sheet body and the Desktop bottom drawer ────────────────────────────────────────────────
+
+/** The phone Trace sheet: the full inspector (timeline included) and, once a counterexample is stored, `Open full trace`. */
+@Composable
+internal fun TraceSheetBody(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit) {
+    val trace = state.trace
+    if (trace == null) {
+        Text(stringResource(Res.string.bench_trace_pending), style = CounterproofTypography.uiBody, color = CounterproofColors.textMuted)
+    } else {
+        TraceInspector(
+            trace = trace,
+            onAction = { onUiEvent(it.toBenchEvent()) },
+            visibleLanes = state.lanes.filter { it.visible }.mapTo(HashSet()) { it.index },
+        )
+    }
+    if (state.witness != null) {
+        TonalPillButton(stringResource(Res.string.bench_open_replay), onClick = { onUiEvent(BenchUiEvent.OpenReplay(AppWindowClass.Compact)) }, modifier = Modifier.padding(top = 12.dp))
+    }
+}
+
+/** Which drawer tab is showing: Trace, or Results / Proof when asked for. */
+internal fun drawerTab(state: BenchUiState): InspectorTab = when (state.inspector) {
+    InspectorTab.Debrief -> InspectorTab.Debrief
+    InspectorTab.Capsule -> InspectorTab.Capsule
+    else -> InspectorTab.Trace
+}
+
+/**
+ * The collapsible Desktop Trace drawer (`bgRail`, top `borderDivider`, `⌘J`): contextual tabs only (`Trace`, then
+ * `Results` once a session concluded and `Proof` once one is saved), the outputs inline, and the toggle. Open, the
+ * Trace tab shows the waveforms over the Root Cause toggle, transport and scrubber beside the Variables panel.
+ */
+@Composable
+internal fun TraceDrawer(
+    state: BenchUiState,
+    onUiEvent: (BenchUiEvent) -> Unit,
+    open: Boolean,
+    onToggle: () -> Unit,
+    slots: BenchInspectorSlots,
+    modifier: Modifier = Modifier,
+    bodyHeight: Dp = DRAWER_BODY,
+) {
+    val tab = drawerTab(state)
+    val toggleDescription = stringResource(Res.string.drawer_toggle)
+    val showResults = state.hasResults || tab == InspectorTab.Debrief
+    val showProof = state.lastCapsuleId != null || tab == InspectorTab.Capsule
+    fun select(t: InspectorTab) {
+        onUiEvent(BenchUiEvent.InspectorSelected(t))
+        if (!open) onToggle()
+    }
+    Column(modifier.fillMaxWidth().background(CounterproofColors.bgRail).topDivider()) {
+        Row(
+            Modifier.fillMaxWidth().height(DRAWER_BAR).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            DrawerTab(stringResource(Res.string.solve_trace), selected = open && tab == InspectorTab.Trace) { select(InspectorTab.Trace) }
+            if (showResults) DrawerTab(stringResource(Res.string.solve_results), selected = open && tab == InspectorTab.Debrief) { select(InspectorTab.Debrief) }
+            if (showProof) DrawerTab(stringResource(Res.string.drawer_proof), selected = open && tab == InspectorTab.Capsule) { select(InspectorTab.Capsule) }
+            Spacer(Modifier.width(4.dp))
+            OutputsRow(state, Modifier.weight(1f))
+            TonalPillButton(
+                stringResource(if (open) Res.string.drawer_collapse else Res.string.drawer_expand),
+                onClick = onToggle,
+                height = CounterproofTokens.PillHeightCompact,
+                modifier = Modifier.semantics { contentDescription = toggleDescription },
+            )
+        }
+        if (open) {
+            Box(Modifier.fillMaxWidth().height(bodyHeight).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+                when (tab) {
+                    InspectorTab.Debrief -> ResultsBody(state, slots)
+                    InspectorTab.Capsule -> ProofBody(state, onUiEvent, slots)
+                    else -> DrawerTraceBody(state, onUiEvent)
+                }
+            }
+        }
+    }
+}
+
+internal val DRAWER_BAR = 44.dp
+internal val DRAWER_BODY = 236.dp
+
+@Composable
+private fun DrawerTab(text: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .height(CounterproofTokens.PillHeightCompact)
+            .clip(CircleShape)
+            .background(if (selected) CounterproofColors.bgElevated else CounterproofColors.bgRail)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = CounterproofTypography.uiLabel, color = if (selected) CounterproofColors.textPrimary else CounterproofColors.textSecondary)
+    }
+}
+
+@Composable
+private fun DrawerTraceBody(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit) {
+    val trace = state.trace
+    if (trace == null) {
+        Text(stringResource(Res.string.bench_trace_pending), style = CounterproofTypography.uiBody, color = CounterproofColors.textMuted)
+        return
+    }
+    val onAction: (TraceAction) -> Unit = { onUiEvent(it.toBenchEvent()) }
+    val visible = remember(state.lanes) { state.lanes.filter { it.visible }.mapTo(HashSet()) { it.index } }
+    // Same list instance across playhead moves, so the waveforms keep their decimation cache.
+    val tracks = remember(trace.lanes, trace.fork, visible) { trace.tracks.filter { it.isFork || it.index in visible } }
+    val names = state.lanes.associate { it.index to laneDisplayName(it) }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ExecutionLanes(
+            lanes = tracks,
+            playhead = rememberPlayhead(trace.playhead),
+            maxSteps = trace.maxSteps,
+            split = trace.split,
+            slice = trace.slice,
+            onSeek = { onAction(TraceAction.Seek(it)) },
+            laneLabel = { names[it.index] ?: it.label },
+        )
+        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Column(Modifier.weight(0.6f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    RootCausePill(trace, onToggle = { onAction(TraceAction.ToggleSlice) })
+                    stepCaption(trace, state.selectedLane)?.let { Text(it, style = CounterproofTypography.codeInline, color = CounterproofColors.textSecondary, maxLines = 1) }
+                }
+                TraceTimelineFor(trace, onAction, showSliceToggle = false)
+            }
+            WatchPane(
+                trace.watch,
+                trace.hover,
+                trace.fork,
+                trace.forkError,
+                onAction,
+                modifier = Modifier.weight(0.4f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                lanes = visible,
+                showInspectBar = false,
+            )
+        }
+    }
+}
+
+/** `[● Root Cause]`: the tonal toggle of the Root Cause slice (violet dot, `bgHover` while on). */
+@Composable
+private fun RootCausePill(trace: TraceUi, onToggle: () -> Unit) {
+    val on = trace.slice?.enabled == true
+    val enabled = trace.slice != null
+    val description = stringResource(Res.string.trace_cd_slice)
+    Row(
+        Modifier
+            .height(CounterproofTokens.PillHeightCompact)
+            .clip(CircleShape)
+            .background(if (on) CounterproofColors.bgHover else CounterproofColors.bgElevated)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onToggle)
+            .semantics { contentDescription = description }
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(if (on) CounterproofColors.rootCause else CounterproofColors.rootCauseTint))
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(Res.string.root_cause), style = CounterproofTypography.uiLabel, color = if (enabled) CounterproofColors.textPrimary else CounterproofColors.textSecondary)
+    }
+}
+
+/** `line 12 · returns false` (or `line 12 · step 4`) for the selected implementation at the playhead. */
+@Composable
+private fun stepCaption(trace: TraceUi, lane: Int): String? {
+    val watch = trace.watch?.lane(lane) ?: trace.watch?.lanes?.firstOrNull() ?: return null
+    if (watch.line <= 0) return null
+    return watch.returnValue?.let { stringResource(Res.string.trace_caption_returns, watch.line, it) }
+        ?: stringResource(Res.string.trace_caption_step, watch.line, watch.step)
+}
+
+@Composable
+private fun ResultsBody(state: BenchUiState, slots: BenchInspectorSlots) {
+    val sessionId = state.lastSessionId
+    when {
+        sessionId != null && slots.debrief != null -> key(sessionId) { slots.debrief.invoke(sessionId) }
+
+        else -> state.debrief?.let { d ->
+            val description = stringResource(Res.string.results_summary_cd)
+            val text = stringResource(Res.string.bench_debrief_summary, d.efficiency?.toString() ?: "–", d.rigorText ?: "–") + (d.band?.let { " · $it" } ?: "")
+            Text(
+                text,
+                style = CounterproofTypography.uiBody,
+                color = CounterproofColors.textPrimary,
+                modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProofBody(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, slots: BenchInspectorSlots) {
+    val capsuleId = state.lastCapsuleId
+    if (capsuleId != null && slots.capsule != null) {
+        key(capsuleId) { slots.capsule.invoke(capsuleId) }
+        return
+    }
+    val pending = stringResource(Res.string.proof_pending_cd)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            capsuleId ?: stringResource(Res.string.bench_inspector_capsule_pending),
+            style = CounterproofTypography.uiBody,
+            color = CounterproofColors.textMuted,
+            modifier = Modifier.semantics { contentDescription = pending },
+        )
+        TonalPillButton(stringResource(Res.string.capsule_import_title), onClick = { onUiEvent(BenchUiEvent.ImportCapsule) }, height = CounterproofTokens.PillHeightCompact)
+    }
+}
+
+// ── Compare & Vote and Stress Test: the right-hand side panel ───────────────────────────────────────────────────
+
+/**
+ * Desktop Compare & Vote / Stress Test: the `bgRail` side panel that hosts the live Votes ([BenchInspectorSlots.rulings])
+ * or Benchmark ([BenchInspectorSlots.tunnel]) directly, so Phase 3 drops its restyled panels in without moving geometry.
+ * Without a slot (previews, headless tests) it explains the mode and offers to open it.
+ */
+@Composable
+internal fun SidePanel(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, slots: BenchInspectorSlots, modifier: Modifier = Modifier) {
+    val case = state.case ?: return
+    Box(modifier.background(CounterproofColors.bgRail)) {
+        when {
+            state.isArbitrate && slots.rulings != null -> key(case.id) { slots.rulings.invoke(case.id) }
+
+            state.isStress && slots.tunnel != null -> key("tunnel:${case.id}") { slots.tunnel.invoke(case.id) }
+
+            else -> Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    stringResource(if (state.isArbitrate) Res.string.side_panel_votes else Res.string.side_panel_benchmark),
+                    style = CounterproofTypography.titleCard,
+                )
+                Text(
+                    stringResource(if (state.isArbitrate) Res.string.bench_arbitrate_hint else Res.string.bench_stress_hint),
+                    style = CounterproofTypography.uiBody,
+                    color = CounterproofColors.textMuted,
+                )
+                TonalPillButton(
+                    stringResource(if (state.isArbitrate) Res.string.bench_open_rulings else Res.string.bench_open_tunnel),
+                    onClick = {
+                        onUiEvent(if (state.isArbitrate) BenchUiEvent.OpenRulings(AppWindowClass.Expanded) else BenchUiEvent.OpenTunnel(AppWindowClass.Expanded))
+                    },
+                )
+            }
+        }
+    }
+}
+
+// ── Structural splits ────────────────────────────────────────────────────────────────────────────────────────────
+
+/** A 1 dp `borderDivider` along the top edge (drawer, column splits). */
+internal fun Modifier.topDivider(): Modifier = drawBehind {
+    drawLine(CounterproofColors.borderDivider, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 1.dp.toPx())
+}
+
+/** A 1 dp `borderDivider` along the bottom edge (the Desktop header). */
+internal fun Modifier.bottomDivider(): Modifier = drawBehind {
+    val y = size.height - 0.5.dp.toPx()
+    drawLine(CounterproofColors.borderDivider, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+}
+
+/** A 1 dp `borderDivider` along the end edge (the left column of the Desktop stage). */
+internal fun Modifier.endDivider(): Modifier = drawBehind {
+    val x = size.width - 0.5.dp.toPx()
+    drawLine(CounterproofColors.borderDivider, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx())
+}

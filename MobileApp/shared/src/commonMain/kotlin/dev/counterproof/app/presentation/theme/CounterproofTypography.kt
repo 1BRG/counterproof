@@ -22,10 +22,14 @@ import org.jetbrains.compose.resources.Font
  */
 object CounterproofFonts {
     /**
-     * Ligatures and contextual alternates off (CSS `calt 0, liga 0`), so `>=`, `!=` and `==` always show the exact
-     * ASCII. One character is often the whole bug.
+     * Ligatures and contextual alternates off, so `>=`, `!=` and `==` always show the exact ASCII. One character is
+     * often the whole bug.
+     *
+     * Unquoted on purpose: Skia (Desktop) ignores the quoted CSS form `"calt" 0` and still draws `≥`, while the unquoted
+     * `calt 0` is honoured by Skia and by Android (minikin hands each item to HarfBuzz's feature parser). Pinned by
+     * `MonoLigaturesUiTest`.
      */
-    const val NO_LIGATURES: String = "\"calt\" 0, \"liga\" 0"
+    const val NO_LIGATURES: String = "calt 0, liga 0"
 
     val serif: FontFamily
         @Composable get() = FontFamily(Font(Res.font.newsreader_medium, FontWeight.Medium))

@@ -76,10 +76,10 @@ private val noAnimationMetadata =
         NavDisplay.predictivePopTransitionSpec { noAnimationTransition }
 
 /**
- * Phase 1 builds the phone shell's `hideBottomBar`, but keeps the bar on Solve until Phase 2 gives `BenchScreen` its
- * `←` back chevron to Puzzles; flipping this earlier would strand phone users on Solve with no way out.
+ * Phone Solve reclaims the 64 dp bottom bar: `BenchScreen` has its own `←` back chevron to Puzzles (and `Browse
+ * Puzzles` when nothing is open), so a phone user is never stranded. The Desktop / tablet rail stays.
  */
-internal const val HIDE_BOTTOM_BAR_WHILE_SOLVING: Boolean = false
+internal const val HIDE_BOTTOM_BAR_WHILE_SOLVING: Boolean = true
 
 // Top-level destinations, in nav-chrome order.
 private val TOP_LEVEL_ROUTES: Set<TopLevelScreenRoute> = TopLevelNavItems.mapTo(linkedSetOf()) { it.route }
@@ -155,7 +155,12 @@ private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
     // ── Top-level (no animation when switching) ─────────────────────────────────
 
     entry<BenchScreenRoute>(metadata = noAnimationMetadata) {
-        BenchScreen(viewModel = koinViewModel<BenchViewModel>())
+        BenchScreen(
+            viewModel = koinViewModel<BenchViewModel>(),
+            onNavigateToPuzzles = { navigator.switchToTab(DocketScreenRoute) },
+            onStartRace = { caseId, proberId -> navigator.navigate(BoutScreenRoute(caseId, proberId)) },
+            onAskBugHunter = { caseId -> navigator.navigate(AgentRunScreenRoute(runId = "", caseId = caseId)) },
+        )
     }
 
     entry<DocketScreenRoute>(metadata = noAnimationMetadata) {

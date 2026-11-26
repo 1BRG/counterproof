@@ -164,7 +164,8 @@ class DebriefScreenUiTest {
     fun `the bench dock shows the concluded session and reopens its debrief`() = runComposeUiTest {
         val events = bench(concludedBench)
 
-        onNodeWithText("Efficiency 83 · Rating 1500 → 1562 · Auditor").assertIsDisplayed()
+        // The concluded session's numbers sit beside "Bug found!" in the closeness status; the dock earns a tonal Results.
+        onNodeWithText("Efficiency 83 · Rating 1500 → 1562 · Auditor", substring = true).assertIsDisplayed()
         onNodeWithText("Results").performClick()
 
         assertEquals(listOf<BenchUiEvent>(BenchUiEvent.OpenDebrief(AppWindowClass.Compact)), events)
@@ -201,12 +202,12 @@ class DebriefScreenUiTest {
             }
         }
 
-        // Without live panels (no Koin in a pure test) the Debrief tab shows the session's summary beside the dock's row.
-        assertEquals(2, onAllNodesWithContentDescription("Debrief summary").fetchSemanticsNodes().size)
+        // Without live panels (no Koin in a pure test) the drawer's Results tab shows the session's summary.
+        assertEquals(1, onAllNodesWithContentDescription("Results summary").fetchSemanticsNodes().size)
 
         state = concludedBench.copy(inspector = InspectorTab.Capsule)
         waitForIdle()
-        onNodeWithContentDescription("Capsule pending").assertIsDisplayed()
+        onNodeWithContentDescription("Proof pending").assertIsDisplayed()
         onNodeWithText("Import a proof card").performClick()
         assertEquals(listOf<BenchUiEvent>(BenchUiEvent.ImportCapsule), events)
     }

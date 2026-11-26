@@ -1,18 +1,24 @@
 package dev.counterproof.app.presentation.components.replay
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -20,17 +26,23 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
@@ -39,8 +51,11 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.generated.resources.Res
+import dev.counterproof.app.generated.resources.slice_toggle
+import dev.counterproof.app.generated.resources.timeline_description
+import dev.counterproof.app.generated.resources.timeline_state
 import dev.counterproof.app.generated.resources.trace_cd_jump_split
 import dev.counterproof.app.generated.resources.trace_cd_pause
 import dev.counterproof.app.generated.resources.trace_cd_play
@@ -48,17 +63,17 @@ import dev.counterproof.app.generated.resources.trace_cd_slice
 import dev.counterproof.app.generated.resources.trace_cd_speed
 import dev.counterproof.app.generated.resources.trace_cd_step_back
 import dev.counterproof.app.generated.resources.trace_cd_step_forward
-import dev.counterproof.app.generated.resources.trace_jump_split
+import dev.counterproof.app.generated.resources.trace_jump_mismatch
 import dev.counterproof.app.generated.resources.trace_pause
 import dev.counterproof.app.generated.resources.trace_play
-import dev.counterproof.app.generated.resources.trace_slice
 import dev.counterproof.app.generated.resources.trace_speed
 import dev.counterproof.app.generated.resources.trace_step_back
 import dev.counterproof.app.generated.resources.trace_step_forward
 import dev.counterproof.app.presentation.screens.replay.ReplayPreviewData
 import dev.counterproof.app.presentation.theme.BenchTokens
-import dev.counterproof.app.presentation.theme.LaneColors
-import dev.counterproof.app.presentation.theme.MonoType
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
+import dev.counterproof.app.presentation.theme.CounterproofTokens
+import dev.counterproof.app.presentation.theme.CounterproofTypography
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 import kotlin.math.floor
@@ -90,37 +105,87 @@ fun TraceTimeline(
     speed: Int,
     onAction: (TraceAction) -> Unit,
     modifier: Modifier = Modifier,
+    showSliceToggle: Boolean = true,
 ) {
     val act by rememberUpdatedState(onAction)
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        TimelineCanvas(maxSteps, playhead, splitStep, slice, writeSteps, forkStep, onSeek = { act(TraceAction.Seek(it)) })
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            val stepBack = stringResource(Res.string.trace_cd_step_back)
-            val stepForward = stringResource(Res.string.trace_cd_step_forward)
-            val playCd = stringResource(if (playing) Res.string.trace_cd_pause else Res.string.trace_cd_play)
-            val speedCd = stringResource(Res.string.trace_cd_speed, speed)
-            val splitCd = stringResource(Res.string.trace_cd_jump_split)
-            val sliceCd = stringResource(Res.string.trace_cd_slice)
-            TransportChip(stringResource(Res.string.trace_step_back), stepBack) { act(TraceAction.StepBy(-1)) }
-            TransportChip(stringResource(if (playing) Res.string.trace_pause else Res.string.trace_play), playCd, selected = playing) { act(TraceAction.TogglePlay) }
-            TransportChip(stringResource(Res.string.trace_speed, speed), speedCd, selected = speed > 1) { act(TraceAction.CycleSpeed) }
-            TransportChip(stringResource(Res.string.trace_step_forward), stepForward) { act(TraceAction.StepBy(1)) }
-            TransportChip(stringResource(Res.string.trace_jump_split), splitCd, enabled = splitStep != null) { act(TraceAction.JumpToSplit) }
-            TransportChip(stringResource(Res.string.trace_slice), sliceCd, selected = slice?.enabled == true, enabled = slice != null) { act(TraceAction.ToggleSlice) }
+    val transport: @Composable () -> Unit = {
+        val stepBack = stringResource(Res.string.trace_cd_step_back)
+        val stepForward = stringResource(Res.string.trace_cd_step_forward)
+        val playCd = stringResource(if (playing) Res.string.trace_cd_pause else Res.string.trace_cd_play)
+        val speedCd = stringResource(Res.string.trace_cd_speed, speed)
+        val splitCd = stringResource(Res.string.trace_cd_jump_split)
+        val sliceCd = stringResource(Res.string.trace_cd_slice)
+        TransportPill(stringResource(Res.string.trace_step_back), stepBack, round = true) { act(TraceAction.StepBy(-1)) }
+        TransportPill(stringResource(if (playing) Res.string.trace_pause else Res.string.trace_play), playCd, selected = playing, round = true) { act(TraceAction.TogglePlay) }
+        TransportPill(stringResource(Res.string.trace_speed, speed), speedCd, selected = speed > 1, round = true) { act(TraceAction.CycleSpeed) }
+        TransportPill(stringResource(Res.string.trace_step_forward), stepForward, round = true) { act(TraceAction.StepBy(1)) }
+        TransportPill(stringResource(Res.string.trace_jump_mismatch), splitCd, enabled = splitStep != null) { act(TraceAction.JumpToSplit) }
+        if (showSliceToggle) {
+            TransportPill(stringResource(Res.string.slice_toggle), sliceCd, selected = slice?.enabled == true, enabled = slice != null, dot = CounterproofColors.rootCause) {
+                act(TraceAction.ToggleSlice)
+            }
+        }
+    }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        if (maxWidth >= WIDE) {
+            // Wide: the transport on the left, the scrubber filling the rest of the row.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                transport()
+                Box(Modifier.weight(1f)) {
+                    TimelineCanvas(maxSteps, playhead, splitStep, slice, writeSteps, forkStep, onSeek = { act(TraceAction.Seek(it)) })
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                TimelineCanvas(maxSteps, playhead, splitStep, slice, writeSteps, forkStep, onSeek = { act(TraceAction.Seek(it)) })
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    transport()
+                }
+            }
         }
     }
 }
 
+/** At this width and up the transport and the scrubber share one row. */
+private val WIDE = 640.dp
+
+/** A borderless tonal transport control: a 32 dp circle for glyphs ([round]), a pill for words. */
 @Composable
-private fun TransportChip(label: String, description: String, selected: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.semantics { contentDescription = description },
-        label = { Text(label, style = MonoType.caption, color = BenchTokens.TextPrimary) },
-        colors = FilterChipDefaults.filterChipColors(containerColor = BenchTokens.Surface, selectedContainerColor = BenchTokens.SurfaceRaised),
-    )
+private fun TransportPill(
+    label: String,
+    description: String,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+    round: Boolean = false,
+    dot: Color? = null,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .height(CounterproofTokens.PillHeightCompact)
+            .then(if (round) Modifier.widthIn(min = CounterproofTokens.PillHeightCompact) else Modifier)
+            .clip(CircleShape)
+            .background(if (selected) CounterproofColors.bgHover else CounterproofColors.bgElevated)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics {
+                contentDescription = description
+                this.selected = selected
+            }
+            .padding(horizontal = if (round) 8.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        if (dot != null) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(if (selected) dot else dot.copy(alpha = 0.5f)))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(
+            label,
+            style = CounterproofTypography.uiCaption,
+            color = if (enabled) CounterproofColors.textPrimary else CounterproofColors.textSecondary,
+            maxLines = 1,
+        )
+    }
 }
 
 @Composable
@@ -134,13 +199,16 @@ private fun TimelineCanvas(
     onSeek: (Long) -> Unit,
 ) {
     val measurer = rememberTextMeasurer()
-    val tickStyle = MonoType.caption
+    val tickStyle = CounterproofTypography.codeInline.copy(color = CounterproofColors.textMuted)
     val total = max(1L, maxSteps)
     // The zoom window lives here: it is view state, read in the cache block, so zooming redraws without recomposing.
     var start by remember(maxSteps) { mutableLongStateOf(0L) }
     var end by remember(maxSteps) { mutableLongStateOf(total) }
     val seek by rememberUpdatedState(onSeek)
     val split by rememberUpdatedState(splitStep)
+    val description = stringResource(Res.string.timeline_description)
+    // The step changes without recomposing (the playhead is read lazily), so it is filled in the semantics block.
+    val stateTemplate = stringResource(Res.string.timeline_state, STEP_SLOT, TOTAL_SLOT)
     val head by rememberUpdatedState(playhead)
 
     fun zoom(factor: Float, focus: Float, width: Float) {
@@ -170,11 +238,10 @@ private fun TimelineCanvas(
         Modifier
             .fillMaxWidth()
             .height(BenchTokens.TimelineHeight)
-            .background(BenchTokens.SurfaceRaised)
             .semantics {
                 val current = playhead().coerceIn(0, maxSteps)
-                contentDescription = "Trace timeline"
-                stateDescription = "Step $current of $maxSteps"
+                contentDescription = description
+                stateDescription = stateTemplate.replace(STEP_SLOT, current.toString()).replace(TOTAL_SLOT, maxSteps.toString())
                 progressBarRangeInfo = ProgressBarRangeInfo(current.toFloat(), 0f..total.toFloat())
                 setProgress { v ->
                     seek(v.roundToLong().coerceIn(0, maxSteps))
@@ -294,45 +361,53 @@ private fun TimelineCanvas(
                 val two = 2.dp.toPx()
                 val splitX = splitStep?.takeIf { it in s0..end }?.let { xOf(it) }
                 val forkX = forkStep?.takeIf { it in s0..end }?.let { xOf(it) }
-                val forkColor = LaneColors.of(LaneColors.palette.size - 1)
-                val sliceColor = BenchTokens.TextPrimary
+                val forkColor = CounterproofColors.rootCause
+                val sliceColor = CounterproofColors.rootCause
                 val forkR = 3.dp.toPx()
-                val knobR = 4.dp.toPx()
+                val knobR = 7.dp.toPx()
                 val splitFlag = Size(8.dp.toPx(), 6.dp.toPx())
+                // The scrubber: a 4 dp rounded track, filled in buggyAccent up to the playhead, with a warm-white knob.
+                val trackY = h - knobR - one
+                val trackH = 4.dp.toPx()
+                val trackRadius = CornerRadius(trackH / 2f)
 
                 onDrawBehind {
                     for (i in tickXs.indices) {
                         val x = tickXs[i]
-                        drawLine(BenchTokens.Grid, Offset(x, tickTop), Offset(x, h), strokeWidth = one)
+                        drawLine(CounterproofColors.chartGrid, Offset(x, tickTop), Offset(x, tickBottom), strokeWidth = one)
                         val label = tickLabels[i]
                         drawText(label, topLeft = Offset((x + two).coerceAtMost(w - label.size.width), labelTop))
                     }
-                    drawLine(BenchTokens.TextMuted, Offset(0f, tickBottom), Offset(w, tickBottom), strokeWidth = one)
                     for (b in 0 until buckets) {
                         val d = density[b]
-                        if (d > 0f) drawRect(sliceColor.copy(alpha = sliceAlpha * (0.25f + 0.75f * d)), Offset(b * bucketW, stripTop), Size(bucketW, stripH))
+                        if (d > 0f) drawRect(sliceColor, Offset(b * bucketW, stripTop), Size(bucketW, stripH), alpha = sliceAlpha * (0.25f + 0.75f * d))
                     }
                     for (i in 0 until nWrites) {
-                        drawLine(BenchTokens.Contract, Offset(writeXs[i], markTop), Offset(writeXs[i], h - two), strokeWidth = two)
+                        drawLine(CounterproofColors.closenessCold, Offset(writeXs[i], markTop), Offset(writeXs[i], h - two), strokeWidth = two)
+                    }
+                    drawRoundRect(CounterproofColors.closenessTrack, Offset(0f, trackY - trackH / 2f), Size(w, trackH), trackRadius)
+                    val p = head().coerceIn(0, maxSteps)
+                    if (p in s0..end) {
+                        drawRoundRect(CounterproofColors.buggyAccent, Offset(0f, trackY - trackH / 2f), Size(xOf(p).coerceAtLeast(trackH), trackH), trackRadius)
                     }
                     if (forkX != null) {
                         drawLine(forkColor, Offset(forkX, markTop), Offset(forkX, h), strokeWidth = two)
                         drawCircle(forkColor, radius = forkR, center = Offset(forkX, markTop))
                     }
                     if (splitX != null) {
-                        drawLine(BenchTokens.Signal, Offset(splitX, tickTop), Offset(splitX, h), strokeWidth = two)
-                        drawRect(BenchTokens.Signal, Offset(splitX, tickTop), splitFlag)
+                        drawLine(CounterproofColors.closenessHot, Offset(splitX, tickTop), Offset(splitX, h), strokeWidth = two)
+                        drawRect(CounterproofColors.closenessHot, Offset(splitX, tickTop), splitFlag)
                     }
-                    val p = head().coerceIn(0, maxSteps)
                     if (p in s0..end) {
-                        val x = xOf(p)
-                        drawLine(BenchTokens.TextPrimary, Offset(x, tickTop), Offset(x, h), strokeWidth = two)
-                        drawCircle(BenchTokens.TextPrimary, radius = knobR, center = Offset(x, h - knobR))
+                        drawCircle(CounterproofColors.textPrimary, radius = knobR, center = Offset(xOf(p), trackY))
                     }
                 }
             },
     )
 }
+
+private const val STEP_SLOT = "\u0000step\u0000"
+private const val TOTAL_SLOT = "\u0000total\u0000"
 
 /** At most this many labelled ruler ticks. */
 private const val MAX_TICKS = 64
@@ -354,7 +429,7 @@ internal fun niceTick(raw: Double): Long {
 @Composable
 private fun TraceTimelinePreview() {
     val trace = ReplayPreviewData.trace
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         TraceTimeline(
             maxSteps = trace.maxSteps,
             playhead = { trace.playhead },

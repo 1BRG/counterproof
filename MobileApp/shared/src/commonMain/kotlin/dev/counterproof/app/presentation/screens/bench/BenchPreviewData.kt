@@ -4,10 +4,12 @@ import dev.counterproof.app.domain.model.SplitKind
 import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.engine.casefile.LaneRole
 import dev.counterproof.app.engine.debrief.AttemptGrade
+import dev.counterproof.app.engine.probe.EdgeV
 import dev.counterproof.app.engine.probe.ParamType
 import dev.counterproof.app.engine.probe.Probe
 import dev.counterproof.app.engine.probe.ProbeValue
 import dev.counterproof.app.engine.proximity.TargetKind
+import dev.counterproof.app.presentation.components.common.VisibleSource
 import dev.counterproof.app.presentation.screens.replay.ReplayPreviewData
 
 /** Fixtures for `@Preview`s, store screenshots and headless UI tests (blueprint Section 7.2). */
@@ -27,7 +29,7 @@ object BenchPreviewData {
             }
             return best
         }
-    """.trimIndent().lines()
+    """.trimIndent().let { VisibleSource.of(it).lines } // as the ViewModel shows it: never a `//@target` directive
 
     private val longestRunHeader = CaseHeaderUi(
         id = "longest-run",
@@ -80,7 +82,7 @@ object BenchPreviewData {
         params = listOf(ParamUi("a", intArray, ints(0, 0), builderMax = 12, brushes = brushes)),
         gauge = GaugeUi(1f, 2, 2, "a[i] == a[i - 1]", gateLane = 0, gateLine = 5, targetKind = TargetKind.Authored, split = true),
         outputs = listOf(OutputChipUi(0, "2", isTrap = false, block = 0), OutputChipUi(1, "1", isTrap = false, block = 1)),
-        split = SplitUi(SplitKind.OUTPUT, "Suspect 2 · Reference 1", step = 4, line = 6, laneA = 0, laneB = 1),
+        split = SplitUi(SplitKind.OUTPUT, "Suspect 2 · Reference 1", step = 4, line = 5, laneA = 0, laneB = 1),
         trace = ReplayPreviewData.trace,
         history = listOf(
             AttemptChipUi(1, AttemptGrade.Hold, 0f, isCurrent = false),
@@ -89,6 +91,65 @@ object BenchPreviewData {
             AttemptChipUi(4, AttemptGrade.MinimalWitness, 1f, isCurrent = true),
         ),
         witness = WitnessUi("preview#w4", foundElements = 2, minimalElements = 2, minimal = true, minimalText = "[0, 0]"),
+    )
+
+    private val isTreeSuspect = """
+        fun isolatedNodes(g: Graph): Int {
+          var count = 0
+          for (u in 0 until g.n) {
+            if (g.adj[u].isEmpty()) {
+              count += 1
+            }
+          }
+          return count
+        }
+
+        fun solve(g: Graph): Boolean {
+          return g.m == g.n - 1
+        }
+    """.trimIndent().lines()
+
+    /**
+     * The North Star reference puzzle, "Is the graph a tree?": a graph input one edge short of connected, close to the
+     * checkpoint on line 12 (62%), as drawn in the phone and desktop Solve frames.
+     */
+    val graph = BenchUiState(
+        loading = false,
+        case = CaseHeaderUi(
+            id = "is-tree",
+            title = "Is the graph a tree?",
+            statement = "Return true if the undirected graph is a tree: connected and without a cycle.",
+            claim = ClaimKind.REFUTE,
+            family = "graph-structure",
+            resilience = 1283,
+            closed = false,
+        ),
+        lanes = listOf(
+            LaneUi(0, "Suspect", LaneRole.SUSPECT, sealed = false, lines = isTreeSuspect),
+            LaneUi(1, "Reference", LaneRole.REFERENCE, sealed = true),
+        ),
+        params = listOf(
+            ParamUi(
+                "g",
+                ParamType.GraphP(1, 12, 24, false, 1, 1, simple = true),
+                ProbeValue.GraphV(3, listOf(EdgeV(1, 2)), directed = false),
+                builderMax = 8,
+                brushes = listOf(
+                    BrushUi("triangle-isolated", "Triangle + isolated"),
+                    BrushUi("connected", "Connected"),
+                    BrushUi("cycle", "Cycle"),
+                    BrushUi("random", "Random"),
+                    BrushUi("tree-k", "Tree + k"),
+                ),
+            ),
+        ),
+        gauge = GaugeUi(0.62f, 0, 3, "g.m == g.n - 1", gateLane = 0, gateLine = 12, targetKind = TargetKind.Authored),
+        outputs = listOf(OutputChipUi(0, "false", isTrap = false, block = 0), OutputChipUi(1, "false", isTrap = false, block = 0)),
+        history = listOf(
+            AttemptChipUi(1, AttemptGrade.Hold, 0.3f, isCurrent = false),
+            AttemptChipUi(2, AttemptGrade.Advance, 0.62f, isCurrent = true),
+        ),
+        canUndo = true,
     )
 
     /** A reduction mid-collapse: nine elements on their way to four. */

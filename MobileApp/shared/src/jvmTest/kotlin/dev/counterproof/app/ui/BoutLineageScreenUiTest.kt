@@ -134,9 +134,11 @@ class BoutLineageScreenUiTest {
         )
         val events = bench(state)
 
-        onNodeWithContentDescription("Lineage")
+        onNodeWithContentDescription("Version History")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Pair S2 prefix only → S3 Kadane"))
-        onNodeWithText("Open Version History").performClick()
+        // The version ladder is one tap away in the ⋯ menu (and from the pair strip itself).
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("View Version Ladder").performClick()
 
         assertEquals(listOf<BenchUiEvent>(BenchUiEvent.OpenLineage), events)
     }

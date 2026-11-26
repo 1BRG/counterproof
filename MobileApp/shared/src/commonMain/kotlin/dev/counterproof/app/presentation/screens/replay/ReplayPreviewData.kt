@@ -4,6 +4,7 @@ import dev.counterproof.app.domain.model.SplitKind
 import dev.counterproof.app.engine.casefile.LaneRole
 import dev.counterproof.app.engine.slice.InputRef
 import dev.counterproof.app.engine.slice.Slice
+import dev.counterproof.app.presentation.components.common.VisibleSource
 import dev.counterproof.app.presentation.components.replay.ForkableType
 import dev.counterproof.app.presentation.components.replay.LaneWave
 import dev.counterproof.app.presentation.components.replay.SliceUi
@@ -17,7 +18,8 @@ import dev.counterproof.app.presentation.screens.bench.SplitUi
 
 /**
  * Deterministic Trace Replay fixtures for `@Preview`s, store screenshots and headless UI tests: `longest-run` on its
- * minimal witness `[0, 0]`, paused at the split (step 4, line 6) with the Slice on.
+ * minimal witness `[0, 0]`, paused at the mismatch (step 4, line 5) with Root Cause on. Lines are numbered as shown,
+ * after [VisibleSource] drops the `//@target` directive (which never reaches the screen).
  */
 object ReplayPreviewData {
     private val suspectSource = """
@@ -35,16 +37,16 @@ object ReplayPreviewData {
             }
             return best
         }
-    """.trimIndent().lines()
+    """.trimIndent().let { VisibleSource.of(it).lines }
 
-    private val suspectCounts = mapOf(2 to 1, 3 to 1, 4 to 2, 6 to 1, 7 to 1, 11 to 1, 13 to 1)
+    private val suspectCounts = mapOf(2 to 1, 3 to 1, 4 to 2, 5 to 1, 6 to 1, 10 to 1, 12 to 1)
     private val suspectHeat = List(suspectSource.size) { i -> (suspectCounts[i + 1] ?: 0) / 2f }
 
     private val suspect = TraceLaneUi(
         index = 0,
         label = "Suspect",
         steps = 8,
-        wave = LaneWave.of(intArrayOf(2, 3, 4, 6, 7, 11, 4, 13)),
+        wave = LaneWave.of(intArrayOf(2, 3, 4, 5, 6, 10, 4, 12)),
         output = "2",
         isTrap = false,
         lineCounts = suspectCounts,
@@ -55,7 +57,7 @@ object ReplayPreviewData {
         index = 1,
         label = "Reference",
         steps = 8,
-        wave = LaneWave.of(intArrayOf(2, 3, 4, 6, 9, 11, 4, 13)),
+        wave = LaneWave.of(intArrayOf(2, 3, 4, 5, 8, 10, 4, 12)),
         output = "1",
         isTrap = false,
         sealed = true,
@@ -64,9 +66,9 @@ object ReplayPreviewData {
     private val inputs = listOf(InputRef(0, InputRef.WHOLE), InputRef(0, 0), InputRef(0, 1))
 
     // Steps 1 to 4 of the Suspect (bits 1-4).
-    private val suspectSlice = Slice(longArrayOf(0b11110L), 4, setOf(2, 3, 4, 6), inputs.toSet(), 4)
+    private val suspectSlice = Slice(longArrayOf(0b11110L), 4, setOf(2, 3, 4, 5), inputs.toSet(), 4)
 
-    val split = SplitUi(SplitKind.STATE, "took different branches at line 6", step = 4, line = 6, laneA = 0, laneB = 1)
+    val split = SplitUi(SplitKind.STATE, "took different branches at line 5", step = 4, line = 5, laneA = 0, laneB = 1)
 
     val trace = TraceUi(
         lanes = listOf(suspect, reference),
@@ -80,7 +82,7 @@ object ReplayPreviewData {
             lane = 0,
             stepCount = 4,
             totalSteps = 8,
-            lines = setOf(2, 3, 4, 6),
+            lines = setOf(2, 3, 4, 5),
             totalLines = 6,
             inputs = inputs,
             inputLabels = listOf("a.size", "a[0]", "a[1]"),
@@ -94,7 +96,7 @@ object ReplayPreviewData {
                     label = "Suspect",
                     step = 4,
                     functionName = "solve",
-                    line = 6,
+                    line = 5,
                     callStack = listOf("solve"),
                     locals = listOf(
                         WatchVarUi("a", 0, "[0, 0]", 0, ForkableType.None, written = false),
@@ -103,7 +105,7 @@ object ReplayPreviewData {
                         WatchVarUi("i", 3, "1", 1, ForkableType.Int, written = false),
                     ),
                 ),
-                WatchLaneUi(lane = 1, label = "Reference", step = 4, functionName = "solve", line = 6, sealed = true),
+                WatchLaneUi(lane = 1, label = "Reference", step = 4, functionName = "solve", line = 5, sealed = true),
             ),
         ),
     )

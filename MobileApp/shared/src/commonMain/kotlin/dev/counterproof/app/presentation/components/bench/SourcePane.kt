@@ -36,36 +36,50 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.engine.casefile.LaneRole
 import dev.counterproof.app.generated.resources.Res
+import dev.counterproof.app.generated.resources.closeness_line
+import dev.counterproof.app.generated.resources.code_source_description
+import dev.counterproof.app.generated.resources.code_source_hidden
+import dev.counterproof.app.generated.resources.code_state_playhead
+import dev.counterproof.app.generated.resources.code_state_root_cause
+import dev.counterproof.app.generated.resources.code_state_struck
+import dev.counterproof.app.generated.resources.hint_locked
 import dev.counterproof.app.generated.resources.lane_sealed
 import dev.counterproof.app.generated.resources.lane_struck_banner
-import dev.counterproof.app.presentation.components.common.MonoText
+import dev.counterproof.app.presentation.components.studio.CodeLineHighlight
+import dev.counterproof.app.presentation.components.studio.KotlinSyntax
+import dev.counterproof.app.presentation.components.studio.background
+import dev.counterproof.app.presentation.components.studio.gutter
+import dev.counterproof.app.presentation.navigation.AppWindowClass
+import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
 import dev.counterproof.app.presentation.screens.bench.LaneUi
-import dev.counterproof.app.presentation.theme.BenchTokens
-import dev.counterproof.app.presentation.theme.LaneColors
-import dev.counterproof.app.presentation.theme.MonoType
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
+import dev.counterproof.app.presentation.theme.CounterproofTypography
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * A lane's Kite source with line numbers, gutter heat bars (execution counts from the trace, `lane.lineHeat`, with
- * [lineCounts] as labels) and two highlights: the current gate's line ([highlightLine]) and the playhead's
- * ([playheadLine], followed by scrolling). With the Slice on ([sliceLines] not null) lines outside it are dimmed.
+ * An implementation's Kotlin source on the North Star code surface: JetBrains Mono (ligatures off) in the eight syntax
+ * colours, line numbers, translucent line highlights with a 2 dp gutter bar, heat from the trace (`lane.lineHeat`, a
+ * faint gutter bar) and right-aligned `N×` run counts ([lineCounts]). The current checkpoint's line ([highlightLine])
+ * and the playhead's ([playheadLine], followed by scrolling) are highlighted. With Root Cause on ([sliceLines] not
+ * null) lines inside it are tinted and the rest dimmed.
  *
  * Long lines scroll sideways together: every row's code sits in a `horizontalScroll` sharing one state, and each is
  * laid out at the width of the longest line, so all rows report the same scroll range and stay column-aligned while
- * the gutter (marker, heat bar, count, line number) stays put.
+ * the gutter (bar, line number) and the run counts stay put.
  *
  * A tap or click on an identifier (not a press that turns into a scroll, and not a mouse passing over it) inspects it
- * through [onHoverVar]; tapping the inspected one again clears it. [hoveredVar] is underlaid. A sealed lane shows only
- * that it is sealed.
+ * through [onHoverVar]; tapping the inspected one again clears it. [hoveredVar] is underlaid. A hidden implementation
+ * shows only that it is hidden.
  */
 @Composable
 fun SourcePane(
@@ -79,10 +93,15 @@ fun SourcePane(
     onHoverVar: ((String?) -> Unit)? = null,
 ) {
     if (lane == null) return
-    val color = LaneColors.of(lane.index)
     if (lane.lines.isEmpty()) {
+        val hidden = stringResource(Res.string.code_source_hidden, lane.label)
         Box(modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
-            MonoText(stringResource(Res.string.lane_sealed), style = MonoType.caption, modifier = Modifier.semantics { contentDescription = "${lane.label}: sealed" })
+            Text(
+                stringResource(Res.string.hint_locked) + "  " + stringResource(Res.string.lane_sealed),
+                style = CounterproofTypography.uiBody,
+                color = CounterproofColors.textMuted,
+                modifier = Modifier.semantics { contentDescription = hidden },
+            )
         }
         return
     }
@@ -95,7 +114,8 @@ fun SourcePane(
         if (!shown) listState.animateScrollToItem((follow - 3).coerceAtLeast(0))
     }
     val hover by rememberUpdatedState(onHoverVar)
-    val codeStyle = MonoType.code
+    val compact = LocalAppWindowClass.current == AppWindowClass.Compact
+    val codeStyle = if (compact) CounterproofTypography.codeBodyPhone else CounterproofTypography.codeBodyDesktop
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     // Every row is as wide as the longest line, so the shared horizontal scroll state gets one range from all rows.
@@ -104,28 +124,30 @@ fun SourcePane(
         with(density) { measurer.measure(longest, codeStyle, softWrap = false, maxLines = 1).size.width.toDp() } + 8.dp
     }
     val sideways = rememberScrollState()
+    val description = stringResource(Res.string.code_source_description, lane.label)
+    val state = listOfNotNull(
+        if (lane.struck) stringResource(Res.string.code_state_struck) else null,
+        playheadLine?.let { stringResource(Res.string.code_state_playhead, it) },
+        highlightLine?.let { stringResource(Res.string.closeness_line, it) },
+        sliceLines?.let { stringResource(Res.string.code_state_root_cause, it.size) },
+    ).joinToString(" · ")
     LazyColumn(
         modifier
             .fillMaxSize()
             .semantics {
-                contentDescription = "${lane.label} source"
-                stateDescription = listOfNotNull(
-                    if (lane.struck) "struck" else null,
-                    playheadLine?.let { "playhead line $it" },
-                    highlightLine?.let { "line $it" },
-                    sliceLines?.let { "Slice ${it.size} lines" },
-                ).joinToString(" · ")
+                contentDescription = description
+                stateDescription = state
             },
         state = listState,
         contentPadding = PaddingValues(vertical = 8.dp),
     ) {
         if (lane.struck) {
             item(key = "struck") {
-                MonoText(
+                Text(
                     stringResource(Res.string.lane_struck_banner, lane.label),
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    style = MonoType.caption.copy(textDecoration = TextDecoration.LineThrough),
-                    color = LaneColors.struck(lane.index),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    style = CounterproofTypography.uiCaption.copy(textDecoration = TextDecoration.LineThrough),
+                    color = CounterproofColors.textMuted,
                     maxLines = 1,
                 )
             }
@@ -134,56 +156,64 @@ fun SourcePane(
             val number = i + 1
             val heat = lane.lineHeat.getOrNull(i) ?: 0f
             val count = lineCounts[number]
-            val atPlayhead = number == playheadLine
-            val current = number == highlightLine || atPlayhead
+            val current = number == highlightLine || number == playheadLine
             val inSlice = sliceLines == null || number in sliceLines
+            val highlight = when {
+                current -> CodeLineHighlight.Active
+                sliceLines != null && inSlice -> CodeLineHighlight.RootCause
+                else -> CodeLineHighlight.None
+            }
+            val lit = highlight != CodeLineHighlight.None
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(if (current) BenchTokens.Grid else BenchTokens.Surface)
+                    .background(highlight.background())
                     .alpha(if (inSlice) 1f else 0.35f),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // The 2 dp gutter bar of a highlighted line; heat shows as a fainter bar when the line is not highlighted.
                 Spacer(
-                    Modifier.width(4.dp).height(18.dp).drawWithCache {
+                    Modifier.width(2.dp).height(20.dp).drawWithCache {
+                        val bar = highlight.gutter()
+                        val heatColor = if (heat >= HEAT_HIGH) CounterproofColors.closenessHot else CounterproofColors.closenessWarm
+                        val heatAlpha = 0.25f + 0.5f * heat
                         onDrawBehind {
-                            if (atPlayhead || number == highlightLine) drawRect(color, size = Size(size.width, size.height))
+                            if (lit) {
+                                drawRect(bar, size = Size(size.width, size.height))
+                            } else if (heat > 0f) {
+                                drawRect(heatColor, size = Size(size.width, size.height), alpha = heatAlpha)
+                            }
                         }
                     },
                 )
-                // Heat gutter: a bar as long as the line's share of the busiest line's executions.
-                Spacer(
-                    Modifier.width(HeatWidth).height(10.dp).drawWithCache {
-                        val w = size.width * heat
-                        onDrawBehind {
-                            if (heat > 0f) drawRect(color.copy(alpha = 0.35f + 0.65f * heat), size = Size(w, size.height))
-                        }
-                    },
-                )
-                MonoText(
-                    count?.let { compactCount(it) } ?: "",
-                    modifier = Modifier.width(32.dp).padding(start = 2.dp),
-                    style = MonoType.caption,
-                    maxLines = 1,
-                )
-                MonoText(
+                Text(
                     "$number",
-                    modifier = Modifier.width(28.dp).padding(end = 8.dp),
-                    style = MonoType.caption.copy(textAlign = TextAlign.End),
+                    modifier = Modifier.width(40.dp).padding(end = 12.dp),
+                    style = codeStyle.copy(textAlign = TextAlign.End),
+                    color = if (lit) CounterproofColors.textSecondary else CounterproofColors.textMuted,
                     maxLines = 1,
                 )
                 Box(Modifier.weight(1f).horizontalScroll(sideways)) {
-                    SourceLine(line, hoveredVar, hover, Modifier.width(codeWidth))
+                    SourceLine(line, codeStyle, hoveredVar, hover, Modifier.width(codeWidth))
+                }
+                if (lineCounts.isNotEmpty()) {
+                    Text(
+                        count?.let { compactCount(it) + "×" } ?: "",
+                        modifier = Modifier.width(48.dp).padding(end = 12.dp),
+                        style = CounterproofTypography.codeInline.copy(textAlign = TextAlign.End),
+                        color = if (lit) CounterproofColors.textSecondary else CounterproofColors.textMuted,
+                        maxLines = 1,
+                    )
                 }
             }
         }
     }
 }
 
-private val HeatWidth = 20.dp
+private const val HEAT_HIGH = 0.85f
 
 @Composable
-private fun SourceLine(line: String, hoveredVar: String?, onHover: ((String?) -> Unit)?, modifier: Modifier = Modifier) {
+private fun SourceLine(line: String, style: TextStyle, hoveredVar: String?, onHover: ((String?) -> Unit)?, modifier: Modifier = Modifier) {
     val text = remember(line, hoveredVar) { annotate(line.ifEmpty { " " }, hoveredVar) }
     val layout = remember { mutableStateOf<TextLayoutResult?>(null) }
     val hovered by rememberUpdatedState(hoveredVar)
@@ -203,7 +233,7 @@ private fun SourceLine(line: String, hoveredVar: String?, onHover: ((String?) ->
             )
         }
     }
-    Text(text, style = MonoType.code, maxLines = 1, softWrap = false, onTextLayout = { layout.value = it }, modifier = modifier.then(tap))
+    Text(text, style = style, maxLines = 1, softWrap = false, onTextLayout = { layout.value = it }, modifier = modifier.then(tap))
 }
 
 private val KEYWORDS = setOf(
@@ -231,17 +261,19 @@ internal fun identifierAt(line: String, offset: Int): String? {
     return word
 }
 
+/** [line] in the Kotlin syntax colours, with every whole-word occurrence of the inspected [name] underlaid. */
 private fun annotate(line: String, name: String?): AnnotatedString {
-    if (name == null) return AnnotatedString(line)
+    val coloured = KotlinSyntax.highlight(line)
+    if (name == null) return coloured
     return buildAnnotatedString {
-        append(line)
+        append(coloured)
         var from = 0
         while (true) {
             val i = line.indexOf(name, from)
             if (i < 0) break
             val end = i + name.length
             val boundary = (i == 0 || !isWordChar(line[i - 1])) && (end == line.length || !isWordChar(line[end]))
-            if (boundary) addStyle(SpanStyle(background = BenchTokens.Grid, color = BenchTokens.TextPrimary), i, end)
+            if (boundary) addStyle(SpanStyle(background = CounterproofColors.bgHover, color = CounterproofColors.textPrimary), i, end)
             from = end
         }
     }
@@ -265,7 +297,6 @@ private fun SourcePanePreview() {
             var best = 1
             var run = 1
             for (i in 1 until a.size) {
-                //@target a[i] == a[i - 1]
                 if (a[i] >= a[i - 1]) {
                     run++
                 } else {
@@ -276,15 +307,15 @@ private fun SourcePanePreview() {
             return best
         }
     """.trimIndent().lines()
-    val heat = listOf(0f, 0.5f, 0.5f, 1f, 0f, 0.5f, 0.5f, 0f, 0f, 0f, 0.5f, 0f, 0.5f, 0f)
-    AppTheme(isDarkMode = true) {
-        Box(Modifier.background(BenchTokens.Surface).height(320.dp)) {
+    val heat = listOf(0f, 0.5f, 0.5f, 1f, 0.5f, 0.5f, 0f, 0f, 0f, 0.5f, 0f, 0.5f, 0f)
+    CounterproofPreviewTheme {
+        Box(Modifier.background(CounterproofColors.bgSurface).height(320.dp)) {
             SourcePane(
                 LaneUi(0, "Suspect", LaneRole.SUSPECT, sealed = false, lines = lines, lineHeat = heat),
                 highlightLine = null,
-                playheadLine = 6,
-                lineCounts = mapOf(2 to 1, 3 to 1, 4 to 2, 6 to 1, 7 to 1, 11 to 1, 13 to 1),
-                sliceLines = setOf(2, 3, 4, 6),
+                playheadLine = 5,
+                lineCounts = mapOf(2 to 1, 3 to 1, 4 to 2, 5 to 1, 6 to 1, 10 to 1, 12 to 1),
+                sliceLines = setOf(2, 3, 4, 5),
                 hoveredVar = "run",
             )
         }

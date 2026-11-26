@@ -23,8 +23,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import dev.counterproof.app.designsystem.theme.AppTheme
 import dev.counterproof.app.designsystem.theme.CounterproofColors
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import dev.counterproof.app.presentation.theme.CounterproofTokens
 import dev.counterproof.app.presentation.theme.CounterproofTypography
 
@@ -122,7 +122,7 @@ fun OutputPill(
 /** The canvas the `studio` previews sit on. */
 @Composable
 internal fun StudioPreviewSurface(content: @Composable ColumnScope.() -> Unit) {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         Column(
             modifier = Modifier.background(CounterproofColors.bgCanvas).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

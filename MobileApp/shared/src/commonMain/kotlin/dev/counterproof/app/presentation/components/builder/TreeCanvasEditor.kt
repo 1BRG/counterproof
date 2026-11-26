@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -49,7 +47,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.builder_add_child
 import dev.counterproof.app.generated.resources.builder_add_child_to
@@ -62,9 +60,8 @@ import dev.counterproof.app.generated.resources.builder_tree_empty
 import dev.counterproof.app.generated.resources.builder_tree_state
 import dev.counterproof.app.generated.resources.builder_tree_summary
 import dev.counterproof.app.generated.resources.builder_view_only
-import dev.counterproof.app.presentation.theme.BenchTokens
-import dev.counterproof.app.presentation.theme.LaneColors
-import dev.counterproof.app.presentation.theme.MonoType
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
+import dev.counterproof.app.presentation.theme.CounterproofTypography
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.max
@@ -292,7 +289,7 @@ fun TreeCanvasEditor(
     }
     val interactive = !readOnly
     val measurer = rememberTextMeasurer()
-    val labelStyle = MonoType.caption.copy(color = BenchTokens.TextPrimary)
+    val labelStyle = CounterproofTypography.codeInline.copy(color = CounterproofColors.textPrimary)
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
@@ -460,12 +457,11 @@ fun TreeCanvasEditor(
                         val labels = Array(n) { measurer.measure(it.toString(), labelStyle) }
                         val r = NODE_RADIUS.toPx()
                         val edgeWidth = 1.5.dp.toPx()
-                        val outline = Stroke(width = 1.5.dp.toPx())
-                        val ring = Stroke(width = 2.5.dp.toPx())
+                        val ringPx = BuilderStyle.Ring.toPx()
+                        val ring = Stroke(width = ringPx)
                         val bandWidth = 1.5.dp.toPx()
                         val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))
                         val pivot = Offset(size.width / 2f, size.height / 2f)
-                        val rootColor = LaneColors.of(0)
                         onDrawBehind {
                             val z = CanvasZoom.clamp(zoom.floatValue)
                             val from = dragFrom.intValue
@@ -474,19 +470,33 @@ fun TreeCanvasEditor(
                             withTransform({ scale(z, z, pivot) }) {
                                 for (i in 1 until n) {
                                     val p = links[i]
-                                    drawLine(BenchTokens.TextMuted, Offset(xs[p], ys[p]), Offset(xs[i], ys[i]), strokeWidth = edgeWidth)
+                                    drawLine(CounterproofColors.textSecondary, Offset(xs[p], ys[p]), Offset(xs[i], ys[i]), strokeWidth = edgeWidth)
                                 }
                                 if (from in 0 until n) {
-                                    val color = if (drop == -1) BenchTokens.TextMuted else BenchTokens.TextPrimary
+                                    val color = if (drop == -1) CounterproofColors.textMuted else BuilderStyle.Selected
                                     drawLine(color, Offset(xs[from], ys[from]), Offset(dragX.floatValue, dragY.floatValue), strokeWidth = bandWidth, pathEffect = dash)
-                                    if (drop == -2) drawCircle(BenchTokens.TextPrimary, r, Offset(dragX.floatValue, dragY.floatValue), style = outline)
+                                    if (drop == -2) drawCircle(BuilderStyle.Ghost, r, Offset(dragX.floatValue, dragY.floatValue), style = ring)
                                 }
                                 for (i in 0 until n) {
                                     val c = Offset(xs[i], ys[i])
-                                    drawCircle(if (i == sel || i == from) BenchTokens.Grid else BenchTokens.SurfaceRaised, r, c)
-                                    drawCircle(if (i == 0) rootColor else BenchTokens.TextMuted, r, c, style = outline)
-                                    if (i == drop) drawCircle(BenchTokens.TextPrimary, r + 4f, c, style = ring)
-                                    if (marked[i]) drawCircle(BenchTokens.Signal, r + 2f, c, style = ring)
+                                    drawCircle(
+                                        if (marked[i]) {
+                                            BuilderStyle.RootCauseFill
+                                        } else if (i == from) {
+                                            BuilderStyle.Shape
+                                        } else {
+                                            BuilderStyle.Tile
+                                        },
+                                        r,
+                                        c,
+                                    )
+                                    // Crisp 2 dp rings, drawn just inside the node's edge: Root Cause violet, else the selection / drop blue.
+                                    val ringColor = when {
+                                        marked[i] -> BuilderStyle.RootCause
+                                        i == drop || i == sel -> BuilderStyle.Selected
+                                        else -> null
+                                    }
+                                    if (ringColor != null) drawCircle(ringColor, r - ringPx / 2f, c, style = ring)
                                     val t = labels[i]
                                     drawText(t, topLeft = Offset(xs[i] - t.size.width / 2f, ys[i] - t.size.height / 2f))
                                 }
@@ -519,20 +529,8 @@ fun TreeCanvasEditor(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (zoomed) ResetZoomChip { scope.launch { resetZoom(zoom, reduceMotion) } }
-                if (canRemove) {
-                    AssistChip(
-                        onClick = { removeLeaf() },
-                        label = { Text(stringResource(Res.string.builder_chip_remove_leaf), style = MonoType.caption, color = BenchTokens.TextPrimary) },
-                        colors = AssistChipDefaults.assistChipColors(containerColor = BenchTokens.Surface),
-                    )
-                }
-                if (canAdd) {
-                    AssistChip(
-                        onClick = { addChild() },
-                        label = { Text(stringResource(Res.string.builder_chip_child), style = MonoType.caption, color = BenchTokens.TextPrimary) },
-                        colors = AssistChipDefaults.assistChipColors(containerColor = BenchTokens.Surface),
-                    )
-                }
+                if (canRemove) BuilderPill(stringResource(Res.string.builder_chip_remove_leaf), onClick = { removeLeaf() })
+                if (canAdd) BuilderPill(stringResource(Res.string.builder_chip_child), onClick = { addChild() }, selected = true)
             }
         }
     }
@@ -547,7 +545,7 @@ internal val NODE_HIT = 24.dp
 @Preview
 @Composable
 private fun TreeCanvasEditorPreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         TreeCanvasEditor(
             parent = listOf(-1, 0, 0, 1, 1, 2, 2), // balanced, 7 nodes
             minNodes = 1,
@@ -556,7 +554,7 @@ private fun TreeCanvasEditorPreview() {
             onChange = {},
             onCommit = {},
             highlight = setOf(3),
-            modifier = Modifier.background(BenchTokens.Surface).padding(12.dp),
+            modifier = Modifier.background(CounterproofColors.bgSurface).padding(12.dp),
         )
     }
 }
@@ -564,7 +562,7 @@ private fun TreeCanvasEditorPreview() {
 @Preview
 @Composable
 private fun TreeCanvasEditorBambooPreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         TreeCanvasEditor(
             parent = List(2048) { it - 1 },
             minNodes = 1,
@@ -573,7 +571,7 @@ private fun TreeCanvasEditorBambooPreview() {
             onChange = {},
             onCommit = {},
             readOnly = true,
-            modifier = Modifier.background(BenchTokens.Surface).padding(12.dp),
+            modifier = Modifier.background(CounterproofColors.bgSurface).padding(12.dp),
         )
     }
 }

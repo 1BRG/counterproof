@@ -44,7 +44,7 @@ fun TraceInspector(
 
 /** The [TraceTimeline] of [trace]: its split, Slice, hovered writes, fork step and transport. */
 @Composable
-fun TraceTimelineFor(trace: TraceUi, onAction: (TraceAction) -> Unit, modifier: Modifier = Modifier) {
+fun TraceTimelineFor(trace: TraceUi, onAction: (TraceAction) -> Unit, modifier: Modifier = Modifier, showSliceToggle: Boolean = true) {
     TraceTimeline(
         maxSteps = trace.maxSteps,
         playhead = rememberPlayhead(trace.playhead),
@@ -56,5 +56,6 @@ fun TraceTimelineFor(trace: TraceUi, onAction: (TraceAction) -> Unit, modifier: 
         speed = trace.speed,
         onAction = onAction,
         modifier = modifier,
+        showSliceToggle = showSliceToggle,
     )
 }

@@ -1,10 +1,14 @@
 package dev.counterproof.app.presentation.screens.bench
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -18,12 +22,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -33,18 +38,13 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.counterproof.app.designsystem.components.ScreenWithToolbar
-import dev.counterproof.app.designsystem.generated.resources.UiRes
-import dev.counterproof.app.designsystem.generated.resources.ic_back
-import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.generated.resources.Res
-import dev.counterproof.app.generated.resources.bench_empty_description
-import dev.counterproof.app.generated.resources.bench_empty_title
-import dev.counterproof.app.generated.resources.bench_loading
-import dev.counterproof.app.generated.resources.title_screen_bench
+import dev.counterproof.app.generated.resources.nav_back_to_puzzles
+import dev.counterproof.app.generated.resources.solve_back
+import dev.counterproof.app.generated.resources.solve_meta
 import dev.counterproof.app.presentation.components.common.BenchKeyAction
 import dev.counterproof.app.presentation.components.common.LocalTextEntryGate
-import dev.counterproof.app.presentation.components.common.PlaceholderPane
 import dev.counterproof.app.presentation.components.common.TextEntryGate
 import dev.counterproof.app.presentation.components.common.benchKeyMap
 import dev.counterproof.app.presentation.components.replay.traceActionFor
@@ -67,7 +67,7 @@ import dev.counterproof.app.presentation.screens.rulings.RulingsViewModel
 import dev.counterproof.app.presentation.screens.telemetry.LocalModalSheetGate
 import dev.counterproof.app.presentation.screens.tunnel.TunnelPanel
 import dev.counterproof.app.presentation.screens.tunnel.TunnelViewModel
-import dev.counterproof.app.presentation.theme.BenchTokens
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import dev.counterproof.app.root.AppGlobalUiState
 import dev.counterproof.app.util.StoreDevice
 import dev.counterproof.app.util.StoreScreenshot
@@ -81,6 +81,9 @@ import org.koin.core.parameter.parametersOf
 fun BenchScreen(
     viewModel: BenchViewModel,
     modifier: Modifier = Modifier,
+    onNavigateToPuzzles: () -> Unit = {},
+    onStartRace: ((caseId: String, proberId: String) -> Unit)? = null,
+    onAskBugHunter: ((caseId: String) -> Unit)? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
@@ -161,6 +164,9 @@ fun BenchScreen(
         onUiEvent = viewModel::onUiEvent,
         windowClass = windowClass,
         inspectorSlots = slots,
+        onNavigateToPuzzles = onNavigateToPuzzles,
+        onStartRace = onStartRace,
+        onAskBugHunter = onAskBugHunter,
     )
 
     debriefSheet?.let { sessionId ->
@@ -168,7 +174,7 @@ fun BenchScreen(
         ModalBottomSheet(
             onDismissRequest = { debriefSheet = null },
             sheetState = sheetState,
-            containerColor = BenchTokens.Surface,
+            containerColor = CounterproofColors.bgSurface,
         ) {
             val debrief = koinViewModel<DebriefViewModel>(key = "debrief:$sessionId", parameters = { parametersOf(sessionId) })
             DebriefPanel(
@@ -182,11 +188,16 @@ fun BenchScreen(
 }
 
 /**
- * Pure overload for `@Preview`, store screenshots and headless UI tests. [windowClass] picks the layout
- * ([BenchCompact], [BenchMedium] or [BenchExpanded]); the keyboard map is installed on the root.
+ * Pure overload for `@Preview`, store screenshots and headless UI tests. [windowClass] picks the layout ([BenchCompact],
+ * [BenchMedium] or [BenchExpanded]); the keyboard map is installed on the root (`⌘J` toggles the Desktop Trace drawer,
+ * `⌘K` opens the quick actions, Esc closes whatever floats).
  *
- * The Bout reuses it as its content: [title] replaces the case title, [onBack] adds a back arrow, and [dockHeader]
- * (the opponent strip) is drawn in the dock above the probe history.
+ * The phone top bar's `←` calls [onBack] when given (the Bout) and [onNavigateToPuzzles] otherwise; with no puzzle open
+ * the screen offers `Browse Puzzles`. The `⋯` menu offers `Timed Race vs Bot` ([onStartRace]) and `Ask Bug Hunter AI`
+ * ([onAskBugHunter]) when the shell wires them.
+ *
+ * The Bout reuses it as its content: [title] replaces the puzzle title, [onBack] leaves the Bout, and [dockHeader]
+ * (the opponent strip) is mounted above the input stage.
  */
 @Composable
 fun BenchScreen(
@@ -198,47 +209,93 @@ fun BenchScreen(
     title: String? = null,
     onBack: (() -> Unit)? = null,
     dockHeader: DockHeader? = null,
+    onNavigateToPuzzles: () -> Unit = {},
+    onStartRace: ((caseId: String, proberId: String) -> Unit)? = null,
+    onAskBugHunter: ((caseId: String) -> Unit)? = null,
 ) {
     val case = uiState.case
     if (case == null) {
-        PlaceholderPane(
-            modifier = modifier,
-            title = stringResource(Res.string.title_screen_bench),
-            heading = when {
-                uiState.loading -> stringResource(Res.string.bench_loading)
-                uiState.error != null -> uiState.error
-                else -> stringResource(Res.string.bench_empty_title)
-            },
-            description = if (uiState.loading || uiState.error != null) "" else stringResource(Res.string.bench_empty_description),
-        )
+        CompositionLocalProvider(LocalAppWindowClass provides windowClass) {
+            BenchEmptyState(uiState, onBrowse = onNavigateToPuzzles, modifier = modifier)
+        }
         return
     }
 
     val state by rememberUpdatedState(uiState)
     val focus = remember { FocusRequester() }
-    // Text fields in the Inspector (the ruling card's expected output, the capsule token) take every key while focused.
+    // Text fields in the side panel (the vote card's expected output, the proof token) take every key while focused.
     val textEntry = remember { TextEntryGate() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    var overlay by rememberSaveable { mutableStateOf(BenchOverlay.None) }
+    // The Trace drawer starts open beside Find the Bug / Version History, and collapsed to its `▲ Trace · ⌘J` strip
+    // beside the Votes or Benchmark side panel.
+    var drawerOpen by rememberSaveable(case.id, case.claim) { mutableStateOf(!uiState.isArbitrate && !uiState.isStress) }
+    // Back on the workspace (an overlay closed): take the keyboard again.
+    LaunchedEffect(overlay) { if (overlay == BenchOverlay.None) runCatching { focus.requestFocus() } }
 
-    CompositionLocalProvider(LocalTextEntryGate provides textEntry) {
-        ScreenWithToolbar(
-            modifier = modifier
+    val chrome = SolveChrome(
+        title = title ?: case.title,
+        onBack = onBack ?: onNavigateToPuzzles,
+        backLabel = stringResource(if (onBack != null) Res.string.solve_back else Res.string.nav_back_to_puzzles),
+        desktopBack = onBack != null,
+        open = { overlay = it },
+        drawerOpen = drawerOpen,
+        toggleDrawer = { drawerOpen = !drawerOpen },
+        showTrace = {
+            drawerOpen = true
+            onUiEvent(BenchUiEvent.InspectorSelected(InspectorTab.Trace))
+        },
+    )
+    val meta = stringResource(Res.string.solve_meta, stringResource(modeName(case.claim)), case.resilience)
+
+    CompositionLocalProvider(LocalTextEntryGate provides textEntry, LocalAppWindowClass provides windowClass) {
+        Box(
+            modifier
+                .fillMaxSize()
+                .background(CounterproofColors.bgCanvas)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .focusRequester(focus)
                 .focusable()
                 .ghostTakeOver(active = uiState.ghost != null) { onUiEvent(BenchUiEvent.GhostSkipped) }
-                .benchKeyMap(textEntry) { action -> handleKey(action, state, windowClass, onUiEvent) },
-            title = title ?: case.title,
-            includeBottomInsets = true,
-            navigationIcon = if (onBack != null) UiRes.drawable.ic_back else null,
-            onNavigationIconClick = { onBack?.invoke() },
-        ) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
-                when (windowClass) {
-                    AppWindowClass.Compact -> BenchCompact(uiState, onUiEvent, dockHeader = dockHeader)
-                    AppWindowClass.Medium -> BenchMedium(uiState, onUiEvent, dockHeader = dockHeader)
-                    AppWindowClass.Expanded -> BenchExpanded(uiState, onUiEvent, slots = inspectorSlots, dockHeader = dockHeader)
+                .onPreviewKeyEvent { event ->
+                    val dismiss = event.type == KeyEventType.KeyDown && event.key == Key.Escape && (overlay != BenchOverlay.None || state.panel == BenchPanel.Trace)
+                    if (dismiss) {
+                        if (overlay != BenchOverlay.None) overlay = BenchOverlay.None else onUiEvent(BenchUiEvent.PanelSelected(BenchPanel.Probe))
+                    }
+                    dismiss
                 }
+                .benchKeyMap(textEntry) { action ->
+                    when (action) {
+                        BenchKeyAction.ToggleDrawer -> {
+                            if (windowClass == AppWindowClass.Compact) return@benchKeyMap false
+                            drawerOpen = !drawerOpen
+                            true
+                        }
+
+                        BenchKeyAction.QuickActions -> {
+                            overlay = if (overlay == BenchOverlay.QuickActions) BenchOverlay.None else BenchOverlay.QuickActions
+                            true
+                        }
+
+                        else -> handleKey(action, state, windowClass, onUiEvent)
+                    }
+                },
+        ) {
+            when (windowClass) {
+                AppWindowClass.Compact -> BenchCompact(uiState, onUiEvent, chrome, dockHeader = dockHeader)
+                AppWindowClass.Medium -> BenchMedium(uiState, onUiEvent, chrome, slots = inspectorSlots, dockHeader = dockHeader)
+                AppWindowClass.Expanded -> BenchExpanded(uiState, onUiEvent, chrome, meta, slots = inspectorSlots, dockHeader = dockHeader)
             }
+            BenchOverlays(
+                state = uiState,
+                onUiEvent = onUiEvent,
+                windowClass = windowClass,
+                overlay = overlay,
+                onDismiss = { overlay = BenchOverlay.None },
+                chrome = chrome,
+                inBout = dockHeader != null,
+                onStartRace = onStartRace,
+                onAskBugHunter = onAskBugHunter,
+            )
         }
     }
 }
@@ -267,11 +324,12 @@ private fun Modifier.ghostTakeOver(active: Boolean, onTakeOver: () -> Unit): Mod
 }
 
 /**
- * Maps a keyboard action to a Bench event; trace keys act on the recorded trace when there is one. While the Expanded
- * Inspector shows the Rulings, S and D belong to the ruling deck (neither, right block) and pass through.
+ * Maps a keyboard action to a Bench event; trace keys act on the recorded trace when there is one. On Desktop a Compare
+ * & Vote puzzle always shows its Votes in the side panel, so S and D belong to the vote deck (neither, right block) and
+ * pass through.
  */
 private fun handleKey(action: BenchKeyAction, state: BenchUiState, windowClass: AppWindowClass, onUiEvent: (BenchUiEvent) -> Unit): Boolean {
-    val deckKeys = windowClass == AppWindowClass.Expanded && state.inspector == InspectorTab.Rulings && state.isArbitrate
+    val deckKeys = windowClass == AppWindowClass.Expanded && state.isArbitrate
     if (deckKeys && (action == BenchKeyAction.Seal || action == BenchKeyAction.JumpToSplit)) return false
     val event = when (action) {
         BenchKeyAction.Run -> BenchUiEvent.RunPressed
@@ -293,7 +351,7 @@ private fun handleKey(action: BenchKeyAction, state: BenchUiState, windowClass: 
 @Preview
 @Composable
 private fun BenchScreenEmptyPreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         BenchScreen(uiState = BenchPreviewData.empty, onUiEvent = {}, windowClass = AppWindowClass.Compact)
     }
 }
@@ -301,15 +359,39 @@ private fun BenchScreenEmptyPreview() {
 @Preview
 @Composable
 private fun BenchScreenGaugePreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         BenchScreen(uiState = BenchPreviewData.gauge, onUiEvent = {}, windowClass = AppWindowClass.Compact)
     }
 }
 
-@Preview(widthDp = 1280, heightDp = 800)
+@Preview(widthDp = 390, heightDp = 844)
+@Composable
+private fun BenchScreenGraphPhonePreview() {
+    CounterproofPreviewTheme {
+        BenchScreen(uiState = BenchPreviewData.graph, onUiEvent = {}, windowClass = AppWindowClass.Compact)
+    }
+}
+
+@Preview(widthDp = 1376, heightDp = 900)
+@Composable
+private fun BenchScreenGraphDesktopPreview() {
+    CounterproofPreviewTheme {
+        BenchScreen(uiState = BenchPreviewData.graph, onUiEvent = {}, windowClass = AppWindowClass.Expanded)
+    }
+}
+
+@Preview(widthDp = 720, heightDp = 900)
+@Composable
+private fun BenchScreenMediumPreview() {
+    CounterproofPreviewTheme {
+        BenchScreen(uiState = BenchPreviewData.split, onUiEvent = {}, windowClass = AppWindowClass.Medium)
+    }
+}
+
+@Preview(widthDp = 1440, heightDp = 900)
 @Composable
 private fun BenchScreenExpandedPreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         BenchScreen(uiState = BenchPreviewData.split, onUiEvent = {}, windowClass = AppWindowClass.Expanded)
     }
 }
@@ -318,7 +400,7 @@ private fun BenchScreenExpandedPreview() {
 @StoreScreenshot(device = StoreDevice.PIXEL_PHONE, locale = "en", tag = "01-bench-split")
 @Composable
 private fun BenchSplitStoreScreenshot_Phone_en() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         BenchScreen(uiState = BenchPreviewData.split, onUiEvent = {}, windowClass = AppWindowClass.Compact)
     }
 }
@@ -327,7 +409,7 @@ private fun BenchSplitStoreScreenshot_Phone_en() {
 @StoreScreenshot(device = StoreDevice.ANDROID_TABLET_10, locale = "en", tag = "01-bench-split")
 @Composable
 private fun BenchSplitStoreScreenshot_Tablet_en() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         BenchScreen(uiState = BenchPreviewData.split, onUiEvent = {}, windowClass = AppWindowClass.Expanded)
     }
 }
@@ -336,7 +418,7 @@ private fun BenchSplitStoreScreenshot_Tablet_en() {
 @StoreScreenshot(device = StoreDevice.PIXEL_PHONE, locale = "en", tag = "03-reduction")
 @Composable
 private fun BenchReductionStoreScreenshot_Phone_en() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         BenchScreen(uiState = BenchPreviewData.reduction, onUiEvent = {}, windowClass = AppWindowClass.Compact)
     }
 }
