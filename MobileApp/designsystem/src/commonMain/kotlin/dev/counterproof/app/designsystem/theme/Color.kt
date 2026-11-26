@@ -46,11 +46,18 @@ data class AppColors(
             error = status.error,
             errorContainer = status.errorContainer,
             background = background,
+            surface = background,
+            onSurface = text.primary,
+            onSurfaceVariant = text.secondary,
+            surfaceVariant = alternative,
+            secondaryContainer = alternative,
+            onSecondaryContainer = onAlternative,
             surfaceContainer = surfaceContainer,
             surfaceContainerHighest = surfaceContainer,
             surfaceContainerLow = surfaceContainer,
             onBackground = text.primary,
             outline = outline,
+            outlineVariant = outline,
         )
     } else {
         lightColorScheme(
@@ -186,29 +193,41 @@ val lightModeAppColors =
         outline = Color(0xFFB8B0CC), // neutral gray
     )
 
+// Counterproof is dark-only: every value reads from the North Star tokens in [CounterproofColors], so Material
+// components and the app's own primitives share one warm-charcoal palette. The one filled CTA is the warm-white pill.
 val darkModeAppColors =
     AppColors(
-        primary = PrimaryColor,
-        onPrimary = Color.White,
-        alternative = Color(0xFF4B36A6), // muted/dark alternative
-        onAlternative = Color(0xFFF2E9FF),
-        // Counterproof is dark-only: these values match the app's BenchTokens (Surface, SurfaceRaised,
-        // Grid, TextPrimary, TextMuted) so Material components and the Bench canvas share one palette.
-        background = Color(0xFF0F1216),
-        surfaceContainer = Color(0xFF171B21),
-        text = AppColors.Text(primary = Color(0xFFE8ECF1), secondary = Color(0xFF8A94A3)),
+        primary = CounterproofColors.ctaPrimaryFill,
+        onPrimary = CounterproofColors.ctaPrimaryInk,
+        alternative = CounterproofColors.bgElevated,
+        onAlternative = CounterproofColors.textPrimary,
+        background = CounterproofColors.bgCanvas,
+        surfaceContainer = CounterproofColors.bgSurface,
+        text = AppColors.Text(primary = CounterproofColors.textPrimary, secondary = CounterproofColors.textSecondary),
+        status = AppColors.Status(
+            error = CounterproofColors.error,
+            errorContainer = CounterproofColors.errorTint,
+            warning = CounterproofColors.warning,
+            warningContainer = CounterproofColors.warningTint,
+            info = CounterproofColors.buggyAccent,
+            infoContainer = CounterproofColors.buggyTint,
+            success = CounterproofColors.solved,
+            successContainer = CounterproofColors.solvedTint,
+        ),
         textInput =
         AppColors.TextInput.DefaultDark.copy(
-            textIcon = Color(0xFFE8ECF1),
-            background = Color(0xFF171B21),
-            readOnlyBackground = Color(0xFF1C2128),
-            disabledBackground = Color(0xFF262C35),
+            textIcon = CounterproofColors.textPrimary,
+            background = CounterproofColors.bgElevated,
+            placeholder = CounterproofColors.textSecondary,
+            readOnlyBackground = CounterproofColors.bgSurface,
+            disabledBackground = CounterproofColors.bgSelected,
+            disabledTextIcon = CounterproofColors.textMuted,
         ),
         bottomNav =
         AppColors.BottomNav.DefaultDark.copy(
-            background = Color(0xFF171B21),
-            selectedTextIcon = Color(0xFFE8ECF1),
-            unselectedTextIcon = Color(0xFF8A94A3),
+            background = CounterproofColors.bgRail,
+            selectedTextIcon = CounterproofColors.textPrimary,
+            unselectedTextIcon = CounterproofColors.textMuted,
         ),
-        outline = Color(0xFF262C35),
+        outline = CounterproofColors.borderDivider,
     )

@@ -73,7 +73,7 @@ class DetectiveScreenUiTest {
         val events = agentRun(AgentRunPreviewData.detectiveReport, AppWindowClass.Compact)
 
         onNodeWithContentDescription("Detective report").performScrollTo().assertIsDisplayed()
-        onNodeWithText("Root cause · lane 0, line 5").performScrollTo().assertIsDisplayed()
+        onNodeWithText("Root Cause · code #0, line 5").performScrollTo().assertIsDisplayed()
         onNodeWithText(report.summary).performScrollTo().assertIsDisplayed()
         onNodeWithText(report.suggestedFix).performScrollTo().assertIsDisplayed()
 
@@ -104,7 +104,7 @@ class DetectiveScreenUiTest {
     fun `replay offers Ask Detective once its case and witness are loaded`() = runComposeUiTest {
         val events = replay(ReplayPreviewData.state.copy(witnessId = "s1#w2"))
         onNodeWithTag(ReplayTags.ASK_DETECTIVE).assertIsDisplayed()
-        onNodeWithText("Ask Detective").performClick()
+        onNodeWithText("Explain with AI").performClick()
         assertEquals(listOf<ReplayUiEvent>(ReplayUiEvent.AskDetective), events)
     }
 
@@ -123,7 +123,7 @@ class DetectiveScreenUiTest {
     @Test
     fun `the debrief asks the Detective about its witness, and needs one`() = runComposeUiTest {
         val events = debrief(DebriefPreviewData.concluded)
-        onNodeWithText("Ask Detective").performScrollTo().assertIsEnabled().performClick()
+        onNodeWithText("Explain with AI").performScrollTo().assertIsEnabled().performClick()
         assertEquals(listOf<DebriefUiEvent>(DebriefUiEvent.AskDetective), events)
         assertTrue(DebriefPreviewData.concluded.canAskDetective)
     }
@@ -131,7 +131,7 @@ class DetectiveScreenUiTest {
     @Test
     fun `the debrief disables Ask Detective without a witness`() = runComposeUiTest {
         val events = debrief(DebriefPreviewData.concluded.copy(witnessId = null))
-        onNodeWithText("Ask Detective").performScrollTo().assertIsNotEnabled()
+        onNodeWithText("Explain with AI").performScrollTo().assertIsNotEnabled()
         assertTrue(events.isEmpty())
     }
 }

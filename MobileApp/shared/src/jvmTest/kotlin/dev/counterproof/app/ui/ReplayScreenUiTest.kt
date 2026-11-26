@@ -77,7 +77,7 @@ class ReplayScreenUiTest {
             .assertIsDisplayed()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Step 4 of 8"))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo(4f, 0f..8f)))
-        onNodeWithText("Witness [0, 0] · minimal", substring = true).assertIsDisplayed()
+        onNodeWithText("Counterexample [0, 0] · minimal", substring = true).assertIsDisplayed()
         onNodeWithContentDescription("Suspect run = 1").assertIsDisplayed()
         onNodeWithContentDescription("Slice")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "on · 4 of 8 steps · 4 of 6 lines · inputs a.size, a[0], a[1]"))
@@ -87,8 +87,8 @@ class ReplayScreenUiTest {
     fun `transport, slice and jump controls dispatch their events`() = runComposeUiTest {
         val events = replay()
 
-        onAllNodesWithContentDescription("Toggle Slice").onFirst().performClick()
-        onNodeWithContentDescription("Jump to split").performClick()
+        onAllNodesWithContentDescription("Toggle Root Cause").onFirst().performClick()
+        onNodeWithContentDescription("Jump to mismatch").performClick()
         onNodeWithContentDescription("Play").performClick()
         onNodeWithContentDescription("Step forward").performClick()
         onNodeWithContentDescription("Step back").performClick()
@@ -135,7 +135,7 @@ class ReplayScreenUiTest {
     fun `while loading the screen says so`() = runComposeUiTest {
         replay(ReplayPreviewData.loading)
 
-        onNodeWithText("Recording the witness…").assertIsDisplayed()
+        onNodeWithText("Recording the counterexample…").assertIsDisplayed()
     }
 
     @Test
@@ -148,8 +148,8 @@ class ReplayScreenUiTest {
         }
 
         onNodeWithContentDescription("Execution lanes").assertIsDisplayed()
-        onNodeWithContentDescription("Jump to split").performScrollTo().performClick()
-        onNodeWithText("Open full replay").performScrollTo().performClick()
+        onNodeWithContentDescription("Jump to mismatch").performScrollTo().performClick()
+        onNodeWithText("Open full trace").performScrollTo().performClick()
 
         assertTrue(BenchUiEvent.TraceJumpToSplit in events)
         assertTrue(BenchUiEvent.OpenReplay(AppWindowClass.Compact) in events)

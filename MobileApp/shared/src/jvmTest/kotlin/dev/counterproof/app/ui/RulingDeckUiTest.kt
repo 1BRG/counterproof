@@ -140,7 +140,7 @@ class RulingDeckUiTest {
         waitForIdle()
         onNodeWithText("Neither, expected…").performClick()
         onNodeWithTag(RULING_EXPECTED_TAG).performTextInput("[[0, 2]]")
-        onNodeWithText("Rule neither").performClick()
+        onNodeWithText("Vote neither").performClick()
         waitForIdle()
 
         assertEquals(

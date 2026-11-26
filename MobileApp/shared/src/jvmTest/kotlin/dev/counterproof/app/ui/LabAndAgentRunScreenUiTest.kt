@@ -80,7 +80,7 @@ class LabAndAgentRunScreenUiTest {
 
         onNodeWithContentDescription("AI provider").assert(state("Replay only · no API key"))
         onNodeWithTag(LabTags.run(LabPreviewData.bundledRun.id)).performScrollTo().assertIsDisplayed()
-            .assert(state("Adversary · Witness · Verified"))
+            .assert(state("Bug Hunter AI · Bug Found · Verified"))
         onNodeWithText("No runs of your own yet", substring = true).performScrollTo().assertIsDisplayed()
         onNodeWithTag(LabTags.TOOL_TELEMETRY).performScrollTo().assertIsDisplayed()
         assertEquals(0, onAllNodesWithTag(LabTags.TOOL_IMPORT).fetchSemanticsNodes().size, "Import is desktop only")
@@ -92,8 +92,8 @@ class LabAndAgentRunScreenUiTest {
         lab(LabPreviewData.desktopCloud, AppWindowClass.Expanded)
 
         onNodeWithContentDescription("AI provider").assert(state("Anthropic · claude-sonnet-5-5"))
-        onNodeWithText("De-identified sources").assertIsDisplayed()
-        onNodeWithTag(LabTags.run(LabPreviewData.myRun.id)).performScrollTo().assert(state("Adversary · Budget spent · Not replayed"))
+        onNodeWithText("Code redacted").assertIsDisplayed()
+        onNodeWithTag(LabTags.run(LabPreviewData.myRun.id)).performScrollTo().assert(state("Bug Hunter AI · Budget spent · Not replayed"))
         onNodeWithTag(LabTags.TOOL_IMPORT).performScrollTo().assertIsDisplayed()
     }
 
@@ -104,7 +104,7 @@ class LabAndAgentRunScreenUiTest {
         onNodeWithTag(LabTags.START_ADVERSARY).performScrollTo().performClick()
         onNodeWithTag(LabTags.run(LabPreviewData.bundledRun.id)).performScrollTo().performClick()
         onNodeWithTag(LabTags.OPEN_SETTINGS).performScrollTo().performClick()
-        onNodeWithTag(LabTags.FOUNDRY).performScrollTo().assert(hasText("Open Foundry")).performClick()
+        onNodeWithTag(LabTags.FOUNDRY).performScrollTo().assert(hasText("Open Puzzle Creator")).performClick()
         onNodeWithTag(LabTags.CASE_SELECTOR).performScrollTo().performClick()
         onNodeWithTag(LabTags.case("coins-greedy")).performClick()
 
@@ -124,7 +124,7 @@ class LabAndAgentRunScreenUiTest {
     fun `Start is disabled with no cases installed`() = runComposeUiTest {
         lab(LabPreviewData.replayOnly.copy(cases = emptyList(), selectedCaseId = null))
         onNodeWithTag(LabTags.START_ADVERSARY).performScrollTo().assertIsNotEnabled()
-        onNodeWithText("No cases installed").assertIsDisplayed()
+        onNodeWithText("No puzzles installed").assertIsDisplayed()
     }
 
     // endregion
@@ -177,8 +177,8 @@ class LabAndAgentRunScreenUiTest {
 
         onNodeWithContentDescription("Reproduction summary").assert(state("12 of 12 tool results reproduced"))
         onNodeWithContentDescription("Koog strategy graph").assert(state("Completed · Finish"))
-        onNodeWithContentDescription("Agent run status").assert(state("Replay · Witness"))
-        onNodeWithContentDescription("Probes tried").assert(state("6 probes · 3 split"))
+        onNodeWithContentDescription("Agent run status").assert(state("Replay · Bug Found"))
+        onNodeWithContentDescription("Probes tried").assert(state("6 inputs · 3 found the bug"))
         onNodeWithContentDescription("Agent transcript").performScrollToNode(hasText("#12 submit_witness"))
         onNodeWithText("#12 submit_witness").assertIsDisplayed()
         assertEquals(0, onAllNodesWithTag(AgentRunTags.EXPORT).fetchSemanticsNodes().size, "Export is desktop only")
@@ -235,15 +235,15 @@ class LabAndAgentRunScreenUiTest {
     fun `a Foundry run shows its variants card with expandable sources`() = runComposeUiTest {
         agentRun(AgentRunPreviewData.foundryRun, AppWindowClass.Expanded)
 
-        onNodeWithContentDescription("Agent run status").assert(state("Stored run · Variants"))
+        onNodeWithContentDescription("Agent run status").assert(state("Saved run · Options"))
         onNodeWithTag(AgentRunTags.VARIANTS).performScrollTo().assert(state("3 variants"))
-        onNodeWithContentDescription("Variant Sort + merge").performScrollTo().assert(state("Lane 0 · source hidden"))
+        onNodeWithContentDescription("Variant Sort + merge").performScrollTo().assert(state("Option 0 · source hidden"))
         assertTrue(onAllNodesWithText("sortedByStart(intervals)", substring = true).fetchSemanticsNodes().isEmpty())
         onNodeWithTag(FoundryVariantTags.toggle(0)).performScrollTo().performClick()
-        onNodeWithContentDescription("Variant Sort + merge").assert(state("Lane 0 · source shown"))
+        onNodeWithContentDescription("Variant Sort + merge").assert(state("Option 0 · source shown"))
         onNodeWithText("val sorted = sortedByStart(intervals)", substring = true).performScrollTo().assertIsDisplayed()
         onNodeWithTag(FoundryVariantTags.toggle(0)).performClick()
-        onNodeWithContentDescription("Variant Sort + merge").assert(state("Lane 0 · source hidden"))
+        onNodeWithContentDescription("Variant Sort + merge").assert(state("Option 0 · source hidden"))
     }
 
     @Test

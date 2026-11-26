@@ -42,7 +42,7 @@ class ImportDataScreenUiTest {
     fun `the desktop layout shows the three cards and their buttons ask the screen to pick`() = runComposeUiTest {
         val events = screen(ImportDataPreviewData.idle)
 
-        onNodeWithText("Import cases (JSONL)").assertIsDisplayed()
+        onNodeWithText("Import puzzles (JSONL)").assertIsDisplayed()
         onNodeWithText("Import telemetry (JSONL)").assertIsDisplayed()
         onNodeWithText("Thesis summary (6 CSVs)").assertIsDisplayed()
         onNodeWithText("412 own events · 0 imported events").assertIsDisplayed()
@@ -91,7 +91,7 @@ class ImportDataScreenUiTest {
     fun `while a job runs every action is disabled, and failures are shown`() = runComposeUiTest {
         screen(ImportDataPreviewData.idle.copy(caseResult = CaseImportState.Working, summaryState = SummaryState.Failed("folder is read-only")))
 
-        onNodeWithText("Checking cases…").assertIsDisplayed()
+        onNodeWithText("Checking puzzles…").assertIsDisplayed()
         onNodeWithTag(ImportDataTags.PICK_CASES).assertIsNotEnabled()
         onNodeWithTag(ImportDataTags.PICK_TELEMETRY).assertIsNotEnabled()
         onNodeWithTag(ImportDataTags.WRITE_SUMMARY).assertIsNotEnabled()

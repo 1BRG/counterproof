@@ -41,7 +41,7 @@ class LedgerScreenUiTest {
 
         onNodeWithContentDescription("Current Rigor").assertIsDisplayed().assert(state("1702? · RD 187 · Auditor"))
         onNodeWithContentDescription("Rigor rating chart").assertIsDisplayed().assert(state("Rigor 1702?, RD 187, Auditor band, 5 points"))
-        onNodeWithText("3 of 8 cases solved").assertIsDisplayed()
+        onNodeWithText("3 of 8 puzzles solved").assertIsDisplayed()
     }
 
     @Test
@@ -49,7 +49,7 @@ class LedgerScreenUiTest {
         ledger(LedgerPreviewData.newPlayer)
 
         onNodeWithContentDescription("Rigor rating chart").assert(state("Rigor 1500?, RD 350, Auditor band, 0 points"))
-        onNodeWithText("Complete a case to plot Rigor history").assertIsDisplayed()
+        onNodeWithText("Solve a puzzle to plot your rating history").assertIsDisplayed()
         onNodeWithText("Finished sessions appear here.").performScrollTo().assertIsDisplayed()
     }
 
@@ -58,7 +58,7 @@ class LedgerScreenUiTest {
         ledger(LedgerPreviewData.onePoint)
 
         onNodeWithContentDescription("Rigor rating chart").assert(state("Rigor 1562?, RD 290, Auditor band, 1 point"))
-        onNodeWithText("Complete a case to plot Rigor history").assertDoesNotExist()
+        onNodeWithText("Solve a puzzle to plot your rating history").assertDoesNotExist()
     }
 
     @Test
@@ -75,9 +75,9 @@ class LedgerScreenUiTest {
     fun `session, capsule and import rows raise their events`() = runComposeUiTest {
         val events = ledger()
 
-        onNodeWithContentDescription("Session Longest increasing run").performScrollTo().assert(state("Witness")).performClick()
+        onNodeWithContentDescription("Session Longest increasing run").performScrollTo().assert(state("Bug Found")).performClick()
         onNodeWithContentDescription("Capsule Longest increasing run").performScrollTo().assert(state("Verified here")).performClick()
-        onNodeWithText("Import capsule").performScrollTo().performClick()
+        onNodeWithText("Import proof card").performScrollTo().performClick()
         assertEquals(listOf(LedgerUiEvent.OpenDebrief("s5"), LedgerUiEvent.OpenCapsule("cap1"), LedgerUiEvent.ImportCapsule), events)
     }
 

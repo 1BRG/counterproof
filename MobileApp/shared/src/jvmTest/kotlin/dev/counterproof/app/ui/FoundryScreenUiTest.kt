@@ -63,7 +63,7 @@ class FoundryScreenUiTest {
         onNodeWithTag(FoundryTags.paramKind(0, FoundryParamKind.Intervals)).performScrollTo().assertIsSelected()
         onNodeWithTag(FoundryTags.returnType(KiteType.ListOf(KiteType.Interval))).performScrollTo().assertIsSelected()
         onNodeWithTag(FoundryTags.removeParam(0)).performScrollTo().assertIsNotEnabled()
-        onNodeWithContentDescription("Variant count").performScrollTo().assert(state("4 variants"))
+        onNodeWithContentDescription("Variant count").performScrollTo().assert(state("4 options"))
         onNodeWithContentDescription("Koog strategy graph").performScrollTo().assert(state("Idle · 0 of 5 nodes visited"))
         onNodeWithContentDescription("Foundry status").performScrollTo().assertIsDisplayed()
         onNodeWithContentDescription("Foundry variants").performScrollTo().assert(state("0 variants"))
@@ -98,7 +98,7 @@ class FoundryScreenUiTest {
         val events = foundry(FoundryPreviewData.running, AppWindowClass.Medium)
 
         onNodeWithContentDescription("Koog strategy graph").assert(state("Active: Run tools · 3 of 5 nodes visited"))
-        onNodeWithContentDescription("Foundry status").assert(state("Writing variants · 2 of 4 submitted"))
+        onNodeWithContentDescription("Foundry status").assert(state("Writing options · 2 of 4 submitted"))
         onNodeWithTag(FoundryTags.TITLE).performScrollTo().assertIsNotEnabled()
         onNodeWithTag(FoundryTags.COUNT_UP).performScrollTo().assertIsNotEnabled()
         onNodeWithContentDescription("Save as Arbitrate case").performScrollTo().assertIsNotEnabled()
@@ -113,11 +113,11 @@ class FoundryScreenUiTest {
         val events = foundry(FoundryPreviewData.finished, AppWindowClass.Expanded)
 
         onNodeWithContentDescription("Koog strategy graph").assert(state("Completed · Finish"))
-        onNodeWithContentDescription("Foundry status").assert(state("Done · 3 variants submitted"))
+        onNodeWithContentDescription("Foundry status").assert(state("Done · 3 options submitted"))
         onNodeWithContentDescription("Foundry variants").assert(state("3 variants"))
-        onNodeWithContentDescription("Variant Sort + merge").performScrollTo().assert(state("Lane 0 · source shown"))
+        onNodeWithContentDescription("Variant Sort + merge").performScrollTo().assert(state("Option 0 · source shown"))
         onNodeWithText("val sorted = sortedByStart(intervals)", substring = true).performScrollTo().assertIsDisplayed()
-        onNodeWithContentDescription("Variant Strict overlap").performScrollTo().assert(state("Lane 1 · source hidden"))
+        onNodeWithContentDescription("Variant Strict overlap").performScrollTo().assert(state("Option 1 · source hidden"))
         assertTrue(onAllNodesWithText("if (iv.start < curEnd)", substring = true).fetchSemanticsNodes().isEmpty())
 
         onNodeWithTag(FoundryVariantTags.toggle(1)).performScrollTo().performClick()
@@ -147,7 +147,7 @@ class FoundryScreenUiTest {
                 LabScreen(uiState = LabPreviewData.replayOnly, onUiEvent = { events += it }, windowClass = AppWindowClass.Compact)
             }
         }
-        onNodeWithTag(LabTags.FOUNDRY).performScrollTo().assert(hasText("Open Foundry")).performClick()
+        onNodeWithTag(LabTags.FOUNDRY).performScrollTo().assert(hasText("Open Puzzle Creator")).performClick()
         assertEquals(listOf<LabUiEvent>(LabUiEvent.OpenFoundry), events)
     }
 }

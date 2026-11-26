@@ -71,12 +71,12 @@ class BenchScreenUiTest {
         bench(BenchPreviewData.split)
 
         onNodeWithText("Longest increasing run").assertIsDisplayed()
-        onNodeWithContentDescription("Probe 4 · Minimal Witness").assertIsDisplayed()
-        onNodeWithContentDescription("Minimal Witness", useUnmergedTree = true).assertIsDisplayed()
-        onNodeWithText("Minimal witness stored · 2 to 2 elements", substring = true).assertIsDisplayed()
-        onNodeWithText("Minimal witness: [0, 0]", substring = true).assertIsDisplayed()
-        onNode(hasContentDescription("Proximity gauge"))
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Split · lanes part ways"))
+        onNodeWithContentDescription("Try 4 · Minimal Input").assertIsDisplayed()
+        onNodeWithContentDescription("Minimal Input", useUnmergedTree = true).assertIsDisplayed()
+        onNodeWithText("Minimal input saved · 2 to 2 elements", substring = true).assertIsDisplayed()
+        onNodeWithText("Minimal input: [0, 0]", substring = true).assertIsDisplayed()
+        onNode(hasContentDescription("Closeness"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Bug Found · the outputs differ"))
         onNodeWithContentDescription("Structure builder for a").assert(
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2 elements: [0, 0]"),
         )
@@ -87,8 +87,8 @@ class BenchScreenUiTest {
         val events = bench(BenchPreviewData.split)
 
         onNodeWithText("Run").performClick()
-        onNodeWithContentDescription("Probe 2 · Advance").performClick()
-        onNodeWithText("Source").performClick()
+        onNodeWithContentDescription("Try 2 · Closer").performClick()
+        onNodeWithText("Code").performClick()
 
         assertEquals(
             listOf(BenchUiEvent.RunPressed, BenchUiEvent.HistorySelected(2), BenchUiEvent.PanelSelected(BenchPanel.Source)),
@@ -100,10 +100,10 @@ class BenchScreenUiTest {
     fun `seal waits for capsules and nothing runs while reducing`() = runComposeUiTest {
         bench(BenchPreviewData.reduction)
 
-        onNodeWithText("Seal").assertIsNotEnabled()
+        onNodeWithText("Save Proof").assertIsNotEnabled()
         onNodeWithText("Running…", substring = true).assertDoesNotExist()
         onNodeWithText("Run").assertIsNotEnabled()
-        onNodeWithContentDescription("Reduction theatre")
+        onNodeWithContentDescription("Shrink progress")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "drop-chunks · 9 to 4 elements"))
     }
 
@@ -122,10 +122,10 @@ class BenchScreenUiTest {
         val events = bench(BenchPreviewData.split, AppWindowClass.Expanded)
 
         onAllNodesWithText("Suspect").onFirst().assertIsDisplayed()
-        onNodeWithText("Debrief").assertIsDisplayed()
-        onNodeWithText("Capsule").assertIsDisplayed()
-        onNodeWithContentDescription("Proximity gauge").assertIsDisplayed()
-        onNodeWithText("Debrief").performClick()
+        onNodeWithText("Results").assertIsDisplayed()
+        onNodeWithText("Proof Card").assertIsDisplayed()
+        onNodeWithContentDescription("Closeness").assertIsDisplayed()
+        onNodeWithText("Results").performClick()
 
         assertTrue(events.any { it is BenchUiEvent.InspectorSelected })
     }
@@ -134,7 +134,7 @@ class BenchScreenUiTest {
     fun `with no case open the bench says so`() = runComposeUiTest {
         bench(BenchPreviewData.empty)
 
-        onNodeWithText("No case open").assertIsDisplayed()
+        onNodeWithText("No puzzle open").assertIsDisplayed()
     }
 
     @Test
@@ -170,7 +170,7 @@ class BenchScreenUiTest {
             }
         }
 
-        for (label in listOf("Undo", "Redo", "Reduce", "Seal", "Run")) {
+        for (label in listOf("Undo", "Redo", "Shrink", "Save Proof", "Run")) {
             val box = onNodeWithText(label, useUnmergedTree = true).getUnclippedBoundsInRoot()
             assertTrue(box.width > box.height, "$label is laid out on one line (${box.width} x ${box.height})")
             assertTrue(box.height < 24.dp, "$label is a single line high (${box.height})")

@@ -234,7 +234,7 @@ class BuilderUiTest {
     @Test
     fun `dragging an interval end near a neighbour snaps it there and makes touching intervals`() = runComposeUiTest {
         val b = built(ParamUi("intervals", intervalsType, intervals(0 to 10, 20 to 40), builderMax = 8))
-        onNodeWithText("This parameter is set with brushes", substring = true).assertDoesNotExist()
+        onNodeWithText("This input is set with presets", substring = true).assertDoesNotExist()
 
         onNodeWithContentDescription("Structure builder for intervals").performTouchInput {
             down(Offset(lineX(10), rowY(0)))
@@ -337,7 +337,7 @@ class BuilderUiTest {
     @Test
     fun `string cells cycle by vertical drag, grow and shrink at the tail, and pick from the alphabet`() = runComposeUiTest {
         val b = built(ParamUi("s", ParamType.StrP("abcdefgh", minLength = 0, maxLength = 32), ProbeValue.StrV("ab"), builderMax = 3))
-        onNodeWithText("This parameter is set with brushes", substring = true).assertDoesNotExist()
+        onNodeWithText("This input is set with presets", substring = true).assertDoesNotExist()
 
         onNodeWithContentDescription("Structure builder for s").performTouchInput {
             val cx = 24.dp.toPx()
