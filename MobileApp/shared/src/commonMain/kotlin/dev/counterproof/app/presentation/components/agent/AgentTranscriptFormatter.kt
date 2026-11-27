@@ -197,9 +197,9 @@ object AgentTranscriptFormatter {
             invalid.groupValues[1].trim().takeIf { it.isNotEmpty() }?.let { parts += shorten(plainWords(it), 60) }
             return parts.joinToString(" · ") to ToolCallTone.Neutral
         }
-        for (m in Regex("""lane (\d+) \(([^),]+)(?:, sealed)?\):\s*([^,·\n]+?)(?=,\s*steps|\s+lane \d|\s+split:|\s*·|\s*$)""").findAll(text)) {
+        for (m in laneOutput.findAll(text)) {
             val index = m.groupValues[1].toIntOrNull() ?: continue
-            parts += "${versionName(index, m.groupValues[2])}: ${m.groupValues[3].trim()}"
+            parts += "${versionName(index, m.groupValues[2].removeSuffix(", sealed"))}: ${m.groupValues[3].trim()}"
         }
         val split = Regex("""split:\s*(yes|no)([^·\n]*)""").find(text)
         var tone = ToolCallTone.Neutral
@@ -284,7 +284,16 @@ object AgentTranscriptFormatter {
 
     private fun letter(index: Int): String = if (index in 0..25) ('A' + index).toString() else (index + 1).toString()
 
-    private val laneLabel = Regex("""\blane (\d+) \(([^)]+)\)""")
+    /**
+     * A lane's label inside `lane N (…)`: one level of nested parentheses belongs to the label, so a variant named
+     * `Option A (two pointers)` never leaves its outer `)` behind as a stray `Option A):`.
+     */
+    private const val LANE_LABEL = """(?:[^()]|\([^()]*\))+"""
+
+    private val laneLabel = Regex("""\blane (\d+) \(($LANE_LABEL)\)""")
+
+    /** `lane 0 (Suspect, sealed): 3, steps 18` → the lane, its label (with any `, sealed`) and its output. */
+    private val laneOutput = Regex("""lane (\d+) \(($LANE_LABEL)\):\s*([^,·\n]+?)(?=,\s*steps|\s+lane \d|\s+split:|\s*·|\s*$)""")
     private val laneBare = Regex("""\blanes? (\d+)(?: (?:and|vs) (\d+))?""")
 
     /** The engine's vocabulary in plain words: lanes → Buggy / Expected / Option X, split → mismatch, witness → counterexample. */

@@ -272,9 +272,14 @@ class AgentRunViewModel(
 
             is AgentEvent.NodeEntered -> _uiState.update { it.copy(activeNode = event.node, visitedNodes = it.visitedNodes + event.node) }
 
-            is AgentEvent.ModelTurn -> {
+            // Every turn is a model call, text or not: the header counts them live (the stored run's `llmCalls` only
+            // arrives with the post-run refresh), so `N model calls` tracks the `Model · Turn N` rows as they appear.
+            is AgentEvent.ModelTurn -> _uiState.update { s ->
                 val text = event.text?.trim().orEmpty()
-                if (text.isNotEmpty()) _uiState.update { it.copy(transcript = it.transcript + AgentTranscriptItemUi.ModelTurn(event.index, text)) }
+                s.copy(
+                    header = s.header?.let { h -> h.copy(llmCalls = maxOf(h.llmCalls, event.index)) },
+                    transcript = if (text.isNotEmpty()) s.transcript + AgentTranscriptItemUi.ModelTurn(event.index, text) else s.transcript,
+                )
             }
 
             is AgentEvent.ToolCalled -> _uiState.update {

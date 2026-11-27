@@ -246,6 +246,29 @@ class AgentRunViewModelTest {
         assertFalse(vm.uiState.value.running)
     }
 
+    /**
+     * The header's `N model calls` used to read 0 for the whole live run (the stored `llmCalls` only arrived with the
+     * post-run refresh) while `Model · Turn N` rows were already in the transcript: it now counts model turns live.
+     */
+    @Test
+    fun `a live run counts its model calls as the turns arrive`() = runTest {
+        val e = env()
+        e.factory.gateAt = 3
+        val vm = e.viewModel(runId = "", caseId = CASE)
+        vm.awaitState { it.running && e.factory.created.size == 1 }
+        e.factory.created[0].gateReached.await()
+
+        val mid = vm.awaitState { (it.header?.llmCalls ?: 0) >= 3 }
+        assertTrue(mid.running, "still mid-run: the fourth model call is gated")
+        assertNull(assertNotNull(mid.header).runId, "nothing is stored yet")
+        assertEquals(3, assertNotNull(mid.header).llmCalls)
+        assertTrue(mid.toolCalls > 0)
+
+        vm.onUiEvent(AgentRunUiEvent.Stop)
+        advanceUntilIdle()
+        assertEquals(3, assertNotNull(vm.uiState.value.header).llmCalls, "Stop keeps the count of the turns that ran")
+    }
+
     /** Audit 11: a Foundry run's draft case (`foundry-draft`) is never installed; the header used to show that raw id. */
     @Test
     fun `a stored Foundry run is titled with its own request, not the draft case id`() = runTest {

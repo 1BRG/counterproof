@@ -312,6 +312,8 @@ private fun ProviderStatus(state: LabUiState, onUiEvent: (LabUiEvent) -> Unit) {
                 color = if (provider.configured) CounterproofColors.textPrimary else CounterproofColors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                // A long model id ellipsizes here instead of pushing `Code redacted` off a 1024 dp window.
+                modifier = Modifier.widthIn(max = PROVIDER_SUMMARY_MAX),
             )
             if (!provider.configured) {
                 Text("·", style = CounterproofTypography.uiBody, color = CounterproofColors.textSecondary)
@@ -324,6 +326,9 @@ private fun ProviderStatus(state: LabUiState, onUiEvent: (LabUiEvent) -> Unit) {
         Text(stringResource(Res.string.lab_provider_not_ready, provider.providerLabel), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
     }
 }
+
+/** The widest the provider summary (`Anthropic · claude-sonnet-5-5`) grows before it ellipsizes. */
+private val PROVIDER_SUMMARY_MAX = 280.dp
 
 /**
  * A launch card on `bgSurface` with a 1 dp [accent]-tinted hairline ([borderAlpha]) and a 3 dp [accent] bar inset
@@ -611,7 +616,8 @@ private fun RunRow(run: LabRunUi, onClick: () -> Unit) {
                 )
             }
         }
-        Text(outcome, style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary, maxLines = 1)
+        val accent = outcomeAccent(run.outcome)
+        MetaPill(outcome, fill = accent.copy(alpha = 0.14f), ink = accent, height = 22.dp)
         if (run.replayVerified == true) {
             Text("✓ $status", style = CounterproofTypography.uiLabel.copy(fontSize = 12.sp), color = CounterproofColors.solved, maxLines = 1)
         }
@@ -653,6 +659,18 @@ internal fun outcomeLabel(outcome: AgentOutcome): String = stringResource(
         AgentOutcome.BUDGET -> Res.string.lab_outcome_budget
     },
 )
+
+/**
+ * The outcome badge's accent: emerald `Bug Found`, coral `Failed`, sky `Report`, violet `Generated`, amber
+ * `Budget spent`.
+ */
+internal fun outcomeAccent(outcome: AgentOutcome): Color = when (outcome) {
+    AgentOutcome.WITNESS -> ModeAccents.Mint
+    AgentOutcome.FAILED -> ModeAccents.Coral
+    AgentOutcome.REPORT -> ModeAccents.Sky
+    AgentOutcome.VARIANTS -> ModeAccents.Violet
+    AgentOutcome.BUDGET -> ModeAccents.Amber
+}
 
 @Preview
 @Composable

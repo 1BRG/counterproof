@@ -225,13 +225,13 @@ private fun MatrixPane(state: DistillUiState, onUiEvent: (DistillUiEvent) -> Uni
 }
 
 /**
- * The generated suite in a [SyntaxCodeCard], as wide as its longest line measured in the real code font (so long
- * `assertEquals(...)` lines are never sliced off), scrolling sideways when that is wider than the pane, with an edge
- * fade as the scroll hint.
+ * The generated suite in a [SyntaxCodeCard]. Long `assertEquals(expected, solve(...))` lines are wrapped for display
+ * by [DistillSourceFormatter] (the saved `.kt` is untouched); the card is as wide as its longest remaining line
+ * measured in the real code font, scrolling sideways when that is wider than the pane, with an edge fade as the hint.
  */
 @Composable
 private fun SourcePane(state: DistillUiState, compact: Boolean) {
-    val lines = remember(state.source) { state.source.lines().mapIndexed { i, text -> CodeLineUi(i + 1, text) } }
+    val lines = remember(state.source) { DistillSourceFormatter.format(state.source).lines().mapIndexed { i, text -> CodeLineUi(i + 1, text) } }
     val longest = remember(lines) { lines.maxByOrNull { it.text.length }?.text.orEmpty() }
     val codeStyle = if (compact) CounterproofTypography.codeBodyPhone else CounterproofTypography.codeBodyDesktop
     val measurer = rememberTextMeasurer()

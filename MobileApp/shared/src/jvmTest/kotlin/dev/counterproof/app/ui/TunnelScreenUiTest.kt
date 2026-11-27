@@ -63,7 +63,7 @@ class TunnelScreenUiTest {
     fun `compact shows the budget, families, plot and verdict in one column and sends its events`() = runComposeUiTest {
         val events = tunnel(TunnelPreviewData.quicksort, AppWindowClass.Compact)
 
-        onNodeWithContentDescription("Tunnel budget").assert(described("Budget 64·n log n steps on a"))
+        onNodeWithContentDescription("Tunnel budget").assert(described("Budget: 64·n log n steps"))
         onNodeWithContentDescription("Benchmark plot").assert(described("2 series · Sorted ↑ n^2, Random n log n · over budget at n = 64"))
         onNodeWithContentDescription("Family Sorted ↑").assert(described("selected, swept, over budget"))
         onNodeWithContentDescription("Auto-Hunt status").assertDoesNotExist()

@@ -450,7 +450,7 @@
     <string name="tunnel_not_swept">Not run yet. Pick input patterns and run a benchmark.</string>
     <string name="tunnel_within_budget">Within budget on every pattern tried</string>
     <string name="tunnel_over_budget">Over budget at n = %1$d on %2$s</string>
-    <string name="tunnel_budget">Budget %1$s steps on %2$s</string>
+    <string name="tunnel_budget">Budget: %1$s steps</string>
     <string name="tunnel_no_budget">No budget: only Stress Test puzzles have one. A sweep still shows how the step count grows.</string>
     <string name="tunnel_fits">Fits</string>
     <string name="tunnel_run_family">Run</string>

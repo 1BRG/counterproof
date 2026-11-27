@@ -325,15 +325,15 @@ private fun Patterns(state: TunnelUiState, onUiEvent: (TunnelUiEvent) -> Unit) {
 }
 
 /**
- * The budget (`Budget 64·n log n steps on a`) as plain subtitle copy under the header, wrapping instead of truncating,
- * with a coral dot once it broke, and, once solved, a quiet `Puzzle solved` badge.
+ * The budget (`Budget: 64·n log n steps`) as plain subtitle copy under the header, wrapping at word boundaries instead
+ * of truncating, with a coral dot once it broke, and, once solved, a quiet `Puzzle solved` badge.
  */
 @Composable
 private fun BudgetRow(state: TunnelUiState) {
     val budget = state.budget
-    val text = if (budget != null) stringResource(Res.string.tunnel_budget, budget.label, state.sizeParam.orEmpty()) else stringResource(Res.string.tunnel_no_budget)
+    val text = if (budget != null) stringResource(Res.string.tunnel_budget, budget.label) else stringResource(Res.string.tunnel_no_budget)
     val over = state.verdict?.failed == true
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (over) StatusDot(CounterproofColors.closenessHot)
         Text(
             text,

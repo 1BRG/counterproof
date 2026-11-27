@@ -9,6 +9,7 @@ import dev.counterproof.app.presentation.screens.agentrun.AgentTranscriptItemUi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -92,6 +93,19 @@ class AgentTranscriptFormatterTest {
 
         val state = f.formatToolCall("run_probe", "{}", "valid: yes lane 0 (Suspect): true, steps 9 lane 1 (Reference): false, steps 9 split: yes, lanes 0 and 1 reach different states at line 12")
         assertEquals("Buggy: true · Expected: false · Mismatch at line 12", state.resultSummary)
+    }
+
+    /** A variant label with its own parentheses used to leave the outer `)` behind: `valid: yes Option A): 3, …`. */
+    @Test
+    fun `a lane label with nested parentheses leaves no stray closing parenthesis`() {
+        val call = f.formatToolCall(
+            "run_probe",
+            "{}",
+            "valid: yes\nlane 0 (Option A (two pointers)): 3, steps 18, fuel 18\nlane 1 (Reference, sealed): 1, steps 19, fuel 19",
+        )
+        assertEquals("Option A: 3 · Expected: 1", call.resultSummary)
+        assertFalse(")" in assertNotNull(call.resultSummary), call.resultSummary)
+        assertEquals("Option A returned 3", f.plainWords("lane 0 (Option A (two pointers)) returned 3"))
     }
 
     @Test

@@ -1,12 +1,15 @@
 package dev.counterproof.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -25,7 +28,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import dev.counterproof.app.presentation.components.agent.FoundryVariantTags
 import dev.counterproof.app.presentation.components.agent.StrategyGraphNodes
@@ -46,6 +51,7 @@ import dev.counterproof.app.presentation.theme.BenchTokens
 import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** The pure Lab and agent run overloads, and the live strategy graph's semantics and tiny-canvas safety. */
@@ -143,6 +149,32 @@ class LabAndAgentRunScreenUiTest {
         assertEquals(0, onAllNodesWithText("Settings").fetchSemanticsNodes().size)
         onNodeWithTag(LabTags.TOOL_TELEMETRY).performScrollTo().assert(hasText("Diagnostics & Telemetry")).performClick()
         assertEquals(listOf<LabUiEvent>(LabUiEvent.OpenTelemetry), events)
+    }
+
+    /** A 1024 dp desktop window less a 240 dp rail leaves ~784 dp: the header pills stay whole and on screen. */
+    @Test
+    fun `the provider and Code redacted pills never clip on a narrow desktop window`() = runComposeUiTest {
+        val width = 784.dp
+        val longModel = LabPreviewData.desktopCloud.let { it.copy(provider = it.provider.copy(modelLabel = "claude-sonnet-5-5-20261101-extended-thinking-preview")) }
+        setContent {
+            CounterproofPreviewTheme {
+                Box(Modifier.width(width)) {
+                    LabScreen(uiState = longModel, onUiEvent = {}, windowClass = AppWindowClass.Expanded)
+                }
+            }
+        }
+        for (node in listOf(onNodeWithText("Code redacted"), onNodeWithText("AI Lab"))) {
+            node.assertIsDisplayed()
+            val bounds = node.fetchSemanticsNode().boundsInRoot
+            assertTrue(bounds.right <= with(density) { width.toPx() } + 0.5f, "$bounds overflows $width")
+            val layout = mutableListOf<TextLayoutResult>()
+            node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layout) }
+            val text = layout.single()
+            // Whole: not ellipsized and laid out at its full intrinsic width (didOverflowWidth trips on sub-pixel letter spacing).
+            assertFalse(text.isLineEllipsized(0), "${text.layoutInput.text} is ellipsized")
+            assertTrue(text.size.width + 1 >= text.multiParagraph.maxIntrinsicWidth, "${text.layoutInput.text} is squeezed: ${text.size} in $bounds")
+        }
+        onNodeWithContentDescription("AI provider").assertIsDisplayed()
     }
 
     @Test
