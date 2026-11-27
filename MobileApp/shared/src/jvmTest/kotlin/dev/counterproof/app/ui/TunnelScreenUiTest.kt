@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -30,10 +31,12 @@ import dev.counterproof.app.presentation.screens.bench.BenchScreen
 import dev.counterproof.app.presentation.screens.bench.BenchUiEvent
 import dev.counterproof.app.presentation.screens.bench.BenchUiState
 import dev.counterproof.app.presentation.screens.bench.InspectorTab
+import dev.counterproof.app.presentation.screens.tunnel.TUNNEL_PRIMARY_TAG
 import dev.counterproof.app.presentation.screens.tunnel.TunnelPreviewData
 import dev.counterproof.app.presentation.screens.tunnel.TunnelScreen
 import dev.counterproof.app.presentation.screens.tunnel.TunnelUiEvent
 import dev.counterproof.app.presentation.screens.tunnel.TunnelUiState
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -63,14 +66,14 @@ class TunnelScreenUiTest {
         onNodeWithContentDescription("Tunnel budget").assert(described("Budget 64·n log n steps on a"))
         onNodeWithContentDescription("Wind tunnel plot").assert(described("2 series · Sorted ↑ n^2, Random n log n · over budget at n = 64"))
         onNodeWithContentDescription("Family Sorted ↑").assert(described("selected, swept, over budget"))
-        onNodeWithContentDescription("Saboteur status").assertDoesNotExist()
+        onNodeWithContentDescription("Auto-Hunt status").assertDoesNotExist()
 
         onNodeWithContentDescription("Family Sorted ↓").performClick()
-        onNodeWithText("Run benchmark").performClick()
+        onNodeWithText("Run Sweep").performClick()
         onNodeWithText("Auto-Hunt").assertIsEnabled().performClick()
         onNodeWithContentDescription("Tunnel verdict").performScrollTo()
-            .assert(described("Over budget at n = 64 on Sorted ↑ · 35,362 fuel against a budget of 24,576 · Fit n^2, above n log n"))
-        onNodeWithText("Save recipe").performScrollTo().assertIsEnabled().performClick()
+            .assert(described("Exceeded budget at n = 64 · Sorted ↑ took 35,362 steps (limit 24,576) · Fitted: ~n^2, above n log n"))
+        onNodeWithText("Save Proof").performScrollTo().assertIsEnabled().performClick()
         onNodeWithContentDescription("Tunnel readout").assert(stateContains("n = 64"))
 
         assertEquals(
@@ -107,21 +110,21 @@ class TunnelScreenUiTest {
         }
         waitForIdle()
         onNodeWithText("Stop").performClick()
-        onNodeWithText("Run benchmark").assertDoesNotExist()
+        onNodeWithText("Run Sweep").assertDoesNotExist()
         onNodeWithText("Auto-Hunt").assertIsNotEnabled()
         onNodeWithContentDescription("Family Sorted ↑").assert(described("selected, sweeping"))
-        onNodeWithContentDescription("Tunnel verdict").performScrollTo().assert(described("Within budget on every pattern tried · Fit n log n"))
+        onNodeWithContentDescription("Tunnel verdict").performScrollTo().assert(described("Within budget on every pattern tried · Fitted: ~n log n"))
         assertEquals(listOf<TunnelUiEvent>(TunnelUiEvent.StopSweep), events)
 
         state = TunnelPreviewData.trapped
         waitForIdle()
         onNodeWithContentDescription("Tunnel verdict").performScrollTo()
-            .assert(described("Over budget at n = 2048 on Bamboo · Hit the stack limit (budget 196,608 fuel) · Fit at least n"))
+            .assert(described("Exceeded budget at n = 2048 · Bamboo hit the stack limit (limit 196,608 steps) · Fitted: at least n"))
 
         state = TunnelPreviewData.empty
         waitForIdle()
         onNodeWithContentDescription("Tunnel verdict").performScrollTo().assert(described("Not run yet. Pick input patterns and run a benchmark."))
-        onNodeWithText("Save recipe").assertDoesNotExist()
+        onNodeWithText("Save Proof").assertDoesNotExist()
 
         state = TunnelPreviewData.loading
         waitForIdle()
@@ -133,7 +136,7 @@ class TunnelScreenUiTest {
     }
 
     @Test
-    fun `the Saboteur status streams its phase and probes, then states what it found`() = runComposeUiTest {
+    fun `the Auto-Hunt status streams its phase and tries, then states what it found`() = runComposeUiTest {
         var state: TunnelUiState by mutableStateOf(TunnelPreviewData.saboteur)
         val events = mutableListOf<TunnelUiEvent>()
         setContent {
@@ -142,7 +145,7 @@ class TunnelScreenUiTest {
             }
         }
         waitForIdle()
-        onNodeWithContentDescription("Saboteur status").performScrollTo()
+        onNodeWithContentDescription("Auto-Hunt status").performScrollTo()
             .assert(described("Auto-Hunt · climbing steps · 37 of 400 inputs · Leading pattern Sorted ↑ · peak 35,362 steps"))
         onNodeWithText("Auto-Hunt").assertIsNotEnabled()
         onNodeWithText("Stop").performClick()
@@ -151,22 +154,22 @@ class TunnelScreenUiTest {
         val base = TunnelPreviewData.saboteur.saboteur!!
         state = TunnelPreviewData.quicksort.copy(saboteur = base.copy(running = false, finished = true, phase = SaboteurPhase.RACE, probesUsed = 1, breachAtN = 64, breachFuel = 35_362, breachBudget = 24_576))
         waitForIdle()
-        onNodeWithContentDescription("Saboteur status").performScrollTo()
+        onNodeWithContentDescription("Auto-Hunt status").performScrollTo()
             .assert(described("Auto-Hunt · done · 1 of 400 inputs · Leading pattern Sorted ↑ · peak 35,362 steps · Over budget at n = 64: 35,362 steps against 24,576"))
         onNodeWithText("Auto-Hunt").assertIsEnabled()
 
         state = TunnelPreviewData.quicksort.copy(saboteur = base.copy(running = false, finished = true, leader = null, peakFuel = 412, probesUsed = 19, breachAtN = 1, breachFuel = 412, breachBudget = 20, climbed = true))
         waitForIdle()
-        onNodeWithContentDescription("Saboteur status").performScrollTo()
+        onNodeWithContentDescription("Auto-Hunt status").performScrollTo()
             .assert(described("Auto-Hunt · done · 19 of 400 inputs · Peak 412 steps · Pushed an input to 412 steps at n = 1 (budget 20), no recipe"))
 
         state = TunnelPreviewData.quicksort.copy(saboteur = base.copy(running = false, finished = true, probesUsed = 400))
         waitForIdle()
-        onNodeWithContentDescription("Saboteur status").performScrollTo().assert(stateContains("No breach in 400 inputs: the budget held"))
+        onNodeWithContentDescription("Auto-Hunt status").performScrollTo().assert(stateContains("No breach in 400 inputs: the budget held"))
 
         state = TunnelPreviewData.quicksort.copy(saboteur = base.copy(running = false, finished = false, probesUsed = 12))
         waitForIdle()
-        onNodeWithContentDescription("Saboteur status").performScrollTo().assert(stateContains("Auto-Hunt · stopped · 12 of 400 inputs"))
+        onNodeWithContentDescription("Auto-Hunt status").performScrollTo().assert(stateContains("Auto-Hunt · stopped · 12 of 400 inputs"))
     }
 
     @Test
@@ -211,5 +214,38 @@ class TunnelScreenUiTest {
         onNodeWithContentDescription("Execution trace").assertExists()
         onNodeWithText("Tunnel panel for ${stress.case!!.id}").assertDoesNotExist()
         assertTrue(events.none { it is BenchUiEvent.OpenTunnel })
+    }
+
+    @Test
+    fun `Run Sweep is the one primary until a proof can be saved, then Save Proof takes over, and Auto-Hunt never says Saboteur`() = runComposeUiTest {
+        var state: TunnelUiState by mutableStateOf(TunnelPreviewData.empty)
+        val events = mutableListOf<TunnelUiEvent>()
+        setContent {
+            CounterproofPreviewTheme {
+                TunnelScreen(uiState = state, onUiEvent = { events += it }, windowClass = AppWindowClass.Compact)
+            }
+        }
+        waitForIdle()
+        onNodeWithTag(TUNNEL_PRIMARY_TAG).assert(hasText("Run Sweep")).assertIsEnabled()
+        onNodeWithText("Save Proof").assertDoesNotExist()
+        onNodeWithText("Auto-Hunt").assertIsEnabled().performClick()
+        onNodeWithText("Auto-hunt worst input").assertExists()
+        onNodeWithText("Run Saboteur").assertDoesNotExist()
+        onNodeWithContentDescription("Run Saboteur").assertDoesNotExist()
+
+        // The budget broke and the proof can be saved: Save Proof is the single warm-white CTA, Run Sweep turns tonal.
+        state = TunnelPreviewData.quicksort
+        waitForIdle()
+        onNodeWithTag(TUNNEL_PRIMARY_TAG).performScrollTo().assert(hasText("Save Proof")).assertIsEnabled().performClick()
+        onNodeWithText("Run Sweep").assertIsEnabled()
+        onNodeWithContentDescription("Tunnel verdict").performScrollTo().assert(stateContains("Exceeded budget at n = 64"))
+        onNodeWithText("✓ Budget Broken", useUnmergedTree = true).assertExists()
+
+        // While a sweep runs, Stop is the primary and the proof cannot be saved.
+        state = TunnelPreviewData.streaming
+        waitForIdle()
+        onNodeWithTag(TUNNEL_PRIMARY_TAG).performScrollTo().assert(hasText("Stop"))
+
+        assertEquals(listOf(TunnelUiEvent.RunSaboteur, TunnelUiEvent.SealRecipe), events)
     }
 }

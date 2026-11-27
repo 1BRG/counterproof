@@ -167,7 +167,7 @@ class WindTunnelPlotUiTest {
         series = emptyList()
         waitForIdle()
         onNodeWithContentDescription("Wind tunnel plot").assert(plotState("No sweeps yet"))
-        onNodeWithText("Run a sweep to plot fuel against n").assertExists()
+        onNodeWithText("Run a sweep to plot steps against n").assertExists()
     }
 
     @Test

@@ -84,11 +84,11 @@ class RulingsAndDistillUiTest {
         val events = rulings(RulingsPreviewData.touching, AppWindowClass.Compact)
 
         onNodeWithContentDescription("Fuzz status")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Fuzzing · 12,480 executions · 4,160/s · coverage 312 · 3 open"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Fuzzing · 4,160/s · 12,480 runs · 3 disagreements open"))
         onNodeWithContentDescription("Ruling deck").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "3 open classes"))
         onNodeWithContentDescription("Ruling card").assertIsDisplayed()
-        onNodeWithText("Pause search (F)").performClick()
-        onNodeWithText("Groups (4)").performClick()
+        onNodeWithText("Pause").performClick()
+        onNodeWithText("All Cases").performClick()
         onRoot().performKeyInput { pressKey(Key.F) }
 
         assertEquals(listOf(RulingsUiEvent.ToggleFuzz, RulingsUiEvent.ViewSelected(RulingsView.Classes), RulingsUiEvent.ToggleFuzz), events)
@@ -100,7 +100,7 @@ class RulingsAndDistillUiTest {
 
         onNodeWithContentDescription("Class list").assertIsDisplayed()
         onNodeWithContentDescription("Class 3").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Open"))
-        onNodeWithContentDescription("Class 1").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Ruled · Kept block 1"))
+        onNodeWithContentDescription("Class 1").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Voted · Kept block 1"))
         onNodeWithContentDescription("Class 5").performClick()
         onNodeWithContentDescription("Class 1").performClick()
 
@@ -114,22 +114,22 @@ class RulingsAndDistillUiTest {
         onNodeWithContentDescription("Ruling card").assertIsDisplayed()
         onNodeWithContentDescription("Class list").assertIsDisplayed()
         onNodeWithText("Still in").assertIsDisplayed()
-        onNodeWithText("Groups (4)").assertIsDisplayed()
-        onNodeWithText("Keep 1 (A)").performClick()
+        onNodeWithText("ALL CASES · 4").assertIsDisplayed()
+        onNodeWithText("Pick A, B, C, E, F").performClick()
         waitForIdle()
 
         assertEquals(listOf<RulingsUiEvent>(RulingsUiEvent.Decide(3, ArbitrateDecision.Block(0))), events)
     }
 
     @Test
-    fun `a complete arbitration shows the survivors, the revealed truth, distill and reset`() = runComposeUiTest {
+    fun `a complete vote shows the options still in, the revealed answer key and reset, and the footer exports`() = runComposeUiTest {
         val events = rulings(RulingsPreviewData.complete, AppWindowClass.Expanded)
 
         onNodeWithContentDescription("Arbitration complete").assertIsDisplayed()
-        onNodeWithText("Answer key: L0, L1 correct", useUnmergedTree = true).assertExists()
+        onNodeWithText("Answer key: Option A, Option B correct", useUnmergedTree = true).assertExists()
         onNodeWithText("2 of 2 votes matched the answer key", useUnmergedTree = true).assertExists()
-        onNodeWithContentDescription("Class 1").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Ruled · Kept block 1 · Matched the answer key"))
-        onNode(hasText("Export Tests") and hasAnyAncestor(hasContentDescription("Arbitration complete"))).performClick()
+        onNodeWithContentDescription("Class 1").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Voted · Kept block 1 · Matched the answer key"))
+        onNodeWithText("Export kotlin.test Suite").performClick()
         onNodeWithText("Reset").performClick()
 
         assertEquals(listOf(RulingsUiEvent.Distill, RulingsUiEvent.ResetArbitration), events)
@@ -240,7 +240,7 @@ class RulingsAndDistillUiTest {
         waitForIdle()
 
         // Semantics actions: the narrow Inspector may lay the buttons out below the test window.
-        onNodeWithText("Neither, expected…").performSemanticsAction(SemanticsActions.OnClick)
+        onNodeWithText("Expected…").performSemanticsAction(SemanticsActions.OnClick)
         waitForIdle()
         onNodeWithTag(RULING_EXPECTED_TAG).requestFocus()
         waitForIdle()

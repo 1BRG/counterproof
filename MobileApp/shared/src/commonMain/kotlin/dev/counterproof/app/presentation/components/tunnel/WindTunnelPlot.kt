@@ -17,9 +17,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +29,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.CacheDrawScope
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -54,13 +54,14 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.counterproof.app.designsystem.theme.AppTheme
+import androidx.compose.ui.unit.sp
+import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.engine.tunnel.ComplexityClass
 import dev.counterproof.app.engine.tunnel.FitResult
-import dev.counterproof.app.presentation.components.common.MonoText
-import dev.counterproof.app.presentation.theme.BenchTokens
-import dev.counterproof.app.presentation.theme.LaneColors
-import dev.counterproof.app.presentation.theme.MonoType
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
+import dev.counterproof.app.presentation.theme.CounterproofTokens
+import dev.counterproof.app.presentation.theme.CounterproofTypography
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -71,20 +72,21 @@ const val WIND_TUNNEL_PLOT_TAG = "wind-tunnel-plot"
 const val FIT_ANIMATION_MS = 250
 
 /**
- * The Wind Tunnel plot (blueprint Section 7.2): fuel against n on log-log axes, x in powers of two and y in fuel
- * decades, each with gridlines.
+ * The Stress Test plot (blueprint Section 7.2): steps against n on log-log axes, x in powers of two (ticks on the
+ * axis) and y in step decades (subtle `chartGrid` horizontal gridlines), labels in JetBrains Mono.
  *
- * - **Budget.** The dashed budget line `budget.at(n)` across the x-range; the region above it carries an 8% `Signal`
- *   tint and every point over budget gets a `Signal` ring.
- * - **Series.** Each visible `(lane, family)` series draws in `LaneColors.of(hue)` with its family's [TunnelMarker],
+ * - **Budget.** The dashed coral budget line `budget.at(n)` across the x-range over a faint 5% tint; the first point
+ *   of each series over budget (the breach) gets a 2 dp `textPrimary` ring.
+ * - **Series.** Each visible `(lane, family)` series draws in [seriesColor] (hue) with its family's [TunnelMarker],
  *   plus its fitted curve `constant · g(n)` sampled at [TunnelPlotMath.CURVE_SAMPLES] positions. Points that trapped
- *   with a cost trap sit at the top edge as hollow markers labelled "fuel limit" / "stack limit" / "heap limit".
- * - **Guides.** Faint `n`, `n log n` and `n²` lines through the first untrapped point of the selected series.
+ *   with a cost trap sit at the top edge as hollow markers labelled "step limit" / "stack limit" / "heap limit".
+ * - **Guides.** Faint dashed `n`, `n log n` and `n²` lines through the first untrapped point of the selected series,
+ *   labelled outside the right plot edge so they never cover a data point.
  * - **Streaming.** Points appear as they arrive; a changed fit animates from its previous coefficients (a new fit draws
  *   in from the left) over [FIT_ANIMATION_MS] with an [Animatable], and snaps with [reduceMotion].
  * - **Crosshair.** Hover (mouse move) or press / drag snaps to the nearest visible point within 24 dp, draws a
  *   crosshair and reports it through [onHoverPoint]; the mouse leaving clears it.
- * - **Legend.** Chips under the plot toggle each series ([onToggleSeries]) and pick the guide series
+ * - **Legend.** Borderless pills under the plot toggle each series ([onToggleSeries]) and pick the guide series
  *   ([onSelectSeries]); each row is at least 48 dp tall.
  *
  * Every path, coordinate array, stroke and text layout is built in the `drawWithCache` block; the draw lambda reads only
@@ -106,8 +108,8 @@ fun WindTunnelPlot(
     plotHeight: Dp = 260.dp,
 ) {
     val measurer = rememberTextMeasurer()
-    val labelStyle = MonoType.caption.copy(color = BenchTokens.TextMuted)
-    val trapStyle = MonoType.caption.copy(color = BenchTokens.TextPrimary)
+    val labelStyle = CounterproofTypography.codeInline.copy(color = CounterproofColors.textMuted, fontSize = 10.5.sp)
+    val trapStyle = CounterproofTypography.codeInline.copy(color = CounterproofColors.textPrimary, fontSize = 10.5.sp)
     val shown = remember(series) { series.filter { it.visible && it.points.isNotEmpty() } }
     val guideSeries = shown.firstOrNull { it.key == selectedSeriesKey } ?: shown.firstOrNull()
     val description = remember(series, budget) { TunnelPlotMath.stateDescription(series, budget) }
@@ -143,8 +145,7 @@ fun WindTunnelPlot(
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(plotHeight)
-                .background(BenchTokens.SurfaceRaised, RoundedCornerShape(10.dp)),
+                .height(plotHeight),
         ) {
             Spacer(
                 Modifier
@@ -199,15 +200,16 @@ fun WindTunnelPlot(
                     },
             )
             if (shown.isEmpty()) {
-                MonoText(
-                    if (series.isEmpty()) "Run a sweep to plot fuel against n" else "Every series is hidden",
+                Text(
+                    if (series.isEmpty()) "Run a sweep to plot steps against n" else "Every series is hidden",
                     modifier = Modifier.align(Alignment.Center).padding(horizontal = 16.dp),
-                    style = MonoType.caption.copy(color = BenchTokens.TextPrimary),
+                    style = CounterproofTypography.uiBody,
+                    color = CounterproofColors.textSecondary,
                 )
             }
         }
         if (series.isNotEmpty()) {
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 series.forEach { s ->
                     LegendEntry(
                         series = s,
@@ -224,41 +226,54 @@ fun WindTunnelPlot(
 /** The readout strip under the plot: the hovered point, or a hint. */
 @Composable
 fun TunnelHoverReadout(hovered: TunnelHoverUi?, modifier: Modifier = Modifier) {
-    val text = hovered?.text ?: "Hover or tap a point for n, fuel, steps and the fit"
-    MonoText(
+    val text = hovered?.text ?: "Hover or tap a point for n, steps and the fit"
+    Text(
         text,
         modifier = modifier
             .fillMaxWidth()
-            .background(BenchTokens.Surface, RoundedCornerShape(8.dp))
-            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(CounterproofColors.bgElevated)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
             .semantics {
                 contentDescription = "Tunnel readout"
                 stateDescription = text
             },
-        style = MonoType.caption.copy(color = if (hovered != null) BenchTokens.TextPrimary else BenchTokens.TextMuted),
+        style = if (hovered != null) CounterproofTypography.codeInline else CounterproofTypography.uiCaption,
+        color = if (hovered != null) CounterproofColors.textPrimary else CounterproofColors.textSecondary,
         maxLines = 2,
     )
 }
 
-/** One legend chip (visibility) and its guide toggle, in a row at least 48 dp tall. */
+/** One borderless legend pill (visibility) and its guide toggle, in a row at least 48 dp tall. */
 @Composable
 private fun LegendEntry(series: TunnelSeriesUi, guide: Boolean, onToggle: () -> Unit, onSelect: () -> Unit) {
-    val color = LaneColors.of(series.hue)
-    Row(Modifier.heightIn(min = BenchTokens.MinTouch), verticalAlignment = Alignment.CenterVertically) {
-        FilterChip(
-            selected = series.visible,
-            onClick = onToggle,
-            label = { Text(series.legendText + if (series.running) " …" else "", style = MonoType.caption, color = BenchTokens.TextPrimary, maxLines = 1) },
-            leadingIcon = { MarkerGlyph(series.marker, if (series.visible) color else color.copy(alpha = 0.35f)) },
-            colors = FilterChipDefaults.filterChipColors(containerColor = BenchTokens.Surface, selectedContainerColor = BenchTokens.SurfaceRaised),
-            modifier = Modifier.semantics {
-                contentDescription = "Series ${series.familyLabel}"
-                stateDescription = if (series.visible) "shown" else "hidden"
-            },
-        )
+    val color = seriesColor(series.hue)
+    Row(Modifier.heightIn(min = CounterproofTokens.MinTouch), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier
+                .height(30.dp)
+                .clip(CircleShape)
+                .background(if (series.visible) CounterproofColors.bgElevated else CounterproofColors.bgSurface)
+                .clickable(role = Role.Checkbox, onClick = onToggle)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "Series ${series.familyLabel}"
+                    stateDescription = if (series.visible) "shown" else "hidden"
+                }
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            MarkerGlyph(series.marker, if (series.visible) color else color.copy(alpha = 0.35f))
+            Text(
+                series.legendText + if (series.running) " …" else "",
+                style = CounterproofTypography.uiCaption,
+                color = if (series.visible) CounterproofColors.textPrimary else CounterproofColors.textSecondary,
+                maxLines = 1,
+            )
+        }
         Box(
             Modifier
-                .size(BenchTokens.MinTouch)
+                .size(CounterproofTokens.MinTouch)
                 .clickable(role = Role.RadioButton, onClickLabel = "Draw guide lines through ${series.familyLabel}", onClick = onSelect)
                 .semantics {
                     contentDescription = "Guide lines through ${series.familyLabel}"
@@ -266,10 +281,22 @@ private fun LegendEntry(series: TunnelSeriesUi, guide: Boolean, onToggle: () -> 
                 },
             contentAlignment = Alignment.Center,
         ) {
-            MonoText(if (guide) "◉" else "○", style = MonoType.caption.copy(color = if (guide) BenchTokens.TextPrimary else BenchTokens.TextMuted))
+            Text(if (guide) "◉" else "○", style = CounterproofTypography.uiCaption, color = if (guide) CounterproofColors.textPrimary else CounterproofColors.textMuted)
         }
     }
 }
+
+/** The colour of a plotted series by hue index: coral, blue, mint, amber, violet, periwinkle. */
+fun seriesColor(hue: Int): Color = SERIES_COLORS[((hue % SERIES_COLORS.size) + SERIES_COLORS.size) % SERIES_COLORS.size]
+
+private val SERIES_COLORS = listOf(
+    CounterproofColors.closenessHot,
+    CounterproofColors.buggyAccent,
+    CounterproofColors.solved,
+    CounterproofColors.warning,
+    CounterproofColors.rootCause,
+    CounterproofColors.closenessCold,
+)
 
 /** A 12 dp marker glyph for a legend chip. */
 @Composable
@@ -373,7 +400,13 @@ private fun CacheDrawScope.buildPlot(
     val w = size.width
     val h = size.height
     val left = 46.dp.toPx()
-    val right = w - 14.dp.toPx()
+    // Guide labels sit outside the right plot edge, so the plot leaves room for the widest one.
+    val guideRoom = if (TunnelPlotMath.guideAnchor(guideSeries) != null) {
+        TunnelPlotMath.GUIDES.maxOf { measurer(guideText(it), false).size.width } + 10.dp.toPx()
+    } else {
+        0f
+    }
+    val right = w - max(14.dp.toPx(), guideRoom)
     val top = 24.dp.toPx()
     val bottom = h - 22.dp.toPx()
     val plotW = max(1f, right - left)
@@ -403,7 +436,7 @@ private fun CacheDrawScope.buildPlot(
             lastRight = lx + xLabels[i].size.width
         }
     }
-    val fuelTitle = measurer("fuel", false)
+    val fuelTitle = measurer("steps", false)
     val nTitle = measurer("n", false)
 
     // Curve sample positions across the x-range.
@@ -447,16 +480,24 @@ private fun CacheDrawScope.buildPlot(
     val guideLabelX = FloatArray(guides.size)
     val guideLabelY = FloatArray(guides.size)
     for (g in guides.indices) {
-        // The label sits at the last sample still inside the plot.
-        var j = samples - 1
-        while (j > 0 && guideYs[g][j] < top) j--
-        guideLabelX[g] = (samplePx[j] - guideLabels[g].size.width - 2.dp.toPx()).coerceAtLeast(left)
-        guideLabelY[g] = TunnelPlotMath.clampLabel(guideYs[g][j] - guideLabels[g].size.height, top, bottom - guideLabels[g].size.height)
+        // Outside the right edge, level with where the guide leaves the plot (clamped into the plot's height).
+        val h = guideLabels[g].size.height
+        guideLabelX[g] = right + 6.dp.toPx()
+        guideLabelY[g] = TunnelPlotMath.clampLabel(guideYs[g][samples - 1] - h / 2f, top - h / 2f, bottom - h)
+    }
+    // Keep the (at most three) stacked guide labels from overlapping one another.
+    for (g in 1 until guides.size) {
+        for (k in 0 until g) {
+            val gap = guideLabels[k].size.height.toFloat()
+            if (abs(guideLabelY[g] - guideLabelY[k]) < gap) {
+                guideLabelY[g] = if (guideLabelY[g] >= guideLabelY[k]) guideLabelY[k] + gap else guideLabelY[k] - gap
+            }
+        }
     }
 
     // Series: colours, curves (from / to), and points.
     val count = shown.size
-    val colors = Array(count) { LaneColors.of(shown[it].hue) }
+    val colors = Array(count) { seriesColor(shown[it].hue) }
     val markers = Array(count) { shown[it].marker }
     val toYs = Array(count) { s -> target[shown[s].key]?.let { fit -> FloatArray(samples) { py(TunnelPlotMath.fitLog10(fit, sampleN[it])) } } }
     val fromYs = Array(count) { s -> from[shown[s].key]?.let { fit -> FloatArray(samples) { py(TunnelPlotMath.fitLog10(fit, sampleN[it])) } } }
@@ -492,7 +533,7 @@ private fun CacheDrawScope.buildPlot(
     geometry.keys = keys
     geometry.ns = ns
 
-    val markerR = 4.dp.toPx()
+    val markerR = 3.5f.dp.toPx()
     val markerPaths = Array(TunnelMarker.entries.size) { markerPath(TunnelMarker.entries[it], markerR) }
     val ringR = markerR + 3.5f.dp.toPx()
     for (i in 0 until total) {
@@ -501,25 +542,29 @@ private fun CacheDrawScope.buildPlot(
         trapLabelY[i] = top - label.size.height - ringR + 2.dp.toPx()
     }
     val hairline = 1.dp.toPx()
-    val gridColor = BenchTokens.Grid
-    val budgetColor = BenchTokens.Signal.copy(alpha = 0.8f)
-    val budgetTint = BenchTokens.Signal.copy(alpha = 0.08f)
-    val signal = BenchTokens.Signal
-    val guideColor = BenchTokens.TextMuted.copy(alpha = 0.35f)
-    val crossColor = BenchTokens.TextPrimary.copy(alpha = 0.55f)
+    val gridColor = CounterproofColors.chartGrid
+    val axisColor = CounterproofColors.borderDivider
+    val budgetColor = CounterproofColors.closenessHot
+    val budgetTint = CounterproofColors.closenessHot.copy(alpha = 0.05f)
+    val ringColor = CounterproofColors.textPrimary
+    val guideColor = CounterproofColors.textMuted.copy(alpha = 0.45f)
+    val crossColor = CounterproofColors.textPrimary.copy(alpha = 0.35f)
+    val tick = 4.dp.toPx()
     val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
     val guideDash = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 4.dp.toPx()))
     val curveWidth = 2.dp.toPx()
     val budgetStroke = Stroke(width = 1.5f.dp.toPx(), pathEffect = dash)
     val markerStroke = Stroke(width = 1.5f.dp.toPx(), cap = StrokeCap.Round)
-    val ringStroke = Stroke(width = 1.5f.dp.toPx())
+    val ringStroke = Stroke(width = 2.dp.toPx())
     val lastSegment = samples - 1
 
     onDrawBehind {
         // Grid with axis labels.
+        // Horizontal gridlines only; the x-axis carries short ticks.
+        drawLine(axisColor, Offset(left, bottom), Offset(right, bottom), strokeWidth = hairline)
         for (i in xGrid.indices) {
-            drawLine(gridColor, Offset(xGrid[i], top), Offset(xGrid[i], bottom), strokeWidth = hairline)
-            if (xLabelShown[i]) drawText(xLabels[i], topLeft = Offset(xGrid[i] - xLabels[i].size.width / 2f, bottom + 3.dp.toPx()))
+            drawLine(axisColor, Offset(xGrid[i], bottom), Offset(xGrid[i], bottom + tick), strokeWidth = hairline)
+            if (xLabelShown[i]) drawText(xLabels[i], topLeft = Offset(xGrid[i] - xLabels[i].size.width / 2f, bottom + tick + 2.dp.toPx()))
         }
         for (i in yGrid.indices) {
             drawLine(gridColor, Offset(left, yGrid[i]), Offset(right, yGrid[i]), strokeWidth = hairline)
@@ -559,7 +604,7 @@ private fun CacheDrawScope.buildPlot(
             translate(xs[i], ys[i]) {
                 if (trapped[i] || m.isLine) drawPath(path, c, style = markerStroke) else drawPath(path, c)
             }
-            if (over[i]) drawCircle(signal, ringR, Offset(xs[i], ys[i]), style = ringStroke)
+            if (over[i] && (i == 0 || !over[i - 1] || owner[i - 1] != owner[i])) drawCircle(ringColor, ringR, Offset(xs[i], ys[i]), style = ringStroke)
             val label = trapLabels[i]
             if (label != null) drawText(label, topLeft = Offset(trapLabelX[i], trapLabelY[i]))
         }
@@ -571,7 +616,7 @@ private fun CacheDrawScope.buildPlot(
                 if (ns[i] == hk.n && keys[i] == hk.seriesKey) {
                     drawLine(crossColor, Offset(xs[i], top), Offset(xs[i], bottom), strokeWidth = hairline)
                     drawLine(crossColor, Offset(left, ys[i]), Offset(right, ys[i]), strokeWidth = hairline)
-                    drawCircle(BenchTokens.TextPrimary, ringR + 1.dp.toPx(), Offset(xs[i], ys[i]), style = ringStroke)
+                    drawCircle(ringColor, ringR + 1.dp.toPx(), Offset(xs[i], ys[i]), style = ringStroke)
                     break
                 }
             }
@@ -602,8 +647,8 @@ private fun guideText(cls: ComplexityClass): String = when (cls) {
 @Preview
 @Composable
 private fun WindTunnelPlotPreview() {
-    AppTheme(isDarkMode = true) {
-        Column(Modifier.background(BenchTokens.Surface).padding(8.dp)) {
+    CounterproofPreviewTheme {
+        Column(Modifier.background(CounterproofColors.bgSurface).padding(16.dp)) {
             WindTunnelPlot(
                 series = TunnelPlotPreviewData.quicksort,
                 budget = TunnelPlotPreviewData.budget,
@@ -619,8 +664,8 @@ private fun WindTunnelPlotPreview() {
 @Preview
 @Composable
 private fun WindTunnelPlotEmptyPreview() {
-    AppTheme(isDarkMode = true) {
-        Column(Modifier.background(BenchTokens.Surface).padding(8.dp)) {
+    CounterproofPreviewTheme {
+        Column(Modifier.background(CounterproofColors.bgSurface).padding(16.dp)) {
             WindTunnelPlot(series = emptyList(), budget = TunnelPlotPreviewData.budget, sizes = TunnelPlotPreviewData.sizes, selectedSeriesKey = null, onHoverPoint = {})
         }
     }

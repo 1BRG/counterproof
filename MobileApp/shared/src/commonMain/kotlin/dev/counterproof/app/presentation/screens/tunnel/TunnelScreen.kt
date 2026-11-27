@@ -1,31 +1,27 @@
 package dev.counterproof.app.presentation.screens.tunnel
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -33,8 +29,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -43,22 +41,32 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.counterproof.app.designsystem.components.ScreenWithToolbar
-import dev.counterproof.app.designsystem.generated.resources.UiRes
-import dev.counterproof.app.designsystem.generated.resources.ic_back
-import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.engine.bots.SaboteurPhase
 import dev.counterproof.app.engine.distill.KotlinTestEmitter
 import dev.counterproof.app.generated.resources.Res
+import dev.counterproof.app.generated.resources.mode_stress
+import dev.counterproof.app.generated.resources.solve_back
+import dev.counterproof.app.generated.resources.solve_save_proof
+import dev.counterproof.app.generated.resources.tunnel_autohunt_hint
+import dev.counterproof.app.generated.resources.tunnel_badge
 import dev.counterproof.app.generated.resources.tunnel_budget
+import dev.counterproof.app.generated.resources.tunnel_budget_broken
+import dev.counterproof.app.generated.resources.tunnel_budget_legend
 import dev.counterproof.app.generated.resources.tunnel_closed
+import dev.counterproof.app.generated.resources.tunnel_exceeded_at
 import dev.counterproof.app.generated.resources.tunnel_families
 import dev.counterproof.app.generated.resources.tunnel_fits
+import dev.counterproof.app.generated.resources.tunnel_fitted
+import dev.counterproof.app.generated.resources.tunnel_fitted_above
+import dev.counterproof.app.generated.resources.tunnel_hit_trap
+import dev.counterproof.app.generated.resources.tunnel_hit_trap_limit
 import dev.counterproof.app.generated.resources.tunnel_loading
 import dev.counterproof.app.generated.resources.tunnel_needs_points
 import dev.counterproof.app.generated.resources.tunnel_no_budget
 import dev.counterproof.app.generated.resources.tunnel_not_swept
-import dev.counterproof.app.generated.resources.tunnel_over_budget
+import dev.counterproof.app.generated.resources.tunnel_patterns_hint
+import dev.counterproof.app.generated.resources.tunnel_plot_overline
 import dev.counterproof.app.generated.resources.tunnel_run_family
 import dev.counterproof.app.generated.resources.tunnel_run_sweep
 import dev.counterproof.app.generated.resources.tunnel_saboteur
@@ -73,29 +81,35 @@ import dev.counterproof.app.generated.resources.tunnel_saboteur_race
 import dev.counterproof.app.generated.resources.tunnel_saboteur_report
 import dev.counterproof.app.generated.resources.tunnel_saboteur_status
 import dev.counterproof.app.generated.resources.tunnel_saboteur_stopped
-import dev.counterproof.app.generated.resources.tunnel_seal
 import dev.counterproof.app.generated.resources.tunnel_seal_hint
 import dev.counterproof.app.generated.resources.tunnel_sealing
 import dev.counterproof.app.generated.resources.tunnel_stop
 import dev.counterproof.app.generated.resources.tunnel_title
-import dev.counterproof.app.generated.resources.tunnel_verdict
+import dev.counterproof.app.generated.resources.tunnel_took_steps
 import dev.counterproof.app.generated.resources.tunnel_within_budget
-import dev.counterproof.app.presentation.components.common.MonoText
+import dev.counterproof.app.presentation.components.studio.AccentCard
+import dev.counterproof.app.presentation.components.studio.MetaPill
+import dev.counterproof.app.presentation.components.studio.Overline
+import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
+import dev.counterproof.app.presentation.components.studio.SpecCard
+import dev.counterproof.app.presentation.components.studio.StatusDot
+import dev.counterproof.app.presentation.components.studio.StudioPushedScaffold
+import dev.counterproof.app.presentation.components.studio.TonalPillButton
 import dev.counterproof.app.presentation.components.tunnel.TunnelHoverReadout
 import dev.counterproof.app.presentation.components.tunnel.TunnelSeriesUi
 import dev.counterproof.app.presentation.components.tunnel.WindTunnelPlot
+import dev.counterproof.app.presentation.components.tunnel.seriesColor
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
-import dev.counterproof.app.presentation.theme.BenchTokens
-import dev.counterproof.app.presentation.theme.LaneColors
-import dev.counterproof.app.presentation.theme.MonoType
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
+import dev.counterproof.app.presentation.theme.CounterproofTypography
 import dev.counterproof.app.root.AppGlobalUiState
 import dev.counterproof.app.util.StoreDevice
 import dev.counterproof.app.util.StoreScreenshot
 import dev.counterproof.app.util.UiMessage
 import org.jetbrains.compose.resources.stringResource
 
-/** The pushed Tunnel route (Compact and Medium): toolbar with Back over [TunnelContent]. */
+/** The pushed Stress Test route (Compact and Medium): `←` top bar over [TunnelContent]. */
 @Composable
 fun TunnelScreen(
     viewModel: TunnelViewModel,
@@ -121,7 +135,7 @@ fun TunnelPanel(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val onUiEvent = rememberTunnelShell(viewModel, onBack = {}, onOpenCapsule = onOpenCapsule)
     DisposableEffect(viewModel) { onDispose { viewModel.cancelSweep() } }
-    TunnelContent(uiState, onUiEvent, AppWindowClass.Compact, modifier.fillMaxSize())
+    TunnelContent(uiState, onUiEvent, AppWindowClass.Compact, modifier.fillMaxSize().padding(24.dp), showSpec = false)
 }
 
 /** Back, the capsule effect and the snackbar messages around a [TunnelViewModel]. */
@@ -151,6 +165,9 @@ private fun rememberTunnelShell(viewModel: TunnelViewModel, onBack: () -> Unit, 
     }
 }
 
+/** Test tag of the one warm-white CTA in view: `Run Sweep` / `Stop` until a proof can be saved, then `Save Proof`. */
+const val TUNNEL_PRIMARY_TAG = "tunnel_primary_cta"
+
 /** Pure overload for `@Preview`, store screenshots and headless UI tests. */
 @Composable
 fun TunnelScreen(
@@ -159,21 +176,30 @@ fun TunnelScreen(
     windowClass: AppWindowClass,
     modifier: Modifier = Modifier,
 ) {
-    ScreenWithToolbar(
-        modifier = modifier,
+    val budget = uiState.budget
+    StudioPushedScaffold(
         title = uiState.caseTitle.ifEmpty { stringResource(Res.string.tunnel_title) },
-        includeBottomInsets = true,
-        navigationIcon = UiRes.drawable.ic_back,
-        onNavigationIconClick = { onUiEvent(TunnelUiEvent.Back) },
+        onBack = { onUiEvent(TunnelUiEvent.Back) },
+        backLabel = stringResource(Res.string.solve_back),
+        windowClass = windowClass,
+        modifier = modifier,
+        badge = when {
+            uiState.caseTitle.isEmpty() -> null
+            budget != null && windowClass != AppWindowClass.Compact -> stringResource(Res.string.tunnel_badge, budget.label)
+            else -> stringResource(Res.string.mode_stress)
+        },
     ) {
-        TunnelContent(uiState, onUiEvent, windowClass, Modifier.fillMaxSize().padding(horizontal = 12.dp))
+        val pad = if (windowClass == AppWindowClass.Compact) 16.dp else 24.dp
+        TunnelContent(uiState, onUiEvent, windowClass, Modifier.weight(1f).fillMaxWidth().padding(horizontal = pad))
     }
 }
 
 /**
- * The Tunnel body (blueprint Section 7.1). Compact: one scrolling column (header and budget, families with Run / Stop /
- * Saboteur, the plot with its readout and legend, the verdict with Seal recipe). Medium and Expanded: the plot, readout
- * and legend on the left; families, the fit table and the verdict on the right.
+ * The Stress Test body (blueprint Section 7.1). Compact (and the Desktop side panel): one scrolling column with the
+ * spec ([showSpec]), the budget, `INPUT PATTERNS` with `Run Sweep` / `Stop` and `Auto-Hunt`, the log–log chart with its
+ * readout, and the budget verdict with `Save Proof`. Medium and Expanded: the spec and chart on the left; patterns, the
+ * fit table and the verdict on the right. `Run Sweep` is the warm-white CTA until a proof can be saved, then `Save
+ * Proof` takes over.
  */
 @Composable
 fun TunnelContent(
@@ -181,12 +207,14 @@ fun TunnelContent(
     onUiEvent: (TunnelUiEvent) -> Unit,
     windowClass: AppWindowClass,
     modifier: Modifier = Modifier,
+    showSpec: Boolean = true,
 ) {
     if (uiState.loading || uiState.error != null) {
         Box(modifier.padding(vertical = 12.dp)) {
-            MonoText(
+            Text(
                 uiState.error ?: stringResource(Res.string.tunnel_loading),
-                style = MonoType.caption.copy(color = BenchTokens.TextPrimary),
+                style = CounterproofTypography.uiBody,
+                color = CounterproofColors.textSecondary,
                 modifier = Modifier.semantics { contentDescription = "Tunnel status" },
             )
         }
@@ -195,28 +223,28 @@ fun TunnelContent(
     when (windowClass) {
         AppWindowClass.Compact -> Column(
             modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Header(uiState)
-            Families(uiState, onUiEvent)
-            Plot(uiState, onUiEvent)
+            if (showSpec && uiState.statement.isNotEmpty()) SpecCard(uiState.statement, compact = true)
+            Patterns(uiState, onUiEvent)
+            PlotCard(uiState, onUiEvent, plotHeight = 260.dp)
             VerdictCard(uiState, onUiEvent)
-            Spacer(Modifier.heightIn(min = 8.dp))
+            Spacer(Modifier.height(8.dp))
         }
 
-        AppWindowClass.Medium, AppWindowClass.Expanded -> Row(modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        AppWindowClass.Medium, AppWindowClass.Expanded -> Row(modifier.padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Column(
-                Modifier.weight(0.6f).fillMaxHeight().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.weight(0.58f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Header(uiState)
-                Plot(uiState, onUiEvent, plotHeight = 340.dp)
+                if (showSpec && uiState.statement.isNotEmpty()) SpecCard(uiState.statement, compact = false)
+                PlotCard(uiState, onUiEvent, plotHeight = 320.dp)
             }
             Column(
-                Modifier.weight(0.4f).fillMaxHeight().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.weight(0.42f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Families(uiState, onUiEvent)
+                Patterns(uiState, onUiEvent)
                 FitTable(uiState, onUiEvent)
                 VerdictCard(uiState, onUiEvent)
             }
@@ -224,99 +252,102 @@ fun TunnelContent(
     }
 }
 
-/** The statement, the budget badge and the closed badge. */
+/**
+ * `INPUT PATTERNS`: the budget, borderless pattern chips with status dots (coral over budget, mint within, blue while
+ * sweeping), `Run Sweep` / `Stop`, `Auto-Hunt` with its caption, and the Auto-Hunt status strip.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Header(state: TunnelUiState) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (state.statement.isNotEmpty()) MonoText(state.statement, style = MonoType.caption.copy(color = BenchTokens.TextPrimary), maxLines = 3)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val budget = state.budget
-            val text = if (budget != null) stringResource(Res.string.tunnel_budget, budget.label, state.sizeParam.orEmpty()) else stringResource(Res.string.tunnel_no_budget)
-            val over = state.verdict?.failed == true
-            Badge(text, if (over) BenchTokens.Signal else BenchTokens.TextMuted, "Tunnel budget")
-            if (state.closed) Badge(stringResource(Res.string.tunnel_closed), BenchTokens.TextMuted, "Case closed")
+private fun Patterns(state: TunnelUiState, onUiEvent: (TunnelUiEvent) -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Overline(stringResource(Res.string.tunnel_families), modifier = Modifier.weight(1f))
+            Text(stringResource(Res.string.tunnel_patterns_hint), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 1)
         }
+        BudgetRow(state)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            state.families.forEach { f ->
+                val dot = when {
+                    f.running -> CounterproofColors.buggyAccent
+                    f.overBudget -> CounterproofColors.closenessHot
+                    f.swept -> CounterproofColors.solved
+                    else -> null
+                }
+                Row(
+                    Modifier
+                        .height(34.dp)
+                        .clip(CircleShape)
+                        .background(if (f.selected) CounterproofColors.bgHover else CounterproofColors.bgElevated)
+                        .toggleable(value = f.selected, role = Role.Checkbox, onValueChange = { onUiEvent(TunnelUiEvent.FamilyToggled(f.id)) })
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "Family ${f.label}"
+                            stateDescription = listOfNotNull(
+                                if (f.selected) "selected" else "not selected",
+                                "swept".takeIf { f.swept },
+                                "over budget".takeIf { f.overBudget },
+                                "sweeping".takeIf { f.running },
+                            ).joinToString(", ")
+                        }
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (dot != null) {
+                        StatusDot(dot)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(f.label, style = CounterproofTypography.uiBody, color = if (f.selected) CounterproofColors.textPrimary else CounterproofColors.textSecondary, maxLines = 1)
+                }
+            }
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            val runText = stringResource(if (state.running) Res.string.tunnel_stop else Res.string.tunnel_run_sweep)
+            val run = { onUiEvent(if (state.running) TunnelUiEvent.StopSweep else TunnelUiEvent.RunSweep) }
+            val runEnabled = state.running || state.canRun
+            if (state.canSeal) {
+                TonalPillButton(runText, onClick = run, enabled = runEnabled, height = 40.dp)
+            } else {
+                PrimaryPillButton(runText, onClick = run, enabled = runEnabled, height = 40.dp, modifier = Modifier.testTag(TUNNEL_PRIMARY_TAG))
+            }
+            TonalPillButton(stringResource(Res.string.tunnel_saboteur), onClick = { onUiEvent(TunnelUiEvent.RunSaboteur) }, enabled = state.canRunSaboteur, height = 40.dp)
+            Text(stringResource(Res.string.tunnel_autohunt_hint), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 1)
+        }
+        state.saboteur?.let { AutoHuntStatus(it) }
     }
 }
 
+/** The budget (and, once solved, a quiet `Puzzle solved`) as borderless pills. */
 @Composable
-private fun Badge(text: String, outline: Color, description: String) {
-    MonoText(
-        text,
-        modifier = Modifier
-            .border(1.dp, outline, RoundedCornerShape(8.dp))
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-            .semantics {
-                contentDescription = description
+private fun BudgetRow(state: TunnelUiState) {
+    val budget = state.budget
+    val text = if (budget != null) stringResource(Res.string.tunnel_budget, budget.label, state.sizeParam.orEmpty()) else stringResource(Res.string.tunnel_no_budget)
+    val over = state.verdict?.failed == true
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        MetaPill(
+            text,
+            modifier = Modifier.weight(1f, fill = false).semantics {
+                contentDescription = "Tunnel budget"
                 stateDescription = text
             },
-        style = MonoType.caption.copy(color = BenchTokens.TextPrimary),
-        maxLines = 2,
-    )
-}
-
-/** Family chips (toggle selection) with Run sweep / Stop, Run Saboteur and the Saboteur's status. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun Families(state: TunnelUiState, onUiEvent: (TunnelUiEvent) -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        MonoText(stringResource(Res.string.tunnel_families), style = MonoType.caption)
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            state.families.forEach { f ->
-                val mark = when {
-                    f.running -> " …"
-                    f.overBudget -> " !"
-                    f.swept -> " ✓"
-                    else -> ""
-                }
-                FilterChip(
-                    selected = f.selected,
-                    onClick = { onUiEvent(TunnelUiEvent.FamilyToggled(f.id)) },
-                    label = { Text(f.label + mark, style = MonoType.caption, color = if (f.overBudget) BenchTokens.Signal else BenchTokens.TextPrimary, maxLines = 1) },
-                    colors = FilterChipDefaults.filterChipColors(containerColor = BenchTokens.Surface, selectedContainerColor = BenchTokens.SurfaceRaised),
-                    modifier = Modifier.semantics {
-                        contentDescription = "Family ${f.label}"
-                        stateDescription = listOfNotNull(
-                            if (f.selected) "selected" else "not selected",
-                            "swept".takeIf { f.swept },
-                            "over budget".takeIf { f.overBudget },
-                            "sweeping".takeIf { f.running },
-                        ).joinToString(", ")
-                    },
-                )
-            }
+            dot = if (over) CounterproofColors.closenessHot else null,
+        )
+        if (state.closed) {
+            MetaPill(
+                stringResource(Res.string.tunnel_closed),
+                fill = CounterproofColors.solvedTint,
+                ink = CounterproofColors.solved,
+                modifier = Modifier.semantics { contentDescription = "Case closed" },
+            )
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (state.running) {
-                Button(
-                    onClick = { onUiEvent(TunnelUiEvent.StopSweep) },
-                    modifier = Modifier.heightIn(min = BenchTokens.MinTouch),
-                    colors = ButtonDefaults.buttonColors(containerColor = BenchTokens.SurfaceRaised),
-                ) { Text(stringResource(Res.string.tunnel_stop), style = MonoType.value, color = BenchTokens.TextPrimary) }
-            } else {
-                Button(
-                    onClick = { onUiEvent(TunnelUiEvent.RunSweep) },
-                    enabled = state.canRun,
-                    modifier = Modifier.heightIn(min = BenchTokens.MinTouch),
-                    colors = ButtonDefaults.buttonColors(containerColor = BenchTokens.TextPrimary, contentColor = BenchTokens.Surface),
-                ) { Text(stringResource(Res.string.tunnel_run_sweep), style = MonoType.value) }
-            }
-            OutlinedButton(
-                onClick = { onUiEvent(TunnelUiEvent.RunSaboteur) },
-                enabled = state.canRunSaboteur,
-                modifier = Modifier.heightIn(min = BenchTokens.MinTouch).semantics { contentDescription = "Run Saboteur" },
-            ) {
-                Text(stringResource(Res.string.tunnel_saboteur), style = MonoType.value)
-            }
-        }
-        state.saboteur?.let { SaboteurStatus(it) }
     }
 }
 
-/** The Saboteur's phase and probes while it runs; what it found (or that the budget held) after. */
+/** The Auto-Hunt's phase and tries while it runs; what it found (or that the budget held) after. */
 @Composable
-private fun SaboteurStatus(s: TunnelSaboteurUi) {
+private fun AutoHuntStatus(s: TunnelSaboteurUi) {
     val phase = when {
         s.running -> stringResource(
             when (s.phase) {
@@ -345,24 +376,56 @@ private fun SaboteurStatus(s: TunnelSaboteurUi) {
         }
     }
     val text = lines.joinToString(" · ")
-    Column(
-        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
-            contentDescription = "Saboteur status"
-            stateDescription = text
-            liveRegion = LiveRegionMode.Polite
-        },
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(CounterproofColors.bgSurface)
+            .semantics(mergeDescendants = true) {
+                contentDescription = "Auto-Hunt status"
+                stateDescription = text
+                liveRegion = LiveRegionMode.Polite
+            }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.Top,
     ) {
-        lines.forEachIndexed { i, line ->
-            val color = if (i == 2 && s.found) BenchTokens.Signal else BenchTokens.TextPrimary
-            MonoText(line, style = MonoType.caption.copy(color = color), maxLines = 2)
+        StatusDot(if (s.running) CounterproofColors.solved else CounterproofColors.textMuted, modifier = Modifier.padding(top = 5.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            lines.forEachIndexed { i, line ->
+                Text(
+                    line,
+                    style = if (i == 0) CounterproofTypography.uiLabel else CounterproofTypography.uiCaption,
+                    color = when {
+                        i == 2 && s.found -> CounterproofColors.solved
+                        i == 0 -> CounterproofColors.textPrimary
+                        else -> CounterproofColors.textSecondary
+                    },
+                    maxLines = 2,
+                )
+            }
         }
     }
 }
 
+/** `STEPS VS INPUT SIZE (LOG–LOG)` with the budget legend, the plot and the hover readout on one matte card. */
 @Composable
-private fun Plot(state: TunnelUiState, onUiEvent: (TunnelUiEvent) -> Unit, plotHeight: Dp = 260.dp) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun PlotCard(state: TunnelUiState, onUiEvent: (TunnelUiEvent) -> Unit, plotHeight: Dp) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(CounterproofColors.bgSurface)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Overline(stringResource(Res.string.tunnel_plot_overline), modifier = Modifier.weight(1f))
+            if (state.budget != null) {
+                Text("╌ ", style = CounterproofTypography.uiLabel, color = CounterproofColors.closenessHot)
+                Text(stringResource(Res.string.tunnel_budget_legend), style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary)
+            }
+        }
         WindTunnelPlot(
             series = state.series,
             budget = state.budget,
@@ -378,12 +441,12 @@ private fun Plot(state: TunnelUiState, onUiEvent: (TunnelUiEvent) -> Unit, plotH
     }
 }
 
-/** One row per series: marker hue, family, points, the fit (with exponent and R²) and Run. */
+/** One row per series: its colour, pattern, points, the fit (with exponent and R²) and a tonal Run. */
 @Composable
 private fun FitTable(state: TunnelUiState, onUiEvent: (TunnelUiEvent) -> Unit) {
     if (state.series.isEmpty()) return
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        MonoText(stringResource(Res.string.tunnel_fits), style = MonoType.caption)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Overline(stringResource(Res.string.tunnel_fits))
         state.series.forEach { s -> FitRow(s, state, onUiEvent) }
     }
 }
@@ -396,75 +459,91 @@ private fun FitRow(s: TunnelSeriesUi, state: TunnelUiState, onUiEvent: (TunnelUi
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = BenchTokens.MinTouch)
-            .background(BenchTokens.SurfaceRaised, RoundedCornerShape(8.dp))
-            .padding(start = 8.dp)
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(CounterproofColors.bgSurface)
             .semantics(mergeDescendants = true) {
                 contentDescription = "Fit ${s.familyLabel}"
                 stateDescription = text
-            },
+            }
+            .padding(start = 14.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(Modifier.size(10.dp).background(LaneColors.of(s.hue), CircleShape))
-        MonoText(text, modifier = Modifier.weight(1f), style = MonoType.caption.copy(color = if (s.firstOverBudget != null) BenchTokens.Signal else BenchTokens.TextPrimary), maxLines = 2)
-        TextButton(onClick = { onUiEvent(TunnelUiEvent.RunFamily(s.family)) }, enabled = !state.running) {
-            Text(stringResource(Res.string.tunnel_run_family), style = MonoType.caption, color = BenchTokens.TextPrimary)
-        }
+        StatusDot(seriesColor(s.hue), size = 8.dp)
+        Text(
+            text,
+            modifier = Modifier.weight(1f),
+            style = CounterproofTypography.uiCaption,
+            color = if (s.firstOverBudget != null) CounterproofColors.closenessHot else CounterproofColors.textPrimary,
+            maxLines = 2,
+        )
+        TonalPillButton(stringResource(Res.string.tunnel_run_family), onClick = { onUiEvent(TunnelUiEvent.RunFamily(s.family)) }, enabled = !state.running, height = 32.dp)
     }
 }
 
-/** The verdict with Seal recipe. */
+/**
+ * The budget verdict. Breaking the budget wins a Stress Test: an inset mint bar, `✓ Budget Broken`, the fit, the
+ * serif headline `Exceeded budget at n = 128`, what it took, and the warm-white `Save Proof`.
+ */
 @Composable
 private fun VerdictCard(state: TunnelUiState, onUiEvent: (TunnelUiEvent) -> Unit) {
     val v = state.verdict
+    val failed = v?.failed == true
     val headline = when {
         v == null -> stringResource(Res.string.tunnel_not_swept)
-        v.failed -> stringResource(Res.string.tunnel_over_budget, v.overBudgetAtN ?: 0, v.failingFamily.orEmpty())
+        v.failed -> stringResource(Res.string.tunnel_exceeded_at, v.overBudgetAtN ?: 0)
         else -> stringResource(Res.string.tunnel_within_budget)
     }
-    val details = buildList {
-        if (v != null) {
-            val trap = v.trapLabel
-            val fuel = v.fuelAtBreak
-            val allowed = v.budgetAtBreak
-            when {
-                trap != null -> add("Hit the $trap" + (allowed?.let { " (budget ${KotlinTestEmitter.formatCount(it)} fuel)" } ?: ""))
-                fuel != null && allowed != null -> add("${KotlinTestEmitter.formatCount(fuel)} fuel against a budget of ${KotlinTestEmitter.formatCount(allowed)}")
-            }
-            v.fittedLabel?.let { label ->
-                val bound = state.budget?.bound?.label
-                add("Fit $label" + if (v.classExceeded && bound != null) ", above $bound" else "")
-            }
+    val detail = v?.let { verdict ->
+        val who = verdict.failingFamily.orEmpty()
+        val trap = verdict.trapLabel
+        val fuel = verdict.fuelAtBreak
+        val allowed = verdict.budgetAtBreak
+        when {
+            trap != null && allowed != null -> stringResource(Res.string.tunnel_hit_trap_limit, who, trap, KotlinTestEmitter.formatCount(allowed))
+            trap != null -> stringResource(Res.string.tunnel_hit_trap, who, trap)
+            fuel != null && allowed != null -> stringResource(Res.string.tunnel_took_steps, who, KotlinTestEmitter.formatCount(fuel), KotlinTestEmitter.formatCount(allowed))
+            else -> null
         }
     }
-    val summary = (listOf(headline) + details).joinToString(" · ")
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .border(1.dp, if (v?.failed == true) BenchTokens.Signal else BenchTokens.Grid, RoundedCornerShape(10.dp))
-            .background(BenchTokens.SurfaceRaised, RoundedCornerShape(10.dp))
-            .padding(10.dp)
-            .semantics {
-                contentDescription = "Tunnel verdict"
-                stateDescription = summary
-                liveRegion = LiveRegionMode.Polite
-            },
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+    val fitted = v?.fittedLabel?.let { fit ->
+        // "~n^2", but a truncated fit already reads "at least n".
+        val label = if (fit.startsWith("at least")) fit else "~$fit"
+        val bound = state.budget?.bound?.label
+        if (v.classExceeded && bound != null) stringResource(Res.string.tunnel_fitted_above, label, bound) else stringResource(Res.string.tunnel_fitted, label)
+    }
+    val summary = listOfNotNull(headline, detail, fitted).joinToString(" · ")
+    AccentCard(
+        modifier = Modifier.semantics {
+            contentDescription = "Tunnel verdict"
+            stateDescription = summary
+            liveRegion = LiveRegionMode.Polite
+        },
+        accent = if (failed) CounterproofColors.solved else null,
+        contentPadding = PaddingValues(start = if (failed) 14.dp else 18.dp, top = 16.dp, end = 18.dp, bottom = 18.dp),
     ) {
-        MonoText(stringResource(Res.string.tunnel_verdict), style = MonoType.caption)
-        MonoText(headline, style = MonoType.value.copy(color = if (v?.failed == true) BenchTokens.Signal else BenchTokens.TextPrimary), maxLines = 2)
-        details.forEach { MonoText(it, style = MonoType.caption.copy(color = BenchTokens.TextPrimary), maxLines = 2) }
-        if (v?.hasRecipe == true) MonoText(stringResource(Res.string.tunnel_seal_hint), style = MonoType.caption, maxLines = 3)
-        if (v != null && v.failed) {
-            Button(
+        if (failed || fitted != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (failed) MetaPill(stringResource(Res.string.tunnel_budget_broken), fill = CounterproofColors.solvedTint, ink = CounterproofColors.solved, height = 24.dp)
+                if (fitted != null) Text(fitted, style = CounterproofTypography.codeInline, color = CounterproofColors.textSecondary, maxLines = 1)
+            }
+        }
+        Text(
+            headline,
+            style = if (v == null) CounterproofTypography.uiBody else CounterproofTypography.titlePhone,
+            color = if (v == null) CounterproofColors.textSecondary else CounterproofColors.textPrimary,
+        )
+        detail?.let { Text(it, style = CounterproofTypography.uiBody, color = CounterproofColors.textSecondary, maxLines = 2) }
+        if (v?.hasRecipe == true) Text(stringResource(Res.string.tunnel_seal_hint), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 3)
+        if (failed) {
+            PrimaryPillButton(
+                stringResource(if (state.sealing) Res.string.tunnel_sealing else Res.string.solve_save_proof),
                 onClick = { onUiEvent(TunnelUiEvent.SealRecipe) },
                 enabled = state.canSeal,
-                modifier = Modifier.heightIn(min = BenchTokens.MinTouch),
-                colors = ButtonDefaults.buttonColors(containerColor = BenchTokens.Signal, contentColor = BenchTokens.Surface),
-            ) {
-                Text(stringResource(if (state.sealing) Res.string.tunnel_sealing else Res.string.tunnel_seal), style = MonoType.value)
-            }
+                modifier = Modifier.padding(top = 4.dp).then(if (state.canSeal) Modifier.testTag(TUNNEL_PRIMARY_TAG) else Modifier),
+                height = 42.dp,
+            )
         }
     }
 }
@@ -472,7 +551,7 @@ private fun VerdictCard(state: TunnelUiState, onUiEvent: (TunnelUiEvent) -> Unit
 @Preview
 @Composable
 private fun TunnelScreenCompactPreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         TunnelScreen(uiState = TunnelPreviewData.quicksort, onUiEvent = {}, windowClass = AppWindowClass.Compact)
     }
 }
@@ -480,7 +559,7 @@ private fun TunnelScreenCompactPreview() {
 @Preview
 @Composable
 private fun TunnelScreenTrappedPreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         TunnelScreen(uiState = TunnelPreviewData.trapped, onUiEvent = {}, windowClass = AppWindowClass.Compact)
     }
 }
@@ -488,7 +567,7 @@ private fun TunnelScreenTrappedPreview() {
 @Preview
 @Composable
 private fun TunnelScreenSaboteurPreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         TunnelScreen(uiState = TunnelPreviewData.saboteur, onUiEvent = {}, windowClass = AppWindowClass.Compact)
     }
 }
@@ -496,8 +575,18 @@ private fun TunnelScreenSaboteurPreview() {
 @Preview
 @Composable
 private fun TunnelScreenLoadingPreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         TunnelScreen(uiState = TunnelPreviewData.loading, onUiEvent = {}, windowClass = AppWindowClass.Compact)
+    }
+}
+
+@Preview(widthDp = 692, heightDp = 900)
+@Composable
+private fun TunnelPanelPreview() {
+    CounterproofPreviewTheme {
+        Box(Modifier.fillMaxSize().background(CounterproofColors.bgRail)) {
+            TunnelContent(TunnelPreviewData.quicksort, {}, AppWindowClass.Compact, Modifier.fillMaxSize().padding(24.dp), showSpec = false)
+        }
     }
 }
 
@@ -505,7 +594,7 @@ private fun TunnelScreenLoadingPreview() {
 @StoreScreenshot(device = StoreDevice.PIXEL_PHONE, locale = "en", tag = "07-tunnel")
 @Composable
 private fun TunnelStoreScreenshot_Phone_en() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         TunnelScreen(uiState = TunnelPreviewData.quicksort, onUiEvent = {}, windowClass = AppWindowClass.Compact)
     }
 }
@@ -514,7 +603,7 @@ private fun TunnelStoreScreenshot_Phone_en() {
 @StoreScreenshot(device = StoreDevice.ANDROID_TABLET_10, locale = "en", tag = "07-tunnel")
 @Composable
 private fun TunnelStoreScreenshot_Tablet_en() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         TunnelScreen(uiState = TunnelPreviewData.quicksort, onUiEvent = {}, windowClass = AppWindowClass.Expanded)
     }
 }

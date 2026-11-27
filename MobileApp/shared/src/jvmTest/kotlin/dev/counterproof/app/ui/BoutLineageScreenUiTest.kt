@@ -74,7 +74,10 @@ class BoutLineageScreenUiTest {
 
         onNodeWithContentDescription("Opponent")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Gradient trying inputs · 7 tries · best 72%"))
-        onNodeWithText("Gradient · Rating 1500").assertIsDisplayed()
+        onNodeWithText("Gradient").assertIsDisplayed()
+        onNodeWithText("1500").assertIsDisplayed()
+        onNodeWithText("7 / 19 tries").assertIsDisplayed()
+        onNodeWithText("Latest move: climb a[1] +1").assertIsDisplayed()
         onNodeWithContentDescription("Opponent proximity").assertIsDisplayed()
         onNodeWithText("Forfeit").performClick()
         // The person's Bench still works underneath: a Run is a wrapped Bench event.
@@ -85,14 +88,14 @@ class BoutLineageScreenUiTest {
     }
 
     @Test
-    fun `a settled bout shows the result with debrief and leave`() = runComposeUiTest {
+    fun `a settled race shows the result card with view results and done`() = runComposeUiTest {
         val events = bout(BoutPreviewData.won)
 
         onNodeWithContentDescription("Bout result")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "You found the bug first · You 3 tries · Gradient 7 tries · Rating 1500 → 1611"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "You won in 3 tries · You 3 tries · Gradient 7 tries · Rating 1500 → 1611"))
         onNodeWithText("Forfeit").assertDoesNotExist()
-        onNodeWithText("Results").performClick()
-        onNodeWithText("Leave").performClick()
+        onNodeWithText("View Results").performClick()
+        onNodeWithText("Done").performClick()
 
         assertEquals(listOf(BoutUiEvent.OpenDebrief, BoutUiEvent.Back), events)
     }
@@ -101,9 +104,9 @@ class BoutLineageScreenUiTest {
     fun `a lost bout on expanded names the prober and has no debrief without a session`() = runComposeUiTest {
         bout(BoutPreviewData.lost.copy(sessionId = null), AppWindowClass.Expanded)
 
-        onNodeWithText("Gradient found the bug first").assertIsDisplayed()
+        onNodeWithText("Gradient won in 19 tries").assertIsDisplayed()
         // The Inspector has a "Results" tab too: the result's button is the one with the Button role.
-        onNode(hasText("Results") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)).assertIsNotEnabled()
+        onNode(hasText("View Results") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)).assertIsNotEnabled()
     }
 
     @Test
@@ -111,7 +114,9 @@ class BoutLineageScreenUiTest {
         val events = lineage(LineagePreviewData.ladder)
 
         onNodeWithContentDescription("Lineage progress").assertIsDisplayed()
-        onNodeWithText("1 of 2 pairs told apart").assertIsDisplayed()
+        onNodeWithText("1 of 2 pairs separated").assertIsDisplayed()
+        onNodeWithText("Find input").assertExists()
+        onNodeWithText("✓ Separated").assertExists()
         onNodeWithContentDescription("Pair 1")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "S1 zero seed → S2 prefix only · Told apart by [-1]"))
         onNodeWithContentDescription("Pair 2").performScrollTo()

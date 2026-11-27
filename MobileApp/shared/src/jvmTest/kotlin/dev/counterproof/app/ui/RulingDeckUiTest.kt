@@ -132,13 +132,13 @@ class RulingDeckUiTest {
     @Test
     fun `explicit buttons decide every block, both acceptable, neither and neither with an expected output`() = runComposeUiTest {
         val decisions = deck(two, two.copy(classId = 11), two.copy(classId = 12), two.copy(classId = 13), reduceMotion = true)
-        onNodeWithText("Keep 2 (D)").performClick()
+        onNodeWithText("Pick D, G").performClick()
         waitForIdle()
-        onNodeWithText("Both acceptable (W)").performClick()
+        onNodeWithText("Both valid").performClick()
         waitForIdle()
-        onNodeWithText("Neither (S)").performClick()
+        onNodeWithText("Neither valid").performClick()
         waitForIdle()
-        onNodeWithText("Neither, expected…").performClick()
+        onNodeWithText("Expected…").performClick()
         onNodeWithTag(RULING_EXPECTED_TAG).performTextInput("[[0, 2]]")
         onNodeWithText("Vote neither").performClick()
         waitForIdle()
@@ -175,7 +175,7 @@ class RulingDeckUiTest {
     @Test
     fun `keys are ignored while typing an expected output`() = runComposeUiTest {
         val decisions = deck(two)
-        onNodeWithText("Neither, expected…").performClick()
+        onNodeWithText("Expected…").performClick()
         onNodeWithTag(RULING_EXPECTED_TAG).performClick()
         onNodeWithTag(RULING_EXPECTED_TAG).performTextInput("as")
         onNodeWithTag(RULING_EXPECTED_TAG).performKeyInput { pressKey(Key.S) }
@@ -187,10 +187,10 @@ class RulingDeckUiTest {
     @Test
     fun `deciding while the expected field has focus gives the keys back to the next card`() = runComposeUiTest {
         val decisions = deck(two, two.copy(classId = 31), reduceMotion = true)
-        onNodeWithText("Neither, expected…").performClick()
+        onNodeWithText("Expected…").performClick()
         onNodeWithTag(RULING_EXPECTED_TAG).performClick()
         onNodeWithTag(RULING_EXPECTED_TAG).performTextInput("x")
-        onNodeWithText("Keep 1 (A)").performClick()
+        onNodeWithText("Pick A, B, C, E, F").performClick()
         waitForIdle()
 
         onNodeWithTag(RULING_DECK_TAG).requestFocus()

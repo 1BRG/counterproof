@@ -165,7 +165,11 @@ private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
 
     entry<DocketScreenRoute>(metadata = noAnimationMetadata) {
         val router = rememberInspectorRouter()
-        DocketScreen(viewModel = koinViewModel<DocketViewModel>(), onShowBench = { router.showBench() })
+        DocketScreen(
+            viewModel = koinViewModel<DocketViewModel>(),
+            onShowBench = { router.showBench() },
+            onStartBotRace = { caseId, proberId -> navigator.navigate(BoutScreenRoute(caseId, proberId)) },
+        )
     }
 
     entry<LedgerScreenRoute>(metadata = noAnimationMetadata) {

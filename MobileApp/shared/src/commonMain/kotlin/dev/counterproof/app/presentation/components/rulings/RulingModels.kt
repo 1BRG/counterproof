@@ -81,8 +81,8 @@ data class ClassRowUi(
     val statusText: String
         get() = when (status) {
             ClassStatus.Open -> "Open"
-            ClassStatus.Ruled -> "Ruled"
-            ClassStatus.OpenClause -> "Open clause"
+            ClassStatus.Ruled -> "Voted"
+            ClassStatus.OpenClause -> "Unresolved"
             ClassStatus.Closed -> "Closed"
         }
 }
@@ -95,7 +95,11 @@ data class ClassRowUi(
 data class GuardAlertUi(val guard: String, val detail: String, val probeText: String, val lane: Int? = null) {
     /** The alert's one-line text. */
     val text: String
-        get() = if (lane != null) "⚠ Lane $lane struck by $guard on $probeText: $detail" else "⚠ Every active lane breaks $guard on $probeText"
+        get() = if (lane != null) {
+            "Auto-Check: Option ${if (lane in 0..25) ('A' + lane).toString() else (lane + 1).toString()} failed $guard on $probeText and is ruled out ($detail)"
+        } else {
+            "Auto-Check: every remaining option breaks $guard on $probeText"
+        }
 }
 
 /** The Arbitration Complete card: who survived and, on a closed case, what the stored truth says. */

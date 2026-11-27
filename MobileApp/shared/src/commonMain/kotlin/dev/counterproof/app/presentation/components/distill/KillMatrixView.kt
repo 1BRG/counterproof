@@ -9,10 +9,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -29,15 +29,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.distill_matrix_legend
 import dev.counterproof.app.generated.resources.distill_matrix_overflow
+import dev.counterproof.app.generated.resources.distill_matrix_title
 import dev.counterproof.app.generated.resources.distill_replay
-import dev.counterproof.app.presentation.components.common.MonoText
-import dev.counterproof.app.presentation.theme.BenchTokens
-import dev.counterproof.app.presentation.theme.LaneColors
-import dev.counterproof.app.presentation.theme.MonoType
+import dev.counterproof.app.presentation.components.studio.Overline
+import dev.counterproof.app.presentation.components.studio.TonalPillButton
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
+import dev.counterproof.app.presentation.theme.CounterproofTokens
+import dev.counterproof.app.presentation.theme.CounterproofTypography
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.min
 
@@ -93,18 +95,27 @@ fun KillMatrixView(
             for (s in 1..cells.steps) progress.animateTo(s.toFloat(), tween(STEP_MS))
         }
     }
-    val cellColor = BenchTokens.TextMuted
-    val pickedColor = BenchTokens.TextPrimary
-    val bandColor = BenchTokens.Grid
-    val columnColor = LaneColors.of(0)
-    val uncoverableColor = BenchTokens.TextMuted
+    val cellColor = CounterproofColors.textMuted
+    val pickedColor = CounterproofColors.solved
+    val bandColor = CounterproofColors.bgHover
+    val columnColor = CounterproofColors.solved
+    val uncoverableColor = CounterproofColors.closenessHot
 
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(CounterproofTokens.CardRadius))
+            .background(CounterproofColors.bgSurface)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Overline(stringResource(Res.string.distill_matrix_title))
         Spacer(
             Modifier
                 .fillMaxWidth()
                 .height((cells.rows.coerceAtLeast(1) * cellHeight).dp)
-                .background(BenchTokens.Surface)
+                .clip(RoundedCornerShape(6.dp))
+                .background(CounterproofColors.bgRail)
                 .semantics {
                     contentDescription = "Kill matrix"
                     stateDescription = matrix.stateText
@@ -148,21 +159,20 @@ fun KillMatrixView(
                 },
         )
         if (matrix.rows > cells.rows || matrix.columns > cells.columns) {
-            MonoText(
+            Text(
                 stringResource(Res.string.distill_matrix_overflow, cells.rows, matrix.rows, cells.columns, matrix.columns),
-                style = MonoType.caption,
+                style = CounterproofTypography.uiCaption,
+                color = CounterproofColors.textMuted,
                 maxLines = 2,
             )
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            MonoText(matrix.stateText, modifier = Modifier.weight(1f), style = MonoType.caption.copy(color = BenchTokens.TextPrimary), maxLines = 2)
+            Text(matrix.stateText, modifier = Modifier.weight(1f), style = CounterproofTypography.codeInline, color = CounterproofColors.textPrimary, maxLines = 2)
             if (cells.steps > 0) {
-                TextButton(onClick = { replay++ }, modifier = Modifier.heightIn(min = BenchTokens.MinTouch)) {
-                    Text(stringResource(Res.string.distill_replay), style = MonoType.caption, color = BenchTokens.TextPrimary)
-                }
+                TonalPillButton(stringResource(Res.string.distill_replay), onClick = { replay++ }, height = 32.dp)
             }
         }
-        MonoText(stringResource(Res.string.distill_matrix_legend), style = MonoType.caption, maxLines = 2)
+        Text(stringResource(Res.string.distill_matrix_legend), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 2)
     }
 }
 
@@ -172,8 +182,8 @@ private const val STEP_MS = 350
 @Preview
 @Composable
 private fun KillMatrixViewPreview() {
-    AppTheme(isDarkMode = true) {
-        Column(Modifier.background(BenchTokens.Surface).padding(12.dp)) {
+    CounterproofPreviewTheme {
+        Column(Modifier.background(CounterproofColors.bgCanvas).padding(16.dp)) {
             KillMatrixView(DistillPreviewMatrix.merge, reduceMotion = true)
         }
     }
