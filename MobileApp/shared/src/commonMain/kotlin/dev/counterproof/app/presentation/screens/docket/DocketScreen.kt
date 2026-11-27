@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -56,6 +57,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -134,6 +136,7 @@ import dev.counterproof.app.presentation.screens.bench.versionLabel
 import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import dev.counterproof.app.presentation.theme.CounterproofTokens
 import dev.counterproof.app.presentation.theme.CounterproofTypography
+import dev.counterproof.app.presentation.theme.ModeAccents
 import dev.counterproof.app.util.StoreDevice
 import dev.counterproof.app.util.StoreScreenshot
 import org.jetbrains.compose.resources.stringResource
@@ -312,9 +315,11 @@ private fun DailyCard(case: DocketCaseUi, par: Int?, selected: Boolean, onClick:
                 stateDescription = case.title
                 this.selected = selected
             },
-        accent = CounterproofColors.warning,
+        accent = ModeAccents.Amber,
         fill = if (selected) CounterproofColors.bgSelected else CounterproofColors.bgSurface,
         contentPadding = PaddingValues(start = 14.dp, top = 14.dp, end = 18.dp, bottom = 16.dp),
+        border = ModeAccents.tint(ModeAccents.Amber, 0.22f),
+        wash = ModeAccents.tint(ModeAccents.Amber, 0.10f),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MetaPill(stringResource(Res.string.docket_daily_badge), fill = CounterproofColors.warningTint, ink = CounterproofColors.warning, height = 22.dp)
@@ -475,6 +480,7 @@ private fun PuzzleCard(case: DocketCaseUi, selected: Boolean, onClick: () -> Uni
             .fillMaxWidth()
             .clip(RoundedCornerShape(CounterproofTokens.CardRadius))
             .background(if (selected) CounterproofColors.bgSelected else CounterproofColors.bgSurface)
+            .border(1.dp, CounterproofColors.borderSubtle, RoundedCornerShape(CounterproofTokens.CardRadius))
             .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {
                 contentDescription = description
@@ -485,16 +491,14 @@ private fun PuzzleCard(case: DocketCaseUi, selected: Boolean, onClick: () -> Uni
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(case.title, style = CounterproofTypography.titleCard, color = CounterproofColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(modeAndFamily(case), style = CounterproofTypography.uiBody, color = CounterproofColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ModeBadge(case.claim)
+            Text(case.familyLabel, style = CounterproofTypography.uiBody, color = CounterproofColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth().heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(Res.string.docket_difficulty, case.resilience),
-                style = CounterproofTypography.uiCaption,
-                color = CounterproofColors.textSecondary,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-            )
+            DifficultyBadge(case.resilience)
+            Spacer(Modifier.weight(1f))
             if (case.closed) {
                 val text = case.bestEfficiency?.let { stringResource(Res.string.docket_solved_badge, it) } ?: stringResource(Res.string.docket_solved_plain)
                 MetaPill(text, fill = CounterproofColors.solvedTint, ink = CounterproofColors.solved, height = 24.dp)
@@ -551,7 +555,7 @@ private fun PreviewPane(
         }
         Text(case.title, style = CounterproofTypography.titleDesktop.copy(fontSize = 28.sp, lineHeight = 32.sp), color = CounterproofColors.textPrimary)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MetaPill(stringResource(Res.string.docket_difficulty, case.resilience), ink = CounterproofColors.textPrimary, height = 30.dp)
+            DifficultyBadge(case.resilience, height = 30.dp)
             preview.parProbes?.let { MetaPill(stringResource(Res.string.docket_par, it), ink = CounterproofColors.textPrimary, height = 30.dp) }
             MetaPill(statusWord(case), ink = if (case.closed) CounterproofColors.solved else CounterproofColors.textSecondary, height = 30.dp)
         }
@@ -689,6 +693,28 @@ private fun claimFilterLabel(claim: ClaimFilter): String = stringResource(
         ClaimFilter.Lineage -> Res.string.mode_versions_pill
     },
 )
+
+/** The mode's locked accent: Find the Bug amber, Compare sky, Stress Test coral, Versions violet. */
+private fun modeAccent(claim: ClaimKind): Color = when (claim) {
+    ClaimKind.ARBITRATE -> ModeAccents.Sky
+    ClaimKind.STRESS -> ModeAccents.Coral
+    ClaimKind.LINEAGE -> ModeAccents.Violet
+    else -> ModeAccents.Amber
+}
+
+/** A tier-1 mode badge (`Find the Bug`, `Compare`, …) on a 14% tint of its mode accent. */
+@Composable
+private fun ModeBadge(claim: ClaimKind) {
+    val accent = modeAccent(claim)
+    MetaPill(stringResource(modeName(claim)), fill = ModeAccents.tint(accent), ink = accent, height = 22.dp)
+}
+
+/** The difficulty badge, banded: `< 950` mint, `950–1199` amber, `1200+` coral. */
+@Composable
+private fun DifficultyBadge(resilience: Int, height: Dp = 24.dp) {
+    val accent = ModeAccents.forDifficulty(resilience)
+    MetaPill(stringResource(Res.string.docket_difficulty, resilience), fill = ModeAccents.tint(accent, 0.12f), ink = accent, height = height)
+}
 
 /** `Find the Bug · Greedy`. */
 @Composable

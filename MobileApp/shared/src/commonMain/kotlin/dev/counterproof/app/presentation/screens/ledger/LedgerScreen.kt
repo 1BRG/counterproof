@@ -1,6 +1,7 @@
 package dev.counterproof.app.presentation.screens.ledger
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,12 +78,14 @@ import dev.counterproof.app.presentation.components.studio.MetaPill
 import dev.counterproof.app.presentation.components.studio.Overline
 import dev.counterproof.app.presentation.components.studio.TonalPillButton
 import dev.counterproof.app.presentation.components.studio.dividerBottom
+import dev.counterproof.app.presentation.components.studio.topWash
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
 import dev.counterproof.app.presentation.navigation.LocalPhoneSettingsAction
 import dev.counterproof.app.presentation.navigation.PhoneSettingsAction
 import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import dev.counterproof.app.presentation.theme.CounterproofTypography
+import dev.counterproof.app.presentation.theme.ModeAccents
 import dev.counterproof.app.root.AppGlobalUiState
 import dev.counterproof.app.util.StoreDevice
 import dev.counterproof.app.util.StoreScreenshot
@@ -226,6 +229,8 @@ private fun HeroRatingCard(state: LedgerUiState, compact: Boolean) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(CounterproofColors.bgSurface)
+            .topWash(ModeAccents.tint(ModeAccents.Sky, 0.06f), depth = 120.dp)
+            .border(1.dp, CounterproofColors.borderSubtle, RoundedCornerShape(16.dp))
             .padding(if (compact) 18.dp else 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {

@@ -191,6 +191,7 @@
     <string name="lab_agents_title">AI helpers</string>
     <string name="lab_adversary_title">Bug Hunter AI</string>
     <string name="lab_adversary_description">Hunts for failing inputs with live tool calls over the VM.</string>
+    <string name="lab_strategy_cd">Agent strategy: plan, probe, run, shrink, seal</string>
     <string name="lab_case_label">Puzzle</string>
     <string name="lab_case_none">No puzzles installed</string>
     <string name="lab_start_adversary">Start Bug Hunter</string>

@@ -1,6 +1,7 @@
 package dev.counterproof.app.presentation.components.studio
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,15 +31,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import dev.counterproof.app.designsystem.generated.resources.UiRes
 import dev.counterproof.app.designsystem.generated.resources.ic_back
 import dev.counterproof.app.designsystem.theme.CounterproofColors
@@ -133,8 +138,9 @@ fun Overline(text: String, modifier: Modifier = Modifier, color: Color = Counter
 }
 
 /**
- * A borderless metadata pill (`Difficulty 1350`, `Par 8 tries`): [fill] defaults to `bgElevated` with `textSecondary`
- * ink, which keeps AA contrast. [dot] adds a leading status dot.
+ * Tier 1 of the control system: a read-only status or metadata badge (`Difficulty 1350`, `Par 8 tries`, `Solved`).
+ * A tight 6 dp rounded rectangle with a tight medium caption, so it never reads as a clickable pill. [fill] defaults
+ * to `bgElevated` with `textSecondary` ink, which keeps AA contrast. [dot] adds a leading status dot.
  */
 @Composable
 fun MetaPill(
@@ -143,19 +149,28 @@ fun MetaPill(
     fill: Color = CounterproofColors.bgElevated,
     ink: Color = CounterproofColors.textSecondary,
     dot: Color? = null,
-    height: Dp = 28.dp,
+    height: Dp = 24.dp,
 ) {
     Row(
-        modifier.height(height).clip(CircleShape).background(fill).padding(horizontal = 10.dp),
+        modifier.height(height).clip(MetaBadgeShape).background(fill).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (dot != null) {
-            StatusDot(dot)
-            Spacer(Modifier.width(6.dp))
+            StatusDot(dot, size = 6.dp)
+            Spacer(Modifier.width(5.dp))
         }
-        Text(text, style = CounterproofTypography.uiCaption, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            text,
+            style = CounterproofTypography.uiCaption.copy(fontWeight = FontWeight.Medium, letterSpacing = 0.02.em),
+            color = ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
+
+/** The tier-1 badge shape: a tight 6 dp rounded rectangle (tier 2 toggles are 10 dp, tier 3 actions full pills). */
+val MetaBadgeShape = RoundedCornerShape(6.dp)
 
 /** A 7 dp solid status dot. */
 @Composable
@@ -165,7 +180,9 @@ fun StatusDot(color: Color, modifier: Modifier = Modifier, size: Dp = 7.dp) {
 
 /**
  * A matte card with an optional cleanly inset 3 dp rounded [accent] bar on its left edge (the [SpecCard] pattern).
- * No border, no shadow: [fill] carries the elevation.
+ * A 1 dp [border] hairline (`borderSubtle` by default; pass a mode tint for hero cards, or `null`) separates it from
+ * the canvas. [wash] paints a soft radial tint from the top-left corner (a hero card's ~10% mode wash) clipped inside
+ * the card. No shadow: [fill] carries the elevation.
  */
 @Composable
 fun AccentCard(
@@ -174,13 +191,18 @@ fun AccentCard(
     fill: Color = CounterproofColors.bgSurface,
     radius: Dp = 16.dp,
     contentPadding: PaddingValues = PaddingValues(16.dp),
+    border: Color? = CounterproofColors.borderSubtle,
+    wash: Color? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val shape = RoundedCornerShape(radius)
     Row(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(radius))
+            .clip(shape)
             .background(fill)
+            .then(if (wash != null) Modifier.cornerWash(wash) else Modifier)
+            .then(if (border != null) Modifier.border(1.dp, border, shape) else Modifier)
             .height(IntrinsicSize.Min),
     ) {
         if (accent != null) {
@@ -195,6 +217,22 @@ fun AccentCard(
         }
         Column(Modifier.weight(1f).padding(contentPadding), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
     }
+}
+
+/** A soft radial [color] → transparent wash from the top-left corner, drawn behind the content (zero-alloc per frame). */
+fun Modifier.cornerWash(color: Color): Modifier = drawWithCache {
+    val brush = Brush.radialGradient(
+        colors = listOf(color, Color.Transparent),
+        center = Offset.Zero,
+        radius = maxOf(size.width * 0.75f, 1f),
+    )
+    onDrawBehind { drawRect(brush) }
+}
+
+/** A soft vertical [color] → transparent wash over the top [depth] of the element (a header's mode tint). */
+fun Modifier.topWash(color: Color, depth: Dp = 96.dp): Modifier = drawWithCache {
+    val brush = Brush.verticalGradient(colors = listOf(color, Color.Transparent), startY = 0f, endY = depth.toPx())
+    onDrawBehind { drawRect(brush) }
 }
 
 /** A 1 dp `borderDivider` along the bottom edge (header splits). */

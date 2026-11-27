@@ -59,24 +59,26 @@ import dev.counterproof.app.generated.resources.nav_monogram
 import dev.counterproof.app.generated.resources.nav_settings
 import dev.counterproof.app.presentation.theme.CounterproofTokens
 import dev.counterproof.app.presentation.theme.CounterproofTypography
+import dev.counterproof.app.presentation.theme.ModeAccents
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
-/** One destination of the nav chrome. */
+/** One destination of the nav chrome. [accent] tints its active indicator, icon and label (its mode identity). */
 data class TopLevelNavItem(
     val route: TopLevelScreenRoute,
     val label: StringResource,
     val icon: DrawableResource,
+    val accent: Color = CounterproofColors.textPrimary,
 )
 
 /** The four top-level places, in display order: Solve, Puzzles, Progress, AI Lab. */
 val TopLevelNavItems: List<TopLevelNavItem> = listOf(
-    TopLevelNavItem(BenchScreenRoute, Res.string.nav_bench, Res.drawable.ic_nav_bench),
-    TopLevelNavItem(DocketScreenRoute, Res.string.nav_docket, Res.drawable.ic_nav_docket),
-    TopLevelNavItem(LedgerScreenRoute, Res.string.nav_ledger, Res.drawable.ic_nav_ledger),
-    TopLevelNavItem(LabScreenRoute, Res.string.nav_lab, Res.drawable.ic_nav_lab),
+    TopLevelNavItem(BenchScreenRoute, Res.string.nav_bench, Res.drawable.ic_nav_bench, ModeAccents.Amber),
+    TopLevelNavItem(DocketScreenRoute, Res.string.nav_docket, Res.drawable.ic_nav_docket, ModeAccents.Sky),
+    TopLevelNavItem(LedgerScreenRoute, Res.string.nav_ledger, Res.drawable.ic_nav_ledger, ModeAccents.Mint),
+    TopLevelNavItem(LabScreenRoute, Res.string.nav_lab, Res.drawable.ic_nav_lab, ModeAccents.Violet),
 )
 
 /** Test tags of the nav chrome. */
@@ -182,6 +184,7 @@ private fun NavRail(
                 NavTab(
                     label = stringResource(item.label),
                     icon = item.icon,
+                    accent = item.accent,
                     selected = index == selectedIndex,
                     onClick = { onSelect(index) },
                     modifier = Modifier.width(CounterproofTokens.RailWidth).height(56.dp),
@@ -250,6 +253,7 @@ private fun PhoneBottomBar(
             NavTab(
                 label = stringResource(item.label),
                 icon = item.icon,
+                accent = item.accent,
                 selected = index == selectedIndex,
                 onClick = { onSelect(index) },
                 modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -292,16 +296,20 @@ fun PhoneSettingsAction(modifier: Modifier = Modifier) {
 
 // ── Shared tab ──────────────────────────────────────────────────────────────────
 
-/** An icon in a pill indicator (`bgHover` when selected) over a small sans label. Borderless. */
+/**
+ * An icon in a pill indicator over a small sans label. Selected, the indicator takes a 14% [accent] fill and the icon
+ * and label take the [accent] itself, so each tab carries its own mode colour. Borderless.
+ */
 @Composable
 private fun NavTab(
     label: String,
     icon: DrawableResource,
+    accent: Color,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val ink = if (selected) CounterproofColors.textPrimary else CounterproofColors.textMuted
+    val ink = if (selected) accent else CounterproofColors.textMuted
     Column(
         modifier = modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -311,7 +319,7 @@ private fun NavTab(
             modifier = Modifier
                 .size(width = 48.dp, height = 28.dp)
                 .clip(CircleShape)
-                .background(if (selected) CounterproofColors.bgHover else Color.Transparent),
+                .background(if (selected) ModeAccents.tint(accent) else Color.Transparent),
             contentAlignment = Alignment.Center,
         ) {
             Icon(painter = painterResource(icon), contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))

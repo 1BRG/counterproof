@@ -8,8 +8,8 @@ import androidx.compose.ui.graphics.Color
  * values as the app's own `CounterproofTokens`.
  *
  * Rules the values alone cannot enforce:
- * - No glows, no shadows, no stroke soup. Borders are only [borderDivider] (structural splits) and [borderSubtle]
- *   (dashed ghost "+ Add" slots); never on chips, presets or normal cards.
+ * - No glows, no shadows, no stroke soup. Borders are [borderDivider] (structural splits) and [borderSubtle]: dashed
+ *   ghost "+ Add" slots and unstarted mastery tiles, plus the 1 dp hairline on cards, toggle chips and tonal buttons.
  * - [textMuted] only on [bgCanvas], [bgRail] or [bgSurface]; on [bgElevated] or any tint use [textSecondary].
  * - The closeness ramp is the only gradient in the app, and it lives only inside `ClosenessBar`.
  */
@@ -29,7 +29,7 @@ object CounterproofColors {
     /** 8% white: rail, column, drawer and bottom-bar splits only. */
     val borderDivider = Color(0x14FFFFFF)
 
-    /** 12% white: dashed `+ Add`, `+ Interval` and `+` ghost slots only. */
+    /** 12% white: dashed ghost slots, and the 1 dp hairline on cards, toggle chips and tonal buttons. */
     val borderSubtle = Color(0x1FFFFFFF)
 
     // ── Text (WCAG AA) ──────────────────────────────────────────────────────────

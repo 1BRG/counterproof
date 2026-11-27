@@ -69,8 +69,9 @@ fun PrimaryPillButton(
 }
 
 /**
- * The secondary pill: `bgElevated` fill, primary text, no border. [selected] lifts it to `bgHover`; [selectionRing]
- * adds the 2 dp solid `buggyAccent` ring for a keyboard- or mode-selected state.
+ * Tier 3 secondary action: a full pill with `bgElevated` fill, primary text and a crisp 1 dp `borderSubtle` hairline
+ * so it stands off `bgSurface` cards. [selected] lifts it to `bgHover`; [selectionRing] swaps the hairline for the
+ * 2 dp solid `buggyAccent` ring of a keyboard- or mode-selected state.
  */
 @Composable
 fun TonalPillButton(
@@ -88,7 +89,11 @@ fun TonalPillButton(
             .height(height)
             .clip(CircleShape)
             .background(if (selected) CounterproofColors.bgHover else CounterproofColors.bgElevated)
-            .then(if (selectionRing) Modifier.border(CounterproofTokens.SelectionRing, CounterproofColors.buggyAccent, CircleShape) else Modifier)
+            .border(
+                if (selectionRing) CounterproofTokens.SelectionRing else 1.dp,
+                if (selectionRing) CounterproofColors.buggyAccent else CounterproofColors.borderSubtle,
+                CircleShape,
+            )
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { this.selected = selected }
             .padding(horizontal = if (text.isEmpty()) 12.dp else 18.dp),

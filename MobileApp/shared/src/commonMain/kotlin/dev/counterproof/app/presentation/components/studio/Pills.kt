@@ -1,6 +1,7 @@
 package dev.counterproof.app.presentation.components.studio
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,11 +14,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -28,7 +31,13 @@ import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import dev.counterproof.app.presentation.theme.CounterproofTokens
 import dev.counterproof.app.presentation.theme.CounterproofTypography
 
-/** A borderless input preset (`Triangle + isolated`, `Cycle`, a bot `Saboteur · 1300`). [selected] lifts it to `bgHover`. */
+/** Tier 2 of the control system: toggles, filters and presets are 10 dp rounded rectangles with a 1 dp hairline. */
+val ToggleChipShape = RoundedCornerShape(10.dp)
+
+/**
+ * A tier-2 input preset (`Triangle + isolated`, `Cycle`, a bot `Saboteur · 1300`): `bgElevated` with a 1 dp
+ * `borderSubtle` hairline. [selected] swaps to a 14% [accent] tint with a solid [accent] border.
+ */
 @Composable
 fun PresetPill(
     text: String,
@@ -36,12 +45,14 @@ fun PresetPill(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     enabled: Boolean = true,
+    accent: Color = CounterproofColors.buggyAccent,
 ) {
     Box(
         modifier = modifier
             .height(CounterproofTokens.PillHeight)
-            .clip(CircleShape)
-            .background(if (selected) CounterproofColors.bgHover else CounterproofColors.bgElevated)
+            .clip(ToggleChipShape)
+            .background(if (selected) accent.copy(alpha = 0.14f) else CounterproofColors.bgElevated)
+            .border(1.dp, if (selected) accent else CounterproofColors.borderSubtle, ToggleChipShape)
             .selectable(selected = selected, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = CounterproofTokens.PillPaddingH),
         contentAlignment = Alignment.Center,
@@ -56,8 +67,8 @@ fun PresetPill(
 }
 
 /**
- * A borderless filter pill. Active is the warm-white fill with near-black ink (well above 7:1); inactive is
- * `bgElevated` with primary text.
+ * A tier-2 filter toggle. Active is the warm-white fill with near-black ink (well above 7:1); inactive is
+ * `bgElevated` with primary text and a 1 dp `borderSubtle` hairline.
  */
 @Composable
 fun FilterPill(
@@ -69,8 +80,9 @@ fun FilterPill(
     Box(
         modifier = modifier
             .height(CounterproofTokens.PillHeightCompact)
-            .clip(CircleShape)
+            .clip(ToggleChipShape)
             .background(if (selected) CounterproofColors.ctaPrimaryFill else CounterproofColors.bgElevated)
+            .border(1.dp, if (selected) CounterproofColors.ctaPrimaryFill else CounterproofColors.borderSubtle, ToggleChipShape)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .padding(horizontal = CounterproofTokens.PillPaddingH),
         contentAlignment = Alignment.Center,

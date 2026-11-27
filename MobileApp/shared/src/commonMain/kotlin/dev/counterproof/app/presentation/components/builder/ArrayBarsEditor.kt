@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -328,13 +329,22 @@ fun ArrayBarsEditor(
                     val dash = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
                     val outline = Stroke(width = BuilderStyle.Ring.toPx())
                     val inset = BuilderStyle.Ring.toPx() / 2f
-                    val cap = 3.dp.toPx()
                     val tail = measurer.measure(addText, tailStyle)
                     val plus = measurer.measure("+", tailStyle)
                     val tailLabel = if (tail.size.width <= geo.barWidth - 4.dp.toPx()) tail else plus
-                    val drawBase = base > geo.top + 1f && base < geo.bottom - 1f
+                    // Fader dialect: a 5% white slot spans each bar's drag range, a 10% white zero baseline crosses
+                    // them, and a pill grip sits at every value (even at 0), so each element reads as draggable.
+                    val trackSize = Size(geo.barWidth, (geo.bottom - geo.top).coerceAtLeast(1f))
+                    val gripW = min(geo.barWidth * 0.62f, 28.dp.toPx()).coerceAtLeast(4.dp.toPx())
+                    val gripH = 6.dp.toPx()
+                    val gripSize = Size(gripW, gripH)
+                    val gripRadius = CornerRadius(gripH / 2f)
+                    val gripTops = FloatArray(n) { (tops[it] - gripH / 2f).coerceIn(geo.top - gripH / 2f, geo.bottom - gripH / 2f) }
+                    val baseY = base.coerceIn(geo.top, geo.bottom)
+                    val baseStroke = 1.dp.toPx()
                     onDrawBehind {
-                        if (drawBase) drawLine(CounterproofColors.chartGrid, Offset(0f, base), Offset(size.width, base))
+                        for (i in 0 until n) drawRoundRect(FaderTrack, Offset(geo.barLeft(i), geo.top), trackSize, radius)
+                        drawLine(FaderBaseline, Offset(0f, baseY), Offset(size.width, baseY), strokeWidth = baseStroke)
                         for (i in 0 until n) {
                             val left = geo.barLeft(i)
                             val top = minOf(tops[i], base)
@@ -345,10 +355,12 @@ fun ArrayBarsEditor(
                             } else {
                                 drawRoundRect(BuilderStyle.Shape, Offset(left, top), Size(geo.barWidth, h), radius)
                             }
-                            if (i == dragging) {
-                                val capTop = if (tops[i] <= base) top else top + h - cap
-                                drawRoundRect(BuilderStyle.Selected, Offset(left, capTop), Size(geo.barWidth, min(cap, h)), radius)
+                            val grip = when {
+                                i == dragging -> BuilderStyle.Selected
+                                marked[i] -> BuilderStyle.RootCause
+                                else -> FaderGrip
                             }
+                            drawRoundRect(grip, Offset(geo.center(i) - gripW / 2f, gripTops[i]), gripSize, gripRadius)
                             valueLayouts[i]?.let { t -> drawText(t, topLeft = Offset(geo.center(i) - t.size.width / 2f, geo.bottom + 2f)) }
                         }
                         if (geo.hasTail) {
@@ -410,6 +422,15 @@ private fun snapCandidates(values: List<Long>, index: Int, scale: BarScale): Lis
     add(scale.lo)
     add(scale.hi)
 }
+
+/** The 5% white fader slot behind every bar. */
+private val FaderTrack = Color(0x0DFFFFFF)
+
+/** The 10% white zero baseline. */
+private val FaderBaseline = Color(0x1AFFFFFF)
+
+/** The resting grip pill (`textSecondary` #C2C1CC); the dragged bar's grip turns `buggyAccent`. */
+private val FaderGrip = CounterproofColors.textSecondary
 
 /** Slot arithmetic shared by drawing and hit-testing. Value labels sit above the plot, index labels below. */
 private class BarGeometry(width: Float, height: Float, val count: Int, val hasTail: Boolean, density: Density) {

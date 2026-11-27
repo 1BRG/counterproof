@@ -1,6 +1,7 @@
 package dev.counterproof.app.presentation.screens.lab
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,7 +40,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -89,6 +96,7 @@ import dev.counterproof.app.generated.resources.lab_run_stale
 import dev.counterproof.app.generated.resources.lab_run_tools
 import dev.counterproof.app.generated.resources.lab_run_verified
 import dev.counterproof.app.generated.resources.lab_start_adversary
+import dev.counterproof.app.generated.resources.lab_strategy_cd
 import dev.counterproof.app.generated.resources.lab_tool_import
 import dev.counterproof.app.generated.resources.lab_tool_telemetry
 import dev.counterproof.app.generated.resources.title_screen_lab
@@ -103,7 +111,9 @@ import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
 import dev.counterproof.app.presentation.navigation.LocalPhoneSettingsAction
 import dev.counterproof.app.presentation.navigation.PhoneSettingsAction
 import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
+import dev.counterproof.app.presentation.theme.CounterproofTokens
 import dev.counterproof.app.presentation.theme.CounterproofTypography
+import dev.counterproof.app.presentation.theme.ModeAccents
 import dev.counterproof.app.root.AppGlobalUiState
 import dev.counterproof.app.util.UiMessage
 import org.jetbrains.compose.resources.stringResource
@@ -287,7 +297,7 @@ private fun ProviderStatus(state: LabUiState, onUiEvent: (LabUiEvent) -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            StatusDot(if (provider.configured) CounterproofColors.solved else CounterproofColors.textMuted)
+            StatusDot(if (provider.configured) ModeAccents.Mint else ModeAccents.Amber)
             Text(
                 summary,
                 style = CounterproofTypography.uiBody,
@@ -307,13 +317,20 @@ private fun ProviderStatus(state: LabUiState, onUiEvent: (LabUiEvent) -> Unit) {
     }
 }
 
+/**
+ * A launch card on `bgSurface` with a 1 dp [accent]-tinted hairline ([borderAlpha]) and a 3 dp [accent] bar inset
+ * from its left edge, so each agent reads in its own mode colour.
+ */
 @Composable
-private fun LaunchCard(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+private fun LaunchCard(modifier: Modifier, accent: Color, borderAlpha: Float, content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
     Column(
         modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(shape)
             .background(CounterproofColors.bgSurface)
-            .padding(20.dp),
+            .border(1.dp, accent.copy(alpha = borderAlpha), shape)
+            .insetAccentBar(accent)
+            .padding(start = 28.dp, top = 20.dp, end = 20.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         content = content,
     )
@@ -328,7 +345,8 @@ private fun CardTitle(text: String) {
 private fun BugHunterCard(state: LabUiState, onUiEvent: (LabUiEvent) -> Unit, modifier: Modifier) {
     var expanded by remember { mutableStateOf(false) }
     val selected = state.selectedCase
-    LaunchCard(modifier) {
+    LaunchCard(modifier, accent = ModeAccents.Violet, borderAlpha = ModeAccents.BORDER_ALPHA) {
+        StrategySchematic()
         CardTitle(stringResource(Res.string.lab_adversary_title))
         Text(stringResource(Res.string.lab_adversary_description), style = CounterproofTypography.uiBody, color = CounterproofColors.textMuted)
         Box {
@@ -409,7 +427,7 @@ private fun BugHunterCard(state: LabUiState, onUiEvent: (LabUiEvent) -> Unit, mo
 
 @Composable
 private fun PuzzleCreatorCard(onUiEvent: (LabUiEvent) -> Unit, modifier: Modifier) {
-    LaunchCard(modifier) {
+    LaunchCard(modifier, accent = ModeAccents.Sky, borderAlpha = 0.22f) {
         CardTitle(stringResource(Res.string.lab_foundry_title))
         Text(stringResource(Res.string.lab_foundry_description), style = CounterproofTypography.uiBody, color = CounterproofColors.textMuted)
         Spacer(Modifier.weight(1f))
@@ -419,6 +437,83 @@ private fun PuzzleCreatorCard(onUiEvent: (LabUiEvent) -> Unit, modifier: Modifie
             modifier = Modifier.fillMaxWidth().testTag(LabTags.FOUNDRY),
         )
     }
+}
+
+/** The 3 dp rounded accent bar, inset 12 dp from the left edge and 20 dp from top and bottom (the [AccentCard] look). */
+private fun Modifier.insetAccentBar(accent: Color): Modifier = drawWithCache {
+    val width = CounterproofTokens.SpecAccentWidth.toPx()
+    val inset = CounterproofTokens.SpecAccentInset.toPx()
+    val vertical = 20.dp.toPx()
+    val topLeft = Offset(inset, vertical)
+    val barSize = Size(width, (size.height - vertical * 2f).coerceAtLeast(0f))
+    val corner = CornerRadius(width / 2f)
+    onDrawBehind { drawRoundRect(accent, topLeft = topLeft, size = barSize, cornerRadius = corner) }
+}
+
+/**
+ * A slim decorative Koog strategy schematic: five pill nodes (plan → probe → run → shrink → seal) joined by arrows.
+ * The entry node is a solid violet tint, the middle nodes violet outlines, and the sealing node mint. All geometry is
+ * built once in `drawWithCache`; the draw lambda allocates nothing.
+ */
+@Composable
+private fun StrategySchematic() {
+    val description = stringResource(Res.string.lab_strategy_cd)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .semantics { contentDescription = description }
+            .drawWithCache {
+                val nodes = 5
+                val gap = 18.dp.toPx()
+                val nodeH = 18.dp.toPx()
+                val nodeW = ((size.width - gap * (nodes - 1)) / nodes).coerceAtLeast(1f)
+                val top = (size.height - nodeH) / 2f
+                val corner = CornerRadius(nodeH / 2f)
+                val nodeSize = Size(nodeW, nodeH)
+                val outline = Stroke(width = 1.dp.toPx())
+                val arrowStroke = 1.25.dp.toPx()
+                val head = 3.5.dp.toPx()
+                val cy = size.height / 2f
+                val violetFill = ModeAccents.Violet.copy(alpha = 0.30f)
+                val violetSoft = ModeAccents.Violet.copy(alpha = 0.10f)
+                val violetLine = ModeAccents.Violet.copy(alpha = 0.55f)
+                val mintFill = ModeAccents.Mint.copy(alpha = 0.18f)
+                val arrowInk = ModeAccents.Violet.copy(alpha = 0.45f)
+                val origins = Array(nodes) { Offset(it * (nodeW + gap), top) }
+                val arrows = Path().apply {
+                    for (i in 0 until nodes - 1) {
+                        val start = origins[i].x + nodeW + 3.dp.toPx()
+                        val end = origins[i + 1].x - 3.dp.toPx()
+                        moveTo(start, cy)
+                        lineTo(end, cy)
+                        moveTo(end - head, cy - head)
+                        lineTo(end, cy)
+                        lineTo(end - head, cy + head)
+                    }
+                }
+                val arrowStyle = Stroke(width = arrowStroke)
+                onDrawBehind {
+                    drawPath(arrows, arrowInk, style = arrowStyle)
+                    for (i in 0 until nodes) {
+                        val origin = origins[i]
+                        when (i) {
+                            0 -> drawRoundRect(violetFill, topLeft = origin, size = nodeSize, cornerRadius = corner)
+
+                            nodes - 1 -> {
+                                drawRoundRect(mintFill, topLeft = origin, size = nodeSize, cornerRadius = corner)
+                                drawRoundRect(ModeAccents.Mint, topLeft = origin, size = nodeSize, cornerRadius = corner, style = outline)
+                            }
+
+                            else -> {
+                                drawRoundRect(violetSoft, topLeft = origin, size = nodeSize, cornerRadius = corner)
+                                drawRoundRect(violetLine, topLeft = origin, size = nodeSize, cornerRadius = corner, style = outline)
+                            }
+                        }
+                    }
+                }
+            },
+    )
 }
 
 @Composable
