@@ -16,6 +16,17 @@ class AppWindowClassTest {
     }
 
     @Test
+    fun `live bounds map to a window class with phone landscape kept out of Expanded`() {
+        assertEquals(AppWindowClass.Compact, appWindowClassFor(widthDp = 390, heightDp = 844))
+        assertEquals(AppWindowClass.Medium, appWindowClassFor(widthDp = 844, heightDp = 390))
+        assertEquals(AppWindowClass.Expanded, appWindowClassFor(widthDp = 1024, heightDp = 700))
+        assertEquals(AppWindowClass.Medium, appWindowClassFor(widthDp = 600, heightDp = 800))
+        assertEquals(AppWindowClass.Compact, appWindowClassFor(widthDp = 599, heightDp = 800))
+        assertEquals(AppWindowClass.Expanded, appWindowClassFor(widthDp = 840, heightDp = 480))
+        assertEquals(AppWindowClass.Medium, appWindowClassFor(widthDp = 840, heightDp = 479))
+    }
+
+    @Test
     fun `the nav chrome lists the four top-level places with Bench first`() {
         assertEquals(
             listOf(BenchScreenRoute, DocketScreenRoute, LedgerScreenRoute, LabScreenRoute),
