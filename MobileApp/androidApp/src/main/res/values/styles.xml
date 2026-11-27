@@ -1,11 +1,15 @@
 <resources>
     <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/windowBackgroundColor</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 
+    <!-- The app is dark-only, so day and night share one obsidian splash that hands off to the Compose launch overlay. -->
     <style name="Theme.App.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/windowBackgroundColor</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="android:windowBackground">@color/windowBackgroundColor</item>
         <item name="postSplashScreenTheme">@style/AppTheme</item>
     </style>
 </resources>

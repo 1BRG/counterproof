@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,6 +56,7 @@ import dev.counterproof.app.generated.resources.nav_lab
 import dev.counterproof.app.generated.resources.nav_ledger
 import dev.counterproof.app.generated.resources.nav_monogram
 import dev.counterproof.app.generated.resources.nav_settings
+import dev.counterproof.app.presentation.components.brand.FaultLineCLogo
 import dev.counterproof.app.presentation.theme.CounterproofTokens
 import dev.counterproof.app.presentation.theme.CounterproofTypography
 import dev.counterproof.app.presentation.theme.ModeAccents
@@ -216,16 +216,7 @@ private fun NavRail(
 @Composable
 private fun Monogram() {
     val name = stringResource(Res.string.nav_monogram)
-    Box(
-        modifier = Modifier
-            .size(36.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(CounterproofColors.bgElevated)
-            .semantics { contentDescription = name },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text = "C", style = CounterproofTypography.titleCard, color = CounterproofColors.textPrimary)
-    }
+    FaultLineCLogo(modifier = Modifier.size(36.dp).semantics { contentDescription = name })
 }
 
 // ── Phone bottom bar ────────────────────────────────────────────────────────────

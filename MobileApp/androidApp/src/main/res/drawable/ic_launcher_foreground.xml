@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fault-Line C · Coral Edition (Figma, locked). Artwork paths are in the icon's 1024 px space; the outer group
+     scales them to 76% about the artwork centre so the whole mark sits inside the 66 dp adaptive-icon safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group
+        android:pivotX="504"
+        android:pivotY="506.5"
+        android:scaleX="0.76"
+        android:scaleY="0.76"
+        android:translateX="8"
+        android:translateY="5.5">
+        <group android:name="upper_c" android:translateX="192" android:translateY="150">
+            <path android:fillColor="#FFFFFFFF" android:pathData="M223.2861,23.1141C288.9916,-2.1082 360.8007,-6.8144 429.2363,9.615C497.672,26.0445 559.5183,62.8373 606.6123,115.1395L490.6816,219.5301C464.6993,190.6725 430.5773,170.371 392.8193,161.3055C355.0615,152.2401 315.4423,154.8364 279.1904,168.7518C242.9386,182.6671 211.7579,207.2475 189.7637,239.2488C167.7694,271.2503 155.9951,309.1689 155.9951,347.9998C155.9951,376.4118 162.2998,404.3348 174.2979,429.8094L38.9414,507.9568C13.4508,458.7057 0,403.8742 0,347.9998C0,277.6197 21.3396,208.8936 61.2031,150.8914C101.0668,92.8891 157.5807,48.3364 223.2861,23.1141Z" />
+        </group>
+        <group android:name="lower_c_shifted" android:translateX="295.43" android:translateY="643.47">
+            <path android:fillColor="#FF111318" android:pathData="M520.1797,104.3896C473.0856,156.6918 411.2394,193.4856 342.8037,209.915C274.368,226.3445 202.559,221.6374 136.8535,196.415C83.9914,176.1229 37.0791,143.319 0,101.0654L140.0674,20.1982C155.8037,33.0582 173.5698,43.413 192.7578,50.7783C229.0096,64.6936 268.629,67.29 306.3867,58.2246C344.1446,49.1591 378.2667,28.8575 404.249,0L520.1797,104.3896Z" />
+        </group>
+        <group android:name="fracture_bar" android:translateX="263.94" android:translateY="624.53">
+            <path android:fillColor="#FF111318" android:pathData="M135.3584,0C145.6018,14.7483 157.8031,27.9029 171.5566,39.1426L31.4893,120.0098C22.4806,109.7439 14.0518,98.9206 6.2598,87.583C4.1196,84.469 2.0329,81.3238 0,78.1494L135.3584,0Z" />
+        </group>
+    </group>
+</vector>
