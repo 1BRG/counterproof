@@ -6,9 +6,10 @@ import kotlin.math.roundToLong
 
 /**
  * The one knob for the launch animation's pacing: every motion window, the hold and the fade out are multiplied by it
- * (2f plays at half speed, 0.5f at double). The post-first-frame warm-up and the skip fade are not scaled.
+ * (2f plays at half speed, 0.5f at double). At 1.4f the desktop motion runs 5320 ms and the phone's 4480 ms. The
+ * warm-up before the clock starts and the skip fade are not scaled, so a tap / click / Esc still skips at once.
  */
-const val SPEED_SCALE: Float = 1.0f
+const val SPEED_SCALE: Float = 1.4f
 
 /** Which pacing sheet of the V3 launch spec runs: the phone's (Compact width) or the desktop's (Medium and Expanded). */
 enum class LaunchFormat { Compact, Expanded }
@@ -24,8 +25,8 @@ private class Track(val start: Float, val end: Float, val easing: Easing) {
 
 /**
  * The V3 continuous choreography (Figma "Counterproof — Launch Animation V3 (Continuous 10-Frame Choreography)", panel
- * "V3 COMPOSE MOTION SPEC"), as pure functions of `t`: the motion clock in ms, counted from the end of the 250 ms
- * post-first-frame warm-up. Every track is an eased window on that one clock, clamped to `0..1`, so the overlay samples
+ * "V3 COMPOSE MOTION SPEC"), as pure functions of `t`: the motion clock in ms, counted from the end of the warm-up
+ * ([WARM_UP_FRAMES] rendered frames, then [warmUpHoldMs] on a still, empty canvas). Every track is an eased window on that one clock, clamped to `0..1`, so the overlay samples
  * it in the draw phase with no state of its own.
  *
  * Each lane is ONE unbroken path (start cap → stepped runway → fillet → C arc) and only [trimStart] / [trimEnd] move
@@ -46,6 +47,11 @@ class LaunchTimeline private constructor(
     motion: Float,
     hold: Float,
     fade: Float,
+    /**
+     * The still hold after the first [WARM_UP_FRAMES] frames and before the clock starts (real ms, not scaled): the
+     * canvas is pure background and the dots sit at scale 0, so their scale-in is seen from its very first frame.
+     */
+    val warmUpHoldMs: Long,
     private val dot: Track,
     private val trimEnd1Start: Float,
     private val split: Float,
@@ -131,8 +137,18 @@ class LaunchTimeline private constructor(
     private fun spec(t: Float): Float = t / SPEED_SCALE
 
     companion object {
-        /** Waited out after the first frame paints, so a cold start (or the Android splash lifting) never eats frame 0. */
-        const val WARM_UP_MS: Long = 250
+        /**
+         * Frames rendered before the warm-up hold starts, so the desktop window's maximize, the font load and Skia's first
+         * frames (or the Android splash lifting) are all on screen before anything moves.
+         */
+        const val WARM_UP_FRAMES: Int = 4
+
+        private const val DESKTOP_WARM_UP_HOLD_MS: Long = 450
+        private const val PHONE_WARM_UP_HOLD_MS: Long = 300
+        private const val FRAME_BUDGET_MS: Long = 17
+
+        /** The longest lead before the clock starts, at 60 fps: [WARM_UP_FRAMES] frames + the desktop's 450 ms hold. */
+        const val WARM_UP_MS: Long = DESKTOP_WARM_UP_HOLD_MS + WARM_UP_FRAMES * FRAME_BUDGET_MS
 
         /** The phone's trimEnd windows are the desktop's scaled by this (the rest of its sheet is in the spec as-is). */
         const val PHONE_PACE: Float = 0.842f
@@ -162,6 +178,7 @@ class LaunchTimeline private constructor(
             motion = 3800f,
             hold = 450f,
             fade = 300f,
+            warmUpHoldMs = DESKTOP_WARM_UP_HOLD_MS,
             dot = Track(0f, 250f, Standard),
             trimEnd1Start = DESKTOP_TRIM_END_1_START,
             split = DESKTOP_SPLIT,
@@ -181,6 +198,7 @@ class LaunchTimeline private constructor(
             motion = 3200f,
             hold = 350f,
             fade = 250f,
+            warmUpHoldMs = PHONE_WARM_UP_HOLD_MS,
             dot = Track(0f, 210f, Standard),
             // The desktop's 250 / 1150 / 2050 × PHONE_PACE, to the nearest 10 ms.
             trimEnd1Start = 210f,

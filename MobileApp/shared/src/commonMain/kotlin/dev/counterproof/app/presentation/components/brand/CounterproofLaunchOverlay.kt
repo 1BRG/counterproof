@@ -109,8 +109,8 @@ internal fun LaunchOverlayHost(
  * that C glides onto the Newsreader "C" of "Counterproof" and crossfades into it while the rest of the word unmasks
  * behind a blue-top / amber-bottom leading band. The word settles in warm off-white (plus the tagline on desktop),
  * holds, and fades into the live app. Desktop (Medium and Expanded widths) runs 3800 ms + 450 ms hold + 300 ms fade;
- * the phone (Compact) 3200 + 350 + 250 — all after a 250 ms warm-up that starts once the first frame has painted, and
- * all × [SPEED_SCALE].
+ * the phone (Compact) 3200 + 350 + 250 — all × [SPEED_SCALE] (1.4: 5320 / 4480 ms of motion). Before the clock starts,
+ * 4 frames render and the empty canvas holds still for 450 ms (desktop) or 300 ms (phone).
  *
  * A tap or click anywhere, or Esc / Space / Enter, skips it with a short fade. With system animations off
  * ([MotionDurationScale] of 0) or [reducedMotion], it finishes at once. [onFinished] is called exactly once.
@@ -159,11 +159,14 @@ private fun LaunchOverlayContent(format: LaunchFormat, reducedMotion: Boolean, o
             finish()
             return@LaunchedEffect
         }
-        // The first frame has painted once this returns; then wait out the warm-up on the frame clock.
-        val firstFrame = withFrameMillis { it }
+        // Warm-up, all on the frame clock and with the clock at 0 (pure background, dots at scale 0): first let a few
+        // frames actually render, so the desktop window's maximize, the font load and Skia's first frames are done and
+        // on screen; then hold still, so the dots' scale-in is seen from its very first millisecond.
+        var settledFrame = 0L
+        repeat(LaunchTimeline.WARM_UP_FRAMES) { settledFrame = withFrameMillis { it } }
         do {
             val now = withFrameMillis { it }
-        } while (now - firstFrame < LaunchTimeline.WARM_UP_MS)
+        } while (now - settledFrame < timeline.warmUpHoldMs)
         val total = timeline.totalMs
         clock.animateTo(total.toFloat(), tween(durationMillis = total.toInt(), easing = LinearEasing))
         finish()
@@ -312,7 +315,8 @@ private class LaunchFrame(
         val trimStart = timeline.trimStart(t)
         val trimEnd = timeline.trimEnd(t)
 
-        // Armed: the dots scale in on each lane's round start cap, which takes over as the trace leaves.
+        // Armed: the dots scale in from 0 (so the warm-up canvas is pure background) on each lane's round start cap,
+        // which takes over as the trace leaves.
         val dot = timeline.dotScale(t)
         if (dot > 0f && trimStart <= 0f) {
             drawCircle(Blue, g.stroke / 2f * dot, blueStart)

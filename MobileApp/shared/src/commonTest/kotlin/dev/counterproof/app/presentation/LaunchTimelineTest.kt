@@ -50,31 +50,51 @@ class LaunchTimelineTest {
     }
 
     @Test
-    fun `one speed knob paces everything at 1x`() {
-        assertEquals(1.0f, SPEED_SCALE, "ship at the spec's pace")
-        assertEquals(250, LaunchTimeline.WARM_UP_MS)
+    fun `one speed knob slows everything to 1_4x the spec's durations`() {
+        assertEquals(1.4f, SPEED_SCALE, "1.4x slower than the spec sheet")
+        assertEquals(3800f * SPEED_SCALE, LaunchTimeline.Expanded.settledAt.toFloat(), 1f)
+        assertEquals(3200f * SPEED_SCALE, LaunchTimeline.Compact.settledAt.toFloat(), 1f)
     }
 
     @Test
-    fun `desktop runs 3800 ms of motion, a 450 ms hold and a 300 ms fade, with the tagline`() {
+    fun `the warm-up renders 4 frames, then holds 450 ms on desktop and 300 ms on the phone, unscaled`() {
+        assertEquals(4, LaunchTimeline.WARM_UP_FRAMES)
+        assertEquals(450, LaunchTimeline.Expanded.warmUpHoldMs)
+        assertEquals(300, LaunchTimeline.Compact.warmUpHoldMs)
+        assertTrue(LaunchTimeline.WARM_UP_MS >= 450 + 4 * 16, "WARM_UP_MS bounds the desktop lead at 60 fps")
+    }
+
+    @Test
+    fun `frame 0 is an empty canvas, with the dots at scale 0`() {
+        for (format in formats) {
+            val timeline = LaunchTimeline.of(format)
+            for ((name, track) in forwardTracks(timeline)) assertEquals(0f, track(0f), "$format $name at 0 ms")
+            assertEquals(0f, timeline.coral(0f), "$format coral at 0 ms")
+            assertEquals(1f, timeline.overlayAlpha(0f), "$format overlay opaque at 0 ms")
+            assertTrue(timeline.dotScale(16f) > 0f, "$format dots start growing on the next frame")
+        }
+    }
+
+    @Test
+    fun `desktop runs 5320 ms of motion, a 630 ms hold and a 420 ms fade, with the tagline`() {
         val timeline = LaunchTimeline.Expanded
-        assertEquals(3800, timeline.settledAt)
-        assertEquals(4250, timeline.holdEnd)
-        assertEquals(4550, timeline.totalMs)
-        assertEquals(300, timeline.fadeOutMs)
+        assertEquals(5320, timeline.settledAt)
+        assertEquals(5950, timeline.holdEnd)
+        assertEquals(6370, timeline.totalMs)
+        assertEquals(420, timeline.fadeOutMs)
         assertSettled(timeline)
         assertTrue(timeline.hasTagline)
-        assertEquals(1f, timeline.tagline(3800f))
-        assertEquals(0f, timeline.tagline(3549f))
+        assertEquals(1f, timeline.tagline(5320f))
+        assertEquals(0f, timeline.tagline(3550f * SPEED_SCALE - 2f))
     }
 
     @Test
-    fun `phone runs 3200 ms of motion, a 350 ms hold and a 250 ms fade, with no tagline`() {
+    fun `phone runs 4480 ms of motion, a 490 ms hold and a 350 ms fade, with no tagline`() {
         val timeline = LaunchTimeline.Compact
-        assertEquals(3200, timeline.settledAt)
-        assertEquals(3550, timeline.holdEnd)
-        assertEquals(3800, timeline.totalMs)
-        assertEquals(250, timeline.fadeOutMs)
+        assertEquals(4480, timeline.settledAt)
+        assertEquals(4970, timeline.holdEnd)
+        assertEquals(5320, timeline.totalMs)
+        assertEquals(350, timeline.fadeOutMs)
         assertSettled(timeline)
         assertTrue(!timeline.hasTagline)
         var t = 0f
@@ -85,9 +105,9 @@ class LaunchTimelineTest {
     }
 
     @Test
-    fun `the split sits at 1150 ms on desktop and at 0_842 of that on the phone`() {
-        assertEquals(1150f, LaunchTimeline.Expanded.splitAt)
-        assertEquals(1150f * LaunchTimeline.PHONE_PACE, LaunchTimeline.Compact.splitAt, 2f)
+    fun `the split sits at 1150 spec ms on desktop and at 0_842 of that on the phone`() {
+        assertEquals(1150f * SPEED_SCALE, LaunchTimeline.Expanded.splitAt, 0.01f)
+        assertEquals(1150f * LaunchTimeline.PHONE_PACE * SPEED_SCALE, LaunchTimeline.Compact.splitAt, 3f)
         for (format in formats) {
             val timeline = LaunchTimeline.of(format)
             assertEquals(timeline.splitFraction, timeline.trimEnd(timeline.splitAt), 1e-5f, "$format tips reach the split point")
