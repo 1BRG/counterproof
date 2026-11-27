@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -251,14 +254,17 @@ fun DebriefContent(
             Actions(uiState, onUiEvent)
         }
 
-        AppWindowClass.Medium, AppWindowClass.Expanded -> Row(modifier, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            Column(Modifier.weight(0.5f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Summary(uiState, headlineSize = 28)
-                Actions(uiState, onUiEvent)
-            }
-            Column(Modifier.weight(0.5f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Votes(uiState)
-                Tries(uiState)
+        // A balanced, centred container: widescreen monitors never leave a giant empty quadrant beside the results.
+        AppWindowClass.Medium, AppWindowClass.Expanded -> Box(modifier, contentAlignment = Alignment.TopCenter) {
+            Row(Modifier.widthIn(max = RESULTS_MAX_WIDTH).fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                Column(Modifier.weight(0.52f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Summary(uiState, headlineSize = 28)
+                    Actions(uiState, onUiEvent)
+                }
+                Column(Modifier.weight(0.48f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Votes(uiState)
+                    Tries(uiState)
+                }
             }
         }
     }
@@ -282,6 +288,7 @@ private fun ColumnScope.Summary(state: DebriefUiState, headlineSize: Int) {
         style = CounterproofTypography.displayHero.copy(fontSize = headlineSize.sp, lineHeight = (headlineSize + 4).sp),
         color = CounterproofColors.textPrimary,
     )
+    RatingCallout(state)
     StatPills(state)
     CounterexampleCard(state)
     if (state.resilienceBefore != null && state.resilienceAfter != null) {
@@ -293,12 +300,55 @@ private fun ColumnScope.Summary(state: DebriefUiState, headlineSize: Int) {
     }
 }
 
-/** `95% efficiency` · `Rating 1500 → 1562 +62` (+ `Provisional`) · `Par 6 tries`, all borderless on `bgElevated`. */
+/**
+ * The rating change as a prominent callout strip right under the headline: an inset accent bar, `Rating 1500 → 1562`
+ * in the card title face, `Provisional` when it is, and the delta large on the right (`+62` emerald, `−18` coral) on a
+ * matching soft tint. Without a rating change it says so quietly.
+ */
+@Composable
+private fun RatingCallout(state: DebriefUiState) {
+    val before = state.ratingBefore
+    val after = state.ratingAfter
+    Box(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = "Rating change" }) {
+        if (before == null || after == null) {
+            Text(stringResource(Res.string.debrief_unrated), style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary)
+            return@Box
+        }
+        val delta = state.rigorDelta ?: 0
+        val up = delta >= 0
+        val accent = if (up) CounterproofColors.solved else CounterproofColors.closenessHot
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (up) CounterproofColors.solvedTint else CounterproofColors.errorTint)
+                .padding(start = 12.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.width(3.dp).fillMaxHeight().clip(CircleShape).background(accent))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(Res.string.debrief_rating_pill, before.rating, after.rating), style = CounterproofTypography.titleCard, color = CounterproofColors.textPrimary, maxLines = 1)
+                if (after.provisional) {
+                    MetaPill(stringResource(Res.string.rating_provisional), fill = CounterproofColors.warningTint, ink = CounterproofColors.warning, height = 22.dp)
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Text(
+                if (up) "+$delta" else "−${-delta}",
+                style = CounterproofTypography.titleCard.copy(fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold),
+                color = accent,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** `95% efficiency` · `Par 6 tries`, borderless on `bgElevated` (the rating change has its own callout above). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StatPills(state: DebriefUiState) {
-    val before = state.ratingBefore
-    val after = state.ratingAfter
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val efficiency = state.efficiency
         Box(Modifier.semantics(mergeDescendants = true) { contentDescription = "Efficiency" }) {
@@ -307,29 +357,6 @@ private fun StatPills(state: DebriefUiState) {
             } else {
                 Text(stringResource(Res.string.debrief_no_efficiency), style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary)
             }
-        }
-        Box(Modifier.semantics(mergeDescendants = true) { contentDescription = "Rating change" }) {
-            if (before != null && after != null) {
-                val delta = state.rigorDelta ?: 0
-                Row(
-                    Modifier.height(32.dp).clip(CircleShape).background(CounterproofColors.bgElevated).padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(stringResource(Res.string.debrief_rating_pill, before.rating, after.rating), style = CounterproofTypography.uiCaption, color = CounterproofColors.textPrimary, maxLines = 1)
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        if (delta >= 0) "+$delta" else "−${-delta}",
-                        style = CounterproofTypography.uiLabel.copy(fontSize = 12.sp),
-                        color = if (delta >= 0) CounterproofColors.solved else CounterproofColors.closenessHot,
-                        maxLines = 1,
-                    )
-                }
-            } else {
-                Text(stringResource(Res.string.debrief_unrated), style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary)
-            }
-        }
-        if (after?.provisional == true) {
-            MetaPill(stringResource(Res.string.rating_provisional), fill = CounterproofColors.warningTint, ink = CounterproofColors.warning, height = 32.dp)
         }
         if (state.parProbes > 0) MetaPill(stringResource(Res.string.solve_par, state.parProbes), ink = CounterproofColors.textPrimary, height = 32.dp)
     }
@@ -471,10 +498,11 @@ private fun Actions(state: DebriefUiState, onUiEvent: (DebriefUiEvent) -> Unit) 
         enabled = state.caseId != null,
         modifier = Modifier.fillMaxWidth(),
     )
+    // `Open Trace` leads the secondary actions with the accent ring: it is the natural next look after a find.
     val actions = buildList<Pair<String, DebriefUiEvent>> {
+        if (state.canReplay) add(stringResource(Res.string.debrief_open_replay) to DebriefUiEvent.OpenReplay)
         if (state.canAskDetective) add(stringResource(Res.string.debrief_ask_detective) to DebriefUiEvent.AskDetective)
         if (state.witnessId != null) add(stringResource(if (state.sealing) Res.string.debrief_sealing else Res.string.debrief_seal) to DebriefUiEvent.Seal)
-        if (state.canReplay) add(stringResource(Res.string.debrief_open_replay) to DebriefUiEvent.OpenReplay)
         if (state.canBout) add(stringResource(Res.string.debrief_race_bot) to DebriefUiEvent.StartBout)
         if (state.isArbitrate || state.canDistill) add(stringResource(Res.string.debrief_distill) to DebriefUiEvent.Distill)
     }
@@ -486,6 +514,7 @@ private fun Actions(state: DebriefUiState, onUiEvent: (DebriefUiEvent) -> Unit) 
                     onClick = { onUiEvent(event) },
                     modifier = Modifier.weight(1f),
                     enabled = event != DebriefUiEvent.Seal || state.canSeal,
+                    selectionRing = event == DebriefUiEvent.OpenReplay,
                     height = 40.dp,
                 )
             }
@@ -493,6 +522,9 @@ private fun Actions(state: DebriefUiState, onUiEvent: (DebriefUiEvent) -> Unit) 
         }
     }
 }
+
+/** Results never stretch wider than this on Desktop (centred). */
+private val RESULTS_MAX_WIDTH = 1040.dp
 
 @Preview
 @Composable

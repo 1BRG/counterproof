@@ -74,6 +74,9 @@ import dev.counterproof.app.generated.resources.bench_lineage_pair
 import dev.counterproof.app.generated.resources.bench_open_replay
 import dev.counterproof.app.generated.resources.bench_open_rulings
 import dev.counterproof.app.generated.resources.bench_open_tunnel
+import dev.counterproof.app.generated.resources.bench_stage_code
+import dev.counterproof.app.generated.resources.bench_stage_input
+import dev.counterproof.app.generated.resources.bench_stage_switcher
 import dev.counterproof.app.generated.resources.bench_stress_hint
 import dev.counterproof.app.generated.resources.bench_trace_pending
 import dev.counterproof.app.generated.resources.capsule_import_title
@@ -140,6 +143,7 @@ import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
 import dev.counterproof.app.presentation.components.studio.SyntaxCodeCard
 import dev.counterproof.app.presentation.components.studio.TonalPillButton
 import dev.counterproof.app.presentation.components.studio.closenessColor
+import dev.counterproof.app.presentation.components.studio.horizontalScrollFade
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.theme.CounterproofTokens
 import dev.counterproof.app.presentation.theme.CounterproofTypography
@@ -152,8 +156,11 @@ import kotlin.math.roundToInt
 @Composable
 internal fun ImplementationPills(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, modifier: Modifier = Modifier) {
     val shown = state.lanes.filter { it.visible }
+    val scroll = rememberScrollState()
+    // Long option names (`Prefix sum speedup structure`) scroll sideways instead of clipping at the column edge; the
+    // edge fade says there is more.
     Row(
-        modifier.horizontalScroll(rememberScrollState()),
+        modifier.horizontalScrollFade(scroll).horizontalScroll(scroll),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -296,7 +303,7 @@ internal fun CompactCodeCard(
 }
 
 /** The phone code window's height where the column has room; short viewports shrink it toward [CODE_WINDOW_MIN]. */
-internal val CODE_WINDOW_HEIGHT = 116.dp
+internal val CODE_WINDOW_HEIGHT = 144.dp
 
 /** The shortest phone code window (four lines), for short viewports such as the 698 dp store-screenshot phone. */
 internal val CODE_WINDOW_MIN = 76.dp
@@ -985,6 +992,48 @@ private fun ProofBody(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, sl
 }
 
 // ── Compare & Vote and Stress Test: the right-hand side panel ───────────────────────────────────────────────────
+
+/** What the Desktop Compare & Vote left stage shows under the spec: the code (default) or the manual test input. */
+internal enum class ArbitrateStage { Code, Input }
+
+/**
+ * Desktop Compare & Vote: the tier-2 segmented `Code | Test Input` switcher under the spec. The code gets the whole
+ * column by default; manual input testing (input stage, presets and the `Run` dock) stays one tap away.
+ */
+@Composable
+internal fun ArbitrateStageSwitcher(selected: ArbitrateStage, onSelect: (ArbitrateStage) -> Unit, modifier: Modifier = Modifier) {
+    val description = stringResource(Res.string.bench_stage_switcher)
+    Row(
+        modifier
+            .height(36.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(CounterproofColors.bgElevated)
+            .border(1.dp, CounterproofColors.borderSubtle, RoundedCornerShape(10.dp))
+            .padding(3.dp)
+            .semantics { contentDescription = description },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ArbitrateStage.entries.forEach { stage ->
+            val on = stage == selected
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (on) CounterproofColors.bgHover else CounterproofColors.bgElevated)
+                    .selectable(selected = on, role = Role.Tab) { onSelect(stage) }
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    stringResource(if (stage == ArbitrateStage.Code) Res.string.bench_stage_code else Res.string.bench_stage_input),
+                    style = if (on) CounterproofTypography.uiLabel else CounterproofTypography.uiBody,
+                    color = if (on) CounterproofColors.textPrimary else CounterproofColors.textSecondary,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
 
 /**
  * Desktop Compare & Vote / Stress Test: the `bgRail` side panel that hosts the live Votes ([BenchInspectorSlots.rulings])

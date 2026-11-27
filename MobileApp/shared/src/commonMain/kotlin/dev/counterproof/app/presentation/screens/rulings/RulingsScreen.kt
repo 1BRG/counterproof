@@ -3,6 +3,7 @@ package dev.counterproof.app.presentation.screens.rulings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -381,25 +383,33 @@ private fun alertText(a: GuardAlertUi): String {
     }
 }
 
-/** The quiet survivor caption and the single warm-white `Export kotlin.test Suite`. */
+/**
+ * The quiet survivor caption and the single warm-white `Export kotlin.test Suite`. Wide enough (the Desktop side
+ * panel, tablets) it is one footer row: the status pinned left and a normal-sized button pinned right; on a phone the
+ * caption sits over a full-width thumb button.
+ */
 @Composable
 private fun ExportFooter(state: RulingsUiState, onUiEvent: (RulingsUiEvent) -> Unit) {
-    Column(Modifier.fillMaxWidth().dividerTop().padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            stringResource(Res.string.rulings_export_status, state.survivors.size),
-            style = CounterproofTypography.uiCaption,
-            color = CounterproofColors.textMuted,
-            maxLines = 1,
-        )
-        PrimaryPillButton(
-            stringResource(if (state.distilling) Res.string.rulings_distilling else Res.string.rulings_export_cta),
-            onClick = { onUiEvent(RulingsUiEvent.Distill) },
-            enabled = canExport(state),
-            modifier = Modifier.fillMaxWidth(),
-            height = 46.dp,
-        )
+    val status = stringResource(Res.string.rulings_export_status, state.survivors.size)
+    val label = stringResource(if (state.distilling) Res.string.rulings_distilling else Res.string.rulings_export_cta)
+    val onClick = { onUiEvent(RulingsUiEvent.Distill) }
+    BoxWithConstraints(Modifier.fillMaxWidth().dividerTop().padding(top = 14.dp)) {
+        if (maxWidth >= FOOTER_ROW_MIN_WIDTH) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(status, style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                PrimaryPillButton(label, onClick = onClick, enabled = canExport(state), modifier = Modifier.widthIn(min = 220.dp), height = 44.dp)
+            }
+        } else {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(status, style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 1)
+                PrimaryPillButton(label, onClick = onClick, enabled = canExport(state), modifier = Modifier.fillMaxWidth(), height = 46.dp)
+            }
+        }
     }
 }
+
+/** From this width the export footer is a single row (status left, button right) instead of a stacked plank. */
+private val FOOTER_ROW_MIN_WIDTH = 440.dp
 
 private fun canExport(state: RulingsUiState): Boolean = !state.distilling && (state.classes.isNotEmpty() || state.complete)
 

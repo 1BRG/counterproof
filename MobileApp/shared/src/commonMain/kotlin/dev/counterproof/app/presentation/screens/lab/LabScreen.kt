@@ -54,6 +54,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -97,6 +100,11 @@ import dev.counterproof.app.generated.resources.lab_run_tools
 import dev.counterproof.app.generated.resources.lab_run_verified
 import dev.counterproof.app.generated.resources.lab_start_adversary
 import dev.counterproof.app.generated.resources.lab_strategy_cd
+import dev.counterproof.app.generated.resources.lab_strategy_plan
+import dev.counterproof.app.generated.resources.lab_strategy_probe
+import dev.counterproof.app.generated.resources.lab_strategy_prove
+import dev.counterproof.app.generated.resources.lab_strategy_run
+import dev.counterproof.app.generated.resources.lab_strategy_shrink
 import dev.counterproof.app.generated.resources.lab_tool_import
 import dev.counterproof.app.generated.resources.lab_tool_telemetry
 import dev.counterproof.app.generated.resources.title_screen_lab
@@ -451,22 +459,33 @@ private fun Modifier.insetAccentBar(accent: Color): Modifier = drawWithCache {
 }
 
 /**
- * A slim decorative Koog strategy schematic: five pill nodes (plan → probe → run → shrink → seal) joined by arrows.
- * The entry node is a solid violet tint, the middle nodes violet outlines, and the sealing node mint. All geometry is
- * built once in `drawWithCache`; the draw lambda allocates nothing.
+ * A slim Koog strategy schematic: five labelled capsule nodes (`Plan → Probe → Run → Shrink → Prove`) joined by arrows,
+ * so it reads as a strategy graph. The entry node is a solid violet tint, the middle nodes violet outlines, and the
+ * proving node mint. Geometry and the measured labels are built once in `drawWithCache`; the draw lambda allocates
+ * nothing.
  */
 @Composable
 private fun StrategySchematic() {
     val description = stringResource(Res.string.lab_strategy_cd)
+    val labels = listOf(
+        stringResource(Res.string.lab_strategy_plan),
+        stringResource(Res.string.lab_strategy_probe),
+        stringResource(Res.string.lab_strategy_run),
+        stringResource(Res.string.lab_strategy_shrink),
+        stringResource(Res.string.lab_strategy_prove),
+    )
+    val measurer = rememberTextMeasurer()
+    val labelStyle = CounterproofTypography.uiCaption.copy(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
+    val labelInk = CounterproofColors.textPrimary
     Box(
         Modifier
             .fillMaxWidth()
             .height(40.dp)
             .semantics { contentDescription = description }
             .drawWithCache {
-                val nodes = 5
-                val gap = 18.dp.toPx()
-                val nodeH = 18.dp.toPx()
+                val nodes = labels.size
+                val gap = 14.dp.toPx()
+                val nodeH = 24.dp.toPx()
                 val nodeW = ((size.width - gap * (nodes - 1)) / nodes).coerceAtLeast(1f)
                 val top = (size.height - nodeH) / 2f
                 val corner = CornerRadius(nodeH / 2f)
@@ -493,6 +512,10 @@ private fun StrategySchematic() {
                     }
                 }
                 val arrowStyle = Stroke(width = arrowStroke)
+                val texts = Array(nodes) { measurer.measure(labels[it], labelStyle, softWrap = false, maxLines = 1) }
+                val textOrigins = Array(nodes) { i ->
+                    Offset(origins[i].x + (nodeW - texts[i].size.width) / 2f, cy - texts[i].size.height / 2f)
+                }
                 onDrawBehind {
                     drawPath(arrows, arrowInk, style = arrowStyle)
                     for (i in 0 until nodes) {
@@ -510,6 +533,7 @@ private fun StrategySchematic() {
                                 drawRoundRect(violetLine, topLeft = origin, size = nodeSize, cornerRadius = corner, style = outline)
                             }
                         }
+                        drawText(texts[i], color = labelInk, topLeft = textOrigins[i])
                     }
                 }
             },

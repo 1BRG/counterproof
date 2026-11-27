@@ -115,7 +115,7 @@ class RulingsAndDistillUiTest {
         onNodeWithContentDescription("Class list").assertIsDisplayed()
         onNodeWithText("Still in").assertIsDisplayed()
         onNodeWithText("ALL CASES · 4").assertIsDisplayed()
-        onNodeWithText("Pick A, B, C, E, F").performClick()
+        onNodeWithContentDescription("Block 1").performClick()
         waitForIdle()
 
         assertEquals(listOf<RulingsUiEvent>(RulingsUiEvent.Decide(3, ArbitrateDecision.Block(0))), events)

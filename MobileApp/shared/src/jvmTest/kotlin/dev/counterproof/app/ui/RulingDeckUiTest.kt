@@ -132,7 +132,7 @@ class RulingDeckUiTest {
     @Test
     fun `explicit buttons decide every block, both acceptable, neither and neither with an expected output`() = runComposeUiTest {
         val decisions = deck(two, two.copy(classId = 11), two.copy(classId = 12), two.copy(classId = 13), reduceMotion = true)
-        onNodeWithText("Pick D, G").performClick()
+        onNodeWithContentDescription("Block 2").performClick()
         waitForIdle()
         onNodeWithText("Both valid").performClick()
         waitForIdle()
@@ -190,7 +190,7 @@ class RulingDeckUiTest {
         onNodeWithText("Expected…").performClick()
         onNodeWithTag(RULING_EXPECTED_TAG).performClick()
         onNodeWithTag(RULING_EXPECTED_TAG).performTextInput("x")
-        onNodeWithText("Pick A, B, C, E, F").performClick()
+        onNodeWithContentDescription("Block 1").performClick()
         waitForIdle()
 
         onNodeWithTag(RULING_DECK_TAG).requestFocus()

@@ -3,6 +3,7 @@ package dev.counterproof.app.presentation.screens.bench
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,8 +12,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -38,12 +42,12 @@ import dev.counterproof.app.presentation.navigation.AppWindowClass
 internal fun BenchCompact(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, chrome: SolveChrome, modifier: Modifier = Modifier, dockHeader: DockHeader? = null) {
     val case = state.case ?: return
     BoxWithConstraints(modifier.fillMaxSize()) {
-        // The scrollable code window is 116 dp where the column has room (most phones) and gives the input stage back up
-        // to 40 dp on short viewports (it never goes below four lines), so code, closeness, input and dock stay on screen.
+        // The scrollable code window is 144 dp (seven lines) where the column has room (most phones) and gives the input
+        // stage back on short viewports (it never goes below four lines), so code, closeness, input and dock stay on screen.
         val codeHeight = (maxHeight - COMPACT_CODE_ROOM).coerceIn(CODE_WINDOW_MIN, CODE_WINDOW_HEIGHT)
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PhoneTopBar(chrome)
-            SpecCard(case.statement, compact = true, showOverline = false)
+            SpecCard(case.statement, compact = true, showOverline = false, verticalPadding = 10.dp)
             if (state.isLineage) VersionStrip(state, onUiEvent)
             CompactCodeCard(state, onUiEvent, onExpand = { chrome.open(BenchOverlay.Code) }, windowHeight = codeHeight)
             ClosenessStrip(state, detailed = false, showOutputs = true)
@@ -55,8 +59,8 @@ internal fun BenchCompact(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit
     }
 }
 
-/** The phone column height, beyond the code window, that keeps the input stage roomy: 116 dp of code from ~740 dp up. */
-private val COMPACT_CODE_ROOM = 624.dp
+/** The phone column height, beyond the code window, that keeps the input stage roomy: 144 dp of code from ~740 dp up. */
+private val COMPACT_CODE_ROOM = 596.dp
 
 @Composable
 internal fun BenchMedium(
@@ -121,14 +125,19 @@ internal fun BenchExpanded(
                         Column(Modifier.fillMaxSize().endDivider()) {
                             Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 SpecCard(case.statement, compact = false, showOverline = true)
-                                ImplementationPills(state, onUiEvent)
-                                CodePanel(state, onUiEvent, Modifier.weight(1f).fillMaxWidth().heightIn(min = CODE_MIN_HEIGHT))
-                                dockHeader?.invoke()
-                                InputStage(state, onUiEvent, radius = CARD_RADIUS, modifier = Modifier.fillMaxWidth().height(if (chrome.drawerOpen) 180.dp else 240.dp))
-                                if (!benchmarkActive) {
-                                    PresetsRow(state, onUiEvent)
-                                    // Compare & Vote: the side panel's Export is the warm-white CTA; Run stays tonal here.
-                                    DesktopDock(state, onUiEvent, AppWindowClass.Expanded, onShowTrace = chrome.showTrace, demote = chrome.demotePrimaryCta || state.isArbitrate)
+                                if (state.isArbitrate) {
+                                    // Compare & Vote: spec, then `Code | Test Input`, so the code card owns the column
+                                    // (14+ lines) by default instead of being crushed under the input stage and dock.
+                                    ArbitrateStageColumn(state, onUiEvent, chrome, case.id, dockHeader)
+                                } else {
+                                    ImplementationPills(state, onUiEvent)
+                                    CodePanel(state, onUiEvent, Modifier.weight(1f).fillMaxWidth().heightIn(min = CODE_MIN_HEIGHT))
+                                    dockHeader?.invoke()
+                                    InputStage(state, onUiEvent, radius = CARD_RADIUS, modifier = Modifier.fillMaxWidth().height(if (chrome.drawerOpen) 180.dp else 240.dp))
+                                    if (!benchmarkActive) {
+                                        PresetsRow(state, onUiEvent)
+                                        DesktopDock(state, onUiEvent, AppWindowClass.Expanded, onShowTrace = chrome.showTrace, demote = chrome.demotePrimaryCta)
+                                    }
                                 }
                             }
                             TraceDrawer(state, onUiEvent, open = chrome.drawerOpen, onToggle = chrome.toggleDrawer, slots = slots, bodyHeight = bodyHeight, onResize = resizeDrawer)
@@ -160,6 +169,36 @@ internal fun BenchExpanded(
                 )
                 TraceDrawer(state, onUiEvent, open = chrome.drawerOpen, onToggle = chrome.toggleDrawer, slots = slots, bodyHeight = bodyHeight, onResize = resizeDrawer)
             }
+        }
+    }
+}
+
+/**
+ * The Desktop Compare & Vote left stage below the spec: the `Code | Test Input` switcher, then either the option pills
+ * over the full-height code card (default), or the input stage, presets and the tonal `Run` dock (the side panel's
+ * `Export kotlin.test Suite` owns the warm-white CTA). The choice is kept per puzzle.
+ */
+@Composable
+private fun ColumnScope.ArbitrateStageColumn(
+    state: BenchUiState,
+    onUiEvent: (BenchUiEvent) -> Unit,
+    chrome: SolveChrome,
+    caseId: String,
+    dockHeader: DockHeader?,
+) {
+    var stage by rememberSaveable(caseId) { mutableStateOf(ArbitrateStage.Code) }
+    ArbitrateStageSwitcher(stage, onSelect = { stage = it })
+    when (stage) {
+        ArbitrateStage.Code -> {
+            ImplementationPills(state, onUiEvent)
+            CodePanel(state, onUiEvent, Modifier.weight(1f).fillMaxWidth().heightIn(min = CODE_MIN_HEIGHT))
+        }
+
+        ArbitrateStage.Input -> {
+            dockHeader?.invoke()
+            InputStage(state, onUiEvent, radius = CARD_RADIUS, modifier = Modifier.weight(1f).fillMaxWidth())
+            PresetsRow(state, onUiEvent)
+            DesktopDock(state, onUiEvent, AppWindowClass.Expanded, onShowTrace = chrome.showTrace, demote = true)
         }
     }
 }

@@ -41,6 +41,7 @@ import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.engine.casefile.LaneRole
 import dev.counterproof.app.presentation.components.bench.HintTips
 import dev.counterproof.app.presentation.components.bench.RunBar
@@ -68,6 +69,7 @@ import dev.counterproof.app.presentation.screens.bench.BenchUiEvent
 import dev.counterproof.app.presentation.screens.bench.BenchUiState
 import dev.counterproof.app.presentation.screens.bench.InspectorTab
 import dev.counterproof.app.presentation.screens.bench.LaneUi
+import dev.counterproof.app.presentation.screens.bench.SOLVE_CTA_TAG
 import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -300,6 +302,21 @@ class BenchScreenUiTest {
         tab("Proof").performClick()
 
         assertEquals(listOf<BenchUiEvent>(BenchUiEvent.InspectorSelected(InspectorTab.Debrief), BenchUiEvent.InspectorSelected(InspectorTab.Capsule)), host.events)
+    }
+
+    @Test
+    fun `desktop Compare & Vote gives the code the whole column and keeps the test input one tap away`() = runComposeUiTest {
+        val split = BenchPreviewData.split
+        bench(split.copy(case = split.case?.copy(claim = ClaimKind.ARBITRATE)), AppWindowClass.Expanded)
+        waitForIdle()
+
+        onNodeWithText("Code").assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+        onNodeWithTag(SOLVE_CTA_TAG).assertDoesNotExist()
+
+        onNodeWithText("Test Input").performClick()
+        waitForIdle()
+        onNodeWithText("Test Input").assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+        onNodeWithTag(SOLVE_CTA_TAG).assertIsDisplayed()
     }
 
     @Test

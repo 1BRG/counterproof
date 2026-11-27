@@ -92,10 +92,20 @@ private fun ClassRow(row: ClassRowUi, front: Boolean, onOpenClass: (Int) -> Unit
             )
             Text("×${row.hits}", style = CounterproofTypography.codeInline, color = CounterproofColors.textSecondary, maxLines = 1)
         }
-        Text(row.partitionText, style = CounterproofTypography.codeInline, color = CounterproofColors.textSecondary, maxLines = 1)
+        Text(partitionLetters(row.partitionText), style = CounterproofTypography.codeInline, color = CounterproofColors.textSecondary, maxLines = 1)
         row.guardTexts.forEach { Text(it, style = CounterproofTypography.uiCaption, color = CounterproofColors.warning, maxLines = 1) }
         val line = listOfNotNull(row.decisionText, truth).joinToString(" · ")
         if (line.isNotEmpty()) Text(line, style = CounterproofTypography.uiCaption, color = CounterproofColors.textPrimary, maxLines = 1)
+    }
+}
+
+/**
+ * The partition `0,1,2,4,5 | 3,6` relabelled at render time with the option letters used everywhere else
+ * (`A, B, C, E, F | D, G`). Anything that is not a candidate index is kept as it is.
+ */
+internal fun partitionLetters(partition: String): String = partition.split(" | ").joinToString(" | ") { block ->
+    block.split(",").joinToString(", ") { token ->
+        token.trim().toIntOrNull()?.let(::optionLetter) ?: token.trim()
     }
 }
 

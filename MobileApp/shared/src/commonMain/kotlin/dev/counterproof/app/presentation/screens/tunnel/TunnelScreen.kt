@@ -1,6 +1,7 @@
 package dev.counterproof.app.presentation.screens.tunnel
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -253,8 +253,10 @@ fun TunnelContent(
 }
 
 /**
- * `INPUT PATTERNS`: the budget, borderless pattern chips with status dots (coral over budget, mint within, blue while
- * sweeping), `Run Sweep` / `Stop`, `Auto-Hunt` with its caption, and the Auto-Hunt status strip.
+ * `INPUT PATTERNS`: the budget as plain subtitle copy (never truncated), tier-2 pattern toggles (10 dp rounded
+ * rectangles with status dots: coral over budget, mint within, blue while sweeping), then the action row: `Run Sweep` /
+ * `Stop` as a full pill trigger (warm-white, or tonal with the accent ring once `Save Proof` owns the primary),
+ * `Auto-Hunt` with its caption, and the Auto-Hunt status strip.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -275,9 +277,10 @@ private fun Patterns(state: TunnelUiState, onUiEvent: (TunnelUiEvent) -> Unit) {
                 }
                 Row(
                     Modifier
-                        .height(34.dp)
-                        .clip(CircleShape)
+                        .height(32.dp)
+                        .clip(PatternToggleShape)
                         .background(if (f.selected) CounterproofColors.bgHover else CounterproofColors.bgElevated)
+                        .border(1.dp, if (f.selected) CounterproofColors.borderSubtle else CounterproofColors.bgElevated, PatternToggleShape)
                         .toggleable(value = f.selected, role = Role.Checkbox, onValueChange = { onUiEvent(TunnelUiEvent.FamilyToggled(f.id)) })
                         .semantics(mergeDescendants = true) {
                             contentDescription = "Family ${f.label}"
@@ -288,7 +291,7 @@ private fun Patterns(state: TunnelUiState, onUiEvent: (TunnelUiEvent) -> Unit) {
                                 "sweeping".takeIf { f.running },
                             ).joinToString(", ")
                         }
-                        .padding(horizontal = 14.dp),
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (dot != null) {
@@ -300,6 +303,7 @@ private fun Patterns(state: TunnelUiState, onUiEvent: (TunnelUiEvent) -> Unit) {
             }
         }
         FlowRow(
+            Modifier.padding(top = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
@@ -308,31 +312,37 @@ private fun Patterns(state: TunnelUiState, onUiEvent: (TunnelUiEvent) -> Unit) {
             val run = { onUiEvent(if (state.running) TunnelUiEvent.StopSweep else TunnelUiEvent.RunSweep) }
             val runEnabled = state.running || state.canRun
             if (state.canSeal) {
-                TonalPillButton(runText, onClick = run, enabled = runEnabled, height = 40.dp)
+                // Save Proof owns the warm-white CTA: Run Sweep stays a clearly accented trigger, never a chip look-alike.
+                TonalPillButton(runText, onClick = run, enabled = runEnabled, selectionRing = true, height = 44.dp)
             } else {
-                PrimaryPillButton(runText, onClick = run, enabled = runEnabled, height = 40.dp, modifier = Modifier.testTag(TUNNEL_PRIMARY_TAG))
+                PrimaryPillButton(runText, onClick = run, enabled = runEnabled, height = 44.dp, modifier = Modifier.testTag(TUNNEL_PRIMARY_TAG))
             }
-            TonalPillButton(stringResource(Res.string.tunnel_saboteur), onClick = { onUiEvent(TunnelUiEvent.RunSaboteur) }, enabled = state.canRunSaboteur, height = 40.dp)
+            TonalPillButton(stringResource(Res.string.tunnel_saboteur), onClick = { onUiEvent(TunnelUiEvent.RunSaboteur) }, enabled = state.canRunSaboteur, height = 44.dp)
             Text(stringResource(Res.string.tunnel_autohunt_hint), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 1)
         }
         state.saboteur?.let { AutoHuntStatus(it) }
     }
 }
 
-/** The budget (and, once solved, a quiet `Puzzle solved`) as borderless pills. */
+/**
+ * The budget (`Budget 64·n log n steps on a`) as plain subtitle copy under the header, wrapping instead of truncating,
+ * with a coral dot once it broke, and, once solved, a quiet `Puzzle solved` badge.
+ */
 @Composable
 private fun BudgetRow(state: TunnelUiState) {
     val budget = state.budget
     val text = if (budget != null) stringResource(Res.string.tunnel_budget, budget.label, state.sizeParam.orEmpty()) else stringResource(Res.string.tunnel_no_budget)
     val over = state.verdict?.failed == true
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        MetaPill(
+        if (over) StatusDot(CounterproofColors.closenessHot)
+        Text(
             text,
+            style = CounterproofTypography.uiBody,
+            color = CounterproofColors.textSecondary,
             modifier = Modifier.weight(1f, fill = false).semantics {
                 contentDescription = "Tunnel budget"
                 stateDescription = text
             },
-            dot = if (over) CounterproofColors.closenessHot else null,
         )
         if (state.closed) {
             MetaPill(
@@ -344,6 +354,9 @@ private fun BudgetRow(state: TunnelUiState) {
         }
     }
 }
+
+/** Tier-2 toggle shape of the input pattern chips (actions stay full pills). */
+private val PatternToggleShape = RoundedCornerShape(10.dp)
 
 /** The Auto-Hunt's phase and tries while it runs; what it found (or that the budget held) after. */
 @Composable

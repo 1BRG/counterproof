@@ -51,6 +51,7 @@ import org.jetbrains.compose.resources.stringResource
  * Long statements collapse to [collapsedLines] lines with an ellipsis and an inline `Show more` / `Show less` toggle;
  * a spec that fits shows no toggle at all. Expanded, the text scrolls inside [expandedMaxHeight] (180 dp on Desktop,
  * 140 dp on phone), so a multi-paragraph spec never crushes the code card or pushes the phone dock off-screen.
+ * [verticalPadding] tightens the card where every dp counts (the phone Solve column).
  */
 @Composable
 fun SpecCard(
@@ -60,6 +61,7 @@ fun SpecCard(
     showOverline: Boolean = !compact,
     collapsedLines: Int = SPEC_COLLAPSED_LINES,
     expandedMaxHeight: Dp = if (compact) SPEC_MAX_HEIGHT_COMPACT else SPEC_MAX_HEIGHT,
+    verticalPadding: Dp = CounterproofTokens.CardPadding,
 ) {
     var expanded by rememberSaveable(text) { mutableStateOf(false) }
     var hasOverflow by remember(text) { mutableStateOf(false) }
@@ -71,7 +73,7 @@ fun SpecCard(
             .background(CounterproofColors.bgSurface)
             .height(IntrinsicSize.Min)
             .padding(start = CounterproofTokens.SpecAccentInset, end = CounterproofTokens.CardPadding)
-            .padding(vertical = CounterproofTokens.CardPadding),
+            .padding(vertical = verticalPadding),
     ) {
         Box(
             modifier = Modifier

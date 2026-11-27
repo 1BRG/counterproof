@@ -47,6 +47,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -66,6 +67,8 @@ import dev.counterproof.app.domain.usecase.ArbitrateDecision
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.auto_check
 import dev.counterproof.app.generated.resources.option_letter
+import dev.counterproof.app.generated.resources.ruling_badge_pick
+import dev.counterproof.app.generated.resources.ruling_badge_suggested
 import dev.counterproof.app.generated.resources.ruling_both
 import dev.counterproof.app.generated.resources.ruling_class_header
 import dev.counterproof.app.generated.resources.ruling_expected_label
@@ -75,6 +78,7 @@ import dev.counterproof.app.generated.resources.ruling_majority
 import dev.counterproof.app.generated.resources.ruling_neither
 import dev.counterproof.app.generated.resources.ruling_neither_expected
 import dev.counterproof.app.generated.resources.ruling_neither_submit
+import dev.counterproof.app.generated.resources.ruling_options_letters
 import dev.counterproof.app.generated.resources.ruling_pick
 import dev.counterproof.app.generated.resources.ruling_prompt
 import dev.counterproof.app.generated.resources.ruling_suggested
@@ -384,44 +388,56 @@ private fun AnswerBlock(block: AnswerBlockUi, lanes: List<RulingLaneUi>, presele
     val majority = stringResource(Res.string.ruling_majority)
     val suggested = stringResource(Res.string.ruling_suggested)
     val accent = blockAccent(block.index)
-    val names = block.lanes.map { optionName(it) }
     val letters = block.lanes.joinToString(", ") { optionLetter(it) }
+    // `Options A, B, C, E, F` (one word, then letters) instead of `Option A, Option B, …`, so it never truncates.
+    val title = if (block.lanes.size == 1) optionName(block.lanes.first()) else stringResource(Res.string.ruling_options_letters, letters)
+    val pick = stringResource(Res.string.ruling_pick, letters)
     val shape = RoundedCornerShape(12.dp)
     Column(
         Modifier
             .fillMaxWidth()
             .heightIn(min = CounterproofTokens.MinTouch)
             .clip(shape)
-            .background(CounterproofColors.bgElevated)
+            .background(if (preselected) accent.copy(alpha = SUGGESTED_WASH).compositeOver(CounterproofColors.bgElevated) else CounterproofColors.bgElevated)
             .then(if (preselected) Modifier.border(CounterproofTokens.SelectionRing, CounterproofColors.buggyAccent, shape) else Modifier)
-            .clickable(enabled = enabled, onClickLabel = "Pick $letters", onClick = onClick)
+            // The whole option card is the choice: one tap target, no nested button.
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = pick, onClick = onClick)
             .semantics(mergeDescendants = true) {
                 contentDescription = "Block ${block.index + 1}"
                 stateDescription = listOfNotNull(if (block.majority) majority else null, badge, if (preselected) suggested else null).joinToString(" · ")
             }
-            .padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 12.dp),
+            .padding(start = 14.dp, end = 12.dp, top = 10.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val struck = block.lanes.isNotEmpty() && block.lanes.all { l -> lanes.firstOrNull { it.index == l }?.struck == true }
             Text(
-                names.joinToString(", "),
+                title,
                 style = CounterproofTypography.uiLabel.copy(textDecoration = if (struck) TextDecoration.LineThrough else null),
                 color = accent,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = Modifier.weight(1f),
             )
             if (badge != null) MetaPill(stringResource(Res.string.auto_check), fill = CounterproofColors.warningTint, ink = CounterproofColors.warning, height = 22.dp)
-            Spacer(Modifier.weight(1f))
-            SmallPill(stringResource(Res.string.ruling_pick, letters), enabled = enabled, fill = CounterproofColors.bgHover, ink = CounterproofColors.textPrimary, onClick = onClick)
+            // A compact tinted selection badge (tier 1, read-only): the card around it is what you tap.
+            MetaPill(
+                if (preselected) stringResource(Res.string.ruling_badge_suggested) else stringResource(Res.string.ruling_badge_pick),
+                fill = accent.copy(alpha = if (preselected) 0.28f else 0.14f),
+                ink = if (enabled) CounterproofColors.textPrimary else CounterproofColors.textSecondary,
+                dot = if (preselected) accent else null,
+                height = 22.dp,
+            )
         }
         Text(block.output.ifEmpty { "–" }, style = CounterproofTypography.codeBodyDesktop, color = CounterproofColors.textPrimary, maxLines = 3, overflow = TextOverflow.Ellipsis)
         if (badge != null) Text(badge, style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary, maxLines = 2)
     }
 }
 
-/** A 32 dp borderless pill button (Pick, the footer actions). */
+/** How strongly the suggested option card is washed with its accent. */
+private const val SUGGESTED_WASH = 0.08f
+
+/** A 32 dp borderless pill button (the footer actions). */
 @Composable
 private fun SmallPill(text: String, enabled: Boolean, fill: Color, ink: Color, onClick: () -> Unit) {
     Box(

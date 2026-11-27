@@ -22,10 +22,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -47,6 +49,7 @@ import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
 import dev.counterproof.app.presentation.components.studio.StudioPushedScaffold
 import dev.counterproof.app.presentation.components.studio.SyntaxCodeCard
 import dev.counterproof.app.presentation.components.studio.TonalPillButton
+import dev.counterproof.app.presentation.components.studio.horizontalScrollFade
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
 import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
@@ -221,16 +224,28 @@ private fun MatrixPane(state: DistillUiState, onUiEvent: (DistillUiEvent) -> Uni
     }
 }
 
-/** The generated suite in a [SyntaxCodeCard], as wide as its longest line (scrolling sideways when that is wider). */
+/**
+ * The generated suite in a [SyntaxCodeCard], as wide as its longest line measured in the real code font (so long
+ * `assertEquals(...)` lines are never sliced off), scrolling sideways when that is wider than the pane, with an edge
+ * fade as the scroll hint.
+ */
 @Composable
 private fun SourcePane(state: DistillUiState, compact: Boolean) {
     val lines = remember(state.source) { state.source.lines().mapIndexed { i, text -> CodeLineUi(i + 1, text) } }
-    val longest = remember(lines) { lines.maxOfOrNull { it.text.length } ?: 0 }
+    val longest = remember(lines) { lines.maxByOrNull { it.text.length }?.text.orEmpty() }
+    val codeStyle = if (compact) CounterproofTypography.codeBodyPhone else CounterproofTypography.codeBodyDesktop
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val textWidth = remember(longest, codeStyle, density) {
+        with(density) { measurer.measure(longest, codeStyle, softWrap = false, maxLines = 1).size.width.toDp() }
+    }
+    // The gutter bar, spacers, line numbers (8 dp per digit) and trailing margin around the code text.
+    val chrome = (lines.size.toString().length * 8).dp + SOURCE_CHROME
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // JetBrains Mono at 13 sp is about 7.8 dp per character; the gutter and paddings add about 72 dp.
-        val wanted = (longest * 8 + 72).dp
+        val wanted = textWidth + chrome
         val width = if (wanted > maxWidth) wanted else maxWidth
-        Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+        val scroll = rememberScrollState()
+        Box(Modifier.fillMaxWidth().horizontalScrollFade(scroll).horizontalScroll(scroll)) {
             SyntaxCodeCard(
                 lines = lines,
                 contentDescription = "Kotlin test source",
@@ -248,6 +263,9 @@ private fun SourcePane(state: DistillUiState, compact: Boolean) {
         }
     }
 }
+
+/** [SyntaxCodeCard]'s 2 dp gutter bar, 10 + 12 + 12 dp spacers, plus 20 dp breathing room after the longest line. */
+private val SOURCE_CHROME = 56.dp
 
 @Preview
 @Composable

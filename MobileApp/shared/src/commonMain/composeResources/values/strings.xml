@@ -952,4 +952,15 @@
     <string name="solve_resize_columns">Resize columns</string>
     <string name="rulings_all_agreed">All %1$d options agreed on every tested input — no behavioral differences found</string>
     <string name="lab_configure">Configure ›</string>
+    <string name="bench_stage_code">Code</string>
+    <string name="bench_stage_input">Test Input</string>
+    <string name="bench_stage_switcher">Show code or test input</string>
+    <string name="ruling_options_letters">Options %1$s</string>
+    <string name="ruling_badge_pick">Pick</string>
+    <string name="ruling_badge_suggested">Suggested</string>
+    <string name="lab_strategy_plan">Plan</string>
+    <string name="lab_strategy_probe">Probe</string>
+    <string name="lab_strategy_run">Run</string>
+    <string name="lab_strategy_shrink">Shrink</string>
+    <string name="lab_strategy_prove">Prove</string>
 </resources>
