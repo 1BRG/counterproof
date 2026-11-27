@@ -14,7 +14,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
-import dev.counterproof.app.designsystem.theme.AppTheme
 import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.engine.casefile.LaneRole
 import dev.counterproof.app.presentation.navigation.AppWindowClass
@@ -31,6 +30,7 @@ import dev.counterproof.app.presentation.screens.lineage.LineagePreviewData
 import dev.counterproof.app.presentation.screens.lineage.LineageScreen
 import dev.counterproof.app.presentation.screens.lineage.LineageUiEvent
 import dev.counterproof.app.presentation.screens.lineage.LineageUiState
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -41,7 +41,7 @@ class BoutLineageScreenUiTest {
     private fun ComposeUiTest.bout(state: BoutUiState, windowClass: AppWindowClass = AppWindowClass.Compact): MutableList<BoutUiEvent> {
         val events = mutableListOf<BoutUiEvent>()
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 BoutScreen(uiState = state, onUiEvent = { events += it }, windowClass = windowClass)
             }
         }
@@ -51,7 +51,7 @@ class BoutLineageScreenUiTest {
     private fun ComposeUiTest.lineage(state: LineageUiState): MutableList<LineageUiEvent> {
         val events = mutableListOf<LineageUiEvent>()
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 LineageScreen(uiState = state, onUiEvent = { events += it }, windowClass = AppWindowClass.Compact)
             }
         }
@@ -61,7 +61,7 @@ class BoutLineageScreenUiTest {
     private fun ComposeUiTest.bench(state: BenchUiState): MutableList<BenchUiEvent> {
         val events = mutableListOf<BenchUiEvent>()
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 BenchScreen(uiState = state, onUiEvent = { events += it }, windowClass = AppWindowClass.Compact)
             }
         }
@@ -69,12 +69,15 @@ class BoutLineageScreenUiTest {
     }
 
     @Test
-    fun `a live bout shows the opponent strip over the bench and forfeits`() = runComposeUiTest {
+    fun `a live match shows the turn-based opponent strip over the bench and forfeits`() = runComposeUiTest {
         val events = bout(BoutPreviewData.live)
 
         onNodeWithContentDescription("Opponent")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Gradient probing · 7 probes · best 72%"))
-        onNodeWithText("Gradient · Rigor 1500").assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Gradient waiting for your move · Turn 3 · 2 tries · best 72%"))
+        onNodeWithText("Gradient").assertIsDisplayed()
+        onNodeWithText("1500").assertIsDisplayed()
+        onNodeWithText("Turn 3 · 2 tries").assertIsDisplayed()
+        onNodeWithText("Latest move: climb a[1] +1 · Your turn: press Run to answer").assertIsDisplayed()
         onNodeWithContentDescription("Opponent proximity").assertIsDisplayed()
         onNodeWithText("Forfeit").performClick()
         // The person's Bench still works underneath: a Run is a wrapped Bench event.
@@ -85,14 +88,14 @@ class BoutLineageScreenUiTest {
     }
 
     @Test
-    fun `a settled bout shows the result with debrief and leave`() = runComposeUiTest {
+    fun `a settled match shows the result card with view results and done`() = runComposeUiTest {
         val events = bout(BoutPreviewData.won)
 
-        onNodeWithContentDescription("Bout result")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "You split first · You 3 probes · Gradient 7 probes · Rigor 1500 → 1611"))
+        onNodeWithContentDescription("Match result")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "You won in 4 tries · You 4 tries · Gradient 3 tries · Rating 1500 → 1611"))
         onNodeWithText("Forfeit").assertDoesNotExist()
-        onNodeWithText("Debrief").performClick()
-        onNodeWithText("Leave").performClick()
+        onNodeWithText("View Results").performClick()
+        onNodeWithText("Done").performClick()
 
         assertEquals(listOf(BoutUiEvent.OpenDebrief, BoutUiEvent.Back), events)
     }
@@ -101,9 +104,9 @@ class BoutLineageScreenUiTest {
     fun `a lost bout on expanded names the prober and has no debrief without a session`() = runComposeUiTest {
         bout(BoutPreviewData.lost.copy(sessionId = null), AppWindowClass.Expanded)
 
-        onNodeWithText("Gradient split first").assertIsDisplayed()
-        // The Inspector has a "Debrief" tab too: the result's button is the one with the Button role.
-        onNode(hasText("Debrief") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)).assertIsNotEnabled()
+        onNodeWithText("Gradient won in 2 tries").assertIsDisplayed()
+        // The Inspector has a "Results" tab too: the result's button is the one with the Button role.
+        onNode(hasText("View Results") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)).assertIsNotEnabled()
     }
 
     @Test
@@ -112,10 +115,12 @@ class BoutLineageScreenUiTest {
 
         onNodeWithContentDescription("Lineage progress").assertIsDisplayed()
         onNodeWithText("1 of 2 pairs separated").assertIsDisplayed()
+        onNodeWithText("Find input").assertExists()
+        onNodeWithText("✓ Separated").assertExists()
         onNodeWithContentDescription("Pair 1")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "S1 zero seed → S2 prefix only · Separated by [-1]"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "S1 zero seed → S2 prefix only · Told apart by [-1]"))
         onNodeWithContentDescription("Pair 2").performScrollTo()
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "S2 prefix only → S3 Kadane · Not separated yet · On the Bench"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "S2 prefix only → S3 Kadane · Not told apart yet · In Solve"))
             .performClick()
 
         assertEquals(listOf<LineageUiEvent>(LineageUiEvent.PairSelected(1)), events)
@@ -134,9 +139,11 @@ class BoutLineageScreenUiTest {
         )
         val events = bench(state)
 
-        onNodeWithContentDescription("Lineage")
+        onNodeWithContentDescription("Version History")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Pair S2 prefix only → S3 Kadane"))
-        onNodeWithText("Open Lineage").performClick()
+        // The version ladder is one tap away in the ⋯ menu (and from the pair strip itself).
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("View Version Ladder").performClick()
 
         assertEquals(listOf<BenchUiEvent>(BenchUiEvent.OpenLineage), events)
     }

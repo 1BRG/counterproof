@@ -54,6 +54,7 @@ import dev.counterproof.app.presentation.screens.telemetry.TelemetryScreen
 import dev.counterproof.app.presentation.screens.telemetry.TelemetryViewModel
 import dev.counterproof.app.presentation.screens.tunnel.TunnelScreen
 import dev.counterproof.app.presentation.screens.tunnel.TunnelViewModel
+import dev.counterproof.app.presentation.theme.CounterproofTheme
 import dev.counterproof.app.root.AppGlobalUiState
 import dev.counterproof.app.util.IncomingCapsuleBus
 import dev.counterproof.app.util.UiMessage
@@ -74,12 +75,18 @@ private val noAnimationMetadata =
         NavDisplay.popTransitionSpec { noAnimationTransition } +
         NavDisplay.predictivePopTransitionSpec { noAnimationTransition }
 
+/**
+ * Phone Solve reclaims the 64 dp bottom bar: `BenchScreen` has its own `←` back chevron to Puzzles (and `Browse
+ * Puzzles` when nothing is open), so a phone user is never stranded. The Desktop / tablet rail stays.
+ */
+internal const val HIDE_BOTTOM_BAR_WHILE_SOLVING: Boolean = true
+
 // Top-level destinations, in nav-chrome order.
 private val TOP_LEVEL_ROUTES: Set<TopLevelScreenRoute> = TopLevelNavItems.mapTo(linkedSetOf()) { it.route }
 
 /**
  * The single nav host: owns the [Navigator], renders the current back stack via [NavDisplay], and frames it in the
- * [AdaptiveNavChrome] for [windowClass]. Starts on the Bench; there is no onboarding route.
+ * [AdaptiveNavChrome] for [windowClass] under [CounterproofTheme]. Starts on Solve; there is no onboarding route.
  */
 @Composable
 fun AppNavigation(windowClass: AppWindowClass) {
@@ -116,23 +123,29 @@ fun AppNavigation(windowClass: AppWindowClass) {
     val consent = koinViewModel<TelemetryConsentViewModel>()
 
     CompositionLocalProvider(LocalNavigator provides navigator, LocalModalSheetGate provides sheetGate) {
-        AdaptiveNavChrome(
-            windowClass = windowClass,
-            items = TopLevelNavItems,
-            selectedIndex = TopLevelNavItems.indexOfFirst { it.route == navigationState.topLevelRoute },
-            onSelect = { index -> navigator.switchToTab(TopLevelNavItems[index].route) },
-            // Pushed full-screen routes hide the Compact bottom bar; the rail stays.
-            showBar = navigationState.currentBackstack.lastOrNull() is TopLevelScreenRoute,
-        ) {
-            NavDisplay(
-                entries = navigationState.toDecoratedEntries(entryProvider),
-                onBack = { navigator.goBack() },
+        val top = navigationState.currentBackstack.lastOrNull()
+        CounterproofTheme {
+            AdaptiveNavChrome(
+                windowClass = windowClass,
+                items = TopLevelNavItems,
+                selectedIndex = TopLevelNavItems.indexOfFirst { it.route == navigationState.topLevelRoute },
+                onSelect = { index -> navigator.switchToTab(TopLevelNavItems[index].route) },
+                onOpenSettings = { if (navigationState.currentBackstack.lastOrNull() !is SettingsScreenRoute) navigator.navigate(SettingsScreenRoute) },
+                // Pushed full-screen routes hide the Compact bottom bar; the rail stays.
+                hideBottomBar = top !is TopLevelScreenRoute || (HIDE_BOTTOM_BAR_WHILE_SOLVING && top is BenchScreenRoute),
+                settingsSelected = top is SettingsScreenRoute,
+                showPhoneSettingsAction = top is LedgerScreenRoute || top is LabScreenRoute,
+            ) {
+                NavDisplay(
+                    entries = navigationState.toDecoratedEntries(entryProvider),
+                    onBack = { navigator.goBack() },
+                )
+            }
+            TelemetryConsentHost(
+                viewModel = consent,
+                allowed = navigationState.currentBackstack.lastOrNull() is TopLevelScreenRoute && !sheetGate.blocked,
             )
         }
-        TelemetryConsentHost(
-            viewModel = consent,
-            allowed = navigationState.currentBackstack.lastOrNull() is TopLevelScreenRoute && !sheetGate.blocked,
-        )
     }
 }
 
@@ -142,12 +155,21 @@ private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
     // ── Top-level (no animation when switching) ─────────────────────────────────
 
     entry<BenchScreenRoute>(metadata = noAnimationMetadata) {
-        BenchScreen(viewModel = koinViewModel<BenchViewModel>())
+        BenchScreen(
+            viewModel = koinViewModel<BenchViewModel>(),
+            onNavigateToPuzzles = { navigator.switchToTab(DocketScreenRoute) },
+            onStartRace = { caseId, proberId -> navigator.navigate(BoutScreenRoute(caseId, proberId)) },
+            onAskBugHunter = { caseId -> navigator.navigate(AgentRunScreenRoute(runId = "", caseId = caseId)) },
+        )
     }
 
     entry<DocketScreenRoute>(metadata = noAnimationMetadata) {
         val router = rememberInspectorRouter()
-        DocketScreen(viewModel = koinViewModel<DocketViewModel>(), onShowBench = { router.showBench() })
+        DocketScreen(
+            viewModel = koinViewModel<DocketViewModel>(),
+            onShowBench = { router.showBench() },
+            onStartBotRace = { caseId, proberId -> navigator.navigate(BoutScreenRoute(caseId, proberId)) },
+        )
     }
 
     entry<LedgerScreenRoute>(metadata = noAnimationMetadata) {

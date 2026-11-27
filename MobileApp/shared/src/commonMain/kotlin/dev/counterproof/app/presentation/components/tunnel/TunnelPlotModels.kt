@@ -30,7 +30,7 @@ data class TunnelPointUi(
     /** A cost trap (fuel, stack or heap): plotted hollow at the top edge. */
     val trapped: Boolean get() = SizeSweep.isCostTrap(trap)
 
-    /** "fuel limit", "stack limit" or "heap limit" for a cost trap; null otherwise. */
+    /** "step limit", "stack limit" or "heap limit" for a cost trap; null otherwise. */
     val trapLabel: String? get() = TunnelPlotMath.trapLabel(trap)
 }
 
@@ -110,13 +110,12 @@ data class TunnelHoverUi(
     /** The budget at [n], when the case has one. */
     val budgetAtN: Long? = null,
 ) {
-    /** "sorted-up · n = 64 · fuel 35,362 · steps 4,541 · fit n^2", with "· stack limit" for a trap. */
+    /** "Sorted ↑ · n = 64 · 35,362 steps · budget 24,576 (over) · fit n^2", with "· stack limit" for a trap (cost is always "steps" in prose). */
     val text: String
         get() = buildList {
             add(family)
             add("n = $n")
-            add(if (TunnelPlotMath.trapLabel(trap) != null) "fuel ≥ ${KotlinTestEmitter.formatCount(fuel)}" else "fuel ${KotlinTestEmitter.formatCount(fuel)}")
-            add("steps ${KotlinTestEmitter.formatCount(steps)}")
+            add(if (TunnelPlotMath.trapLabel(trap) != null) "≥ ${KotlinTestEmitter.formatCount(fuel)} steps" else "${KotlinTestEmitter.formatCount(fuel)} steps")
             TunnelPlotMath.trapLabel(trap)?.let { add(it) }
             budgetAtN?.let { add("budget ${KotlinTestEmitter.formatCount(it)}" + if (overBudget) " (over)" else "") }
             fitLabel?.let { add("fit $it") }
@@ -160,7 +159,7 @@ object TunnelPlotMath {
     private val LN_10 = ln(10.0)
 
     fun trapLabel(trap: TrapKind?): String? = when (trap) {
-        TrapKind.OutOfFuel -> "fuel limit"
+        TrapKind.OutOfFuel -> "step limit"
         TrapKind.StackOverflow -> "stack limit"
         TrapKind.HeapLimit -> "heap limit"
         else -> null

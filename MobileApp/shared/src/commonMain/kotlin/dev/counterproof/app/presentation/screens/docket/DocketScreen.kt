@@ -7,14 +7,21 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -27,72 +34,136 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.counterproof.app.designsystem.components.ScreenWithToolbar
-import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.designsystem.theme.CounterproofColors
+import dev.counterproof.app.engine.bots.EdgewalkerProber
+import dev.counterproof.app.engine.bots.GradientProber
+import dev.counterproof.app.engine.bots.SaboteurProber
+import dev.counterproof.app.engine.bots.ScatterProber
+import dev.counterproof.app.engine.casefile.ClaimKind
+import dev.counterproof.app.engine.casefile.LaneRole
 import dev.counterproof.app.generated.resources.Res
+import dev.counterproof.app.generated.resources.bot_with_rating
+import dev.counterproof.app.generated.resources.docket_bug_type
+import dev.counterproof.app.generated.resources.docket_clear
 import dev.counterproof.app.generated.resources.docket_clear_filters
-import dev.counterproof.app.generated.resources.docket_counts
+import dev.counterproof.app.generated.resources.docket_code_included
+import dev.counterproof.app.generated.resources.docket_code_state_hidden
+import dev.counterproof.app.generated.resources.docket_code_state_visible
 import dev.counterproof.app.generated.resources.docket_daily_badge
 import dev.counterproof.app.generated.resources.docket_daily_case
+import dev.counterproof.app.generated.resources.docket_difficulty
 import dev.counterproof.app.generated.resources.docket_empty
-import dev.counterproof.app.generated.resources.docket_filter_all_claims
 import dev.counterproof.app.generated.resources.docket_filter_all_families
-import dev.counterproof.app.generated.resources.docket_filter_all_states
 import dev.counterproof.app.generated.resources.docket_filter_open
 import dev.counterproof.app.generated.resources.docket_filter_solved
 import dev.counterproof.app.generated.resources.docket_installing
-import dev.counterproof.app.generated.resources.docket_lane_sealed
 import dev.counterproof.app.generated.resources.docket_lane_struck
 import dev.counterproof.app.generated.resources.docket_loading
-import dev.counterproof.app.generated.resources.docket_open_on_bench
+import dev.counterproof.app.generated.resources.docket_mode_all
 import dev.counterproof.app.generated.resources.docket_par
-import dev.counterproof.app.generated.resources.docket_preview_lanes
+import dev.counterproof.app.generated.resources.docket_preview_description
 import dev.counterproof.app.generated.resources.docket_preview_loading
 import dev.counterproof.app.generated.resources.docket_preview_none
-import dev.counterproof.app.generated.resources.docket_resilience
+import dev.counterproof.app.generated.resources.docket_puzzle_cd
+import dev.counterproof.app.generated.resources.docket_race_bot
+import dev.counterproof.app.generated.resources.docket_race_hint
+import dev.counterproof.app.generated.resources.docket_solved_badge
+import dev.counterproof.app.generated.resources.docket_solved_count
+import dev.counterproof.app.generated.resources.docket_solved_plain
 import dev.counterproof.app.generated.resources.docket_sort_corpus
+import dev.counterproof.app.generated.resources.docket_sort_menu_asc
+import dev.counterproof.app.generated.resources.docket_sort_menu_default
+import dev.counterproof.app.generated.resources.docket_sort_menu_desc
 import dev.counterproof.app.generated.resources.docket_sort_resilience_asc
 import dev.counterproof.app.generated.resources.docket_sort_resilience_desc
+import dev.counterproof.app.generated.resources.docket_start_puzzle
+import dev.counterproof.app.generated.resources.docket_status
+import dev.counterproof.app.generated.resources.docket_status_all
 import dev.counterproof.app.generated.resources.docket_status_open
 import dev.counterproof.app.generated.resources.docket_status_solved
-import dev.counterproof.app.generated.resources.docket_status_solved_best
+import dev.counterproof.app.generated.resources.docket_what_it_should_do
+import dev.counterproof.app.generated.resources.menu_race
+import dev.counterproof.app.generated.resources.mode_compare_pill
+import dev.counterproof.app.generated.resources.mode_find_bug
+import dev.counterproof.app.generated.resources.mode_stress
+import dev.counterproof.app.generated.resources.mode_versions_pill
+import dev.counterproof.app.generated.resources.option_letter
+import dev.counterproof.app.generated.resources.solve_buggy_code
+import dev.counterproof.app.generated.resources.solve_expected
+import dev.counterproof.app.generated.resources.solve_option_hidden
 import dev.counterproof.app.generated.resources.title_screen_docket
-import dev.counterproof.app.presentation.components.common.MonoText
+import dev.counterproof.app.presentation.components.studio.AccentCard
+import dev.counterproof.app.presentation.components.studio.ColumnDivider
+import dev.counterproof.app.presentation.components.studio.FilterPill
+import dev.counterproof.app.presentation.components.studio.MetaPill
+import dev.counterproof.app.presentation.components.studio.Overline
+import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
+import dev.counterproof.app.presentation.components.studio.StatusDot
+import dev.counterproof.app.presentation.components.studio.TonalPillButton
+import dev.counterproof.app.presentation.components.studio.dividerTop
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
-import dev.counterproof.app.presentation.theme.BenchTokens
-import dev.counterproof.app.presentation.theme.LaneColors
-import dev.counterproof.app.presentation.theme.MonoType
+import dev.counterproof.app.presentation.screens.bench.DEFAULT_RACE_PROBER
+import dev.counterproof.app.presentation.screens.bench.modeName
+import dev.counterproof.app.presentation.screens.bench.versionLabel
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
+import dev.counterproof.app.presentation.theme.CounterproofTokens
+import dev.counterproof.app.presentation.theme.CounterproofTypography
+import dev.counterproof.app.presentation.theme.ModeAccents
 import dev.counterproof.app.util.StoreDevice
 import dev.counterproof.app.util.StoreScreenshot
 import org.jetbrains.compose.resources.stringResource
 
-/** The Docket tab: collects [DocketEffect.ShowBench] (a case was opened) and calls [onShowBench]. */
+/** One of the four local deterministic bots a Match vs Bot can be played against. */
+data class RaceBotUi(val id: String, val name: String, val rating: Int)
+
+/** The bundled bot roster, weakest first (ids and ratings mirror `engine/bots`). */
+object RaceBots {
+    val all: List<RaceBotUi> = listOf(
+        RaceBotUi(ScatterProber.ID, "Scatter", 800),
+        RaceBotUi(EdgewalkerProber.ID, "Edgewalker", 1150),
+        RaceBotUi(SaboteurProber.ID, "Saboteur", 1300),
+        RaceBotUi(GradientProber.ID, "Gradient", 1500),
+    )
+}
+
+/**
+ * The Puzzles tab: collects [DocketEffect.ShowBench] (a puzzle was opened) and calls [onShowBench]. [onStartBotRace]
+ * starts a Match vs Bot against a local bot from the Desktop preview pane.
+ */
 @Composable
 fun DocketScreen(
     viewModel: DocketViewModel,
     onShowBench: () -> Unit,
     modifier: Modifier = Modifier,
+    onStartBotRace: (caseId: String, proberId: String) -> Unit = { _, _ -> },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val showBench by rememberUpdatedState(onShowBench)
@@ -108,14 +179,15 @@ fun DocketScreen(
         onUiEvent = viewModel::onUiEvent,
         windowClass = LocalAppWindowClass.current,
         modifier = modifier.fillMaxSize(),
+        onStartBotRace = onStartBotRace,
     )
 }
 
 /**
- * Pure overload for `@Preview`, store screenshots and headless UI tests (blueprint Section 1.3): Compact is the Daily
- * Case, filters and a single-column list; Medium the same over a two-column grid; Expanded the grid beside a persistent
- * preview pane. Off Expanded a tap opens the case on the Bench; on Expanded it previews it, and the pane's
- * "Open on Bench" opens it.
+ * Pure overload for `@Preview`, store screenshots and headless UI tests: the North Star Puzzles library. Compact is
+ * the header, Daily Puzzle, the compact filter bar and a single-column list; Medium the same over a two-column grid;
+ * Expanded the catalog (~62%) beside a persistent preview pane (~38%) with `Start Puzzle` and the Match vs Bot picker.
+ * Off Expanded a tap opens the puzzle; on Expanded it previews it.
  */
 @Composable
 fun DocketScreen(
@@ -123,31 +195,38 @@ fun DocketScreen(
     onUiEvent: (DocketUiEvent) -> Unit,
     windowClass: AppWindowClass,
     modifier: Modifier = Modifier,
+    onStartBotRace: (caseId: String, proberId: String) -> Unit = { _, _ -> },
 ) {
-    ScreenWithToolbar(modifier = modifier, title = stringResource(Res.string.title_screen_docket)) {
-        val onCase: (String) -> Unit = when (windowClass) {
-            AppWindowClass.Expanded -> { id -> onUiEvent(DocketUiEvent.CaseSelected(id)) }
-            else -> { id -> onUiEvent(DocketUiEvent.CaseOpened(id)) }
-        }
-        val content = Modifier.fillMaxSize()
+    val onCase: (String) -> Unit = when (windowClass) {
+        AppWindowClass.Expanded -> { id -> onUiEvent(DocketUiEvent.CaseSelected(id)) }
+        else -> { id -> onUiEvent(DocketUiEvent.CaseOpened(id)) }
+    }
+    Box(
+        modifier
+            .fillMaxSize()
+            .background(CounterproofColors.bgCanvas)
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+    ) {
         when (windowClass) {
             AppWindowClass.Compact -> LazyColumn(
-                content,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                item(key = "header") { DocketHeader(uiState, onUiEvent, onCase) }
+                item(key = "header") { DocketHeader(uiState, onUiEvent, onCase, windowClass) }
                 listBody(uiState, onUiEvent, onCase)
             }
 
-            AppWindowClass.Medium -> DocketGrid(uiState, onUiEvent, onCase, content)
+            AppWindowClass.Medium -> DocketGrid(uiState, onUiEvent, onCase, windowClass, Modifier.fillMaxSize())
 
-            AppWindowClass.Expanded -> Row(content, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                DocketGrid(uiState, onUiEvent, onCase, Modifier.weight(0.6f).fillMaxHeight())
-                CasePreviewPane(
+            AppWindowClass.Expanded -> Row(Modifier.fillMaxSize()) {
+                DocketGrid(uiState, onUiEvent, onCase, windowClass, Modifier.weight(0.62f).fillMaxHeight())
+                ColumnDivider()
+                PreviewPane(
                     uiState.preview,
                     onOpen = { onUiEvent(DocketUiEvent.CaseOpened(it)) },
-                    modifier = Modifier.weight(0.4f).fillMaxHeight().padding(top = 8.dp, end = 12.dp, bottom = 8.dp),
+                    onStartBotRace = onStartBotRace,
+                    modifier = Modifier.weight(0.38f).fillMaxHeight(),
                 )
             }
         }
@@ -155,16 +234,22 @@ fun DocketScreen(
 }
 
 @Composable
-private fun DocketGrid(uiState: DocketUiState, onUiEvent: (DocketUiEvent) -> Unit, onCase: (String) -> Unit, modifier: Modifier) {
+private fun DocketGrid(
+    uiState: DocketUiState,
+    onUiEvent: (DocketUiEvent) -> Unit,
+    onCase: (String) -> Unit,
+    windowClass: AppWindowClass,
+    modifier: Modifier,
+) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = 28.dp, vertical = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(key = "header", span = { GridItemSpan(maxLineSpan) }) { DocketHeader(uiState, onUiEvent, onCase) }
-        gridBody(uiState, onUiEvent, onCase)
+        item(key = "header", span = { GridItemSpan(maxLineSpan) }) { DocketHeader(uiState, onUiEvent, onCase, windowClass) }
+        gridBody(uiState, onUiEvent, onCase, highlightSelection = windowClass == AppWindowClass.Expanded)
     }
 }
 
@@ -174,278 +259,482 @@ private fun LazyListScope.listBody(uiState: DocketUiState, onUiEvent: (DocketUiE
         return
     }
     items(uiState.cases, key = { it.id }) { case ->
-        CaseCard(case, selected = false, onClick = { onCase(case.id) })
+        PuzzleCard(case, selected = false, onClick = { onCase(case.id) })
     }
 }
 
-private fun LazyGridScope.gridBody(uiState: DocketUiState, onUiEvent: (DocketUiEvent) -> Unit, onCase: (String) -> Unit) {
+private fun LazyGridScope.gridBody(uiState: DocketUiState, onUiEvent: (DocketUiEvent) -> Unit, onCase: (String) -> Unit, highlightSelection: Boolean) {
     if (uiState.loading || uiState.isEmpty) {
         item(key = "empty", span = { GridItemSpan(maxLineSpan) }) { EmptyNote(uiState, onUiEvent) }
         return
     }
     items(uiState.cases, key = { it.id }) { case ->
-        CaseCard(case, selected = case.id == uiState.selectedCaseId, onClick = { onCase(case.id) })
+        PuzzleCard(case, selected = highlightSelection && case.id == uiState.selectedCaseId, onClick = { onCase(case.id) })
     }
 }
 
-/** Daily Case banner, counts and the filter rows. */
+/** Title and solved counter, the Daily Puzzle spotlight and the compact filter bar. */
 @Composable
-private fun DocketHeader(uiState: DocketUiState, onUiEvent: (DocketUiEvent) -> Unit, onCase: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        uiState.daily?.let { DailyBanner(it, onClick = { onCase(it.id) }) }
-        if (!uiState.loading && uiState.totalCount > 0) {
-            MonoText(
-                stringResource(Res.string.docket_counts, uiState.solvedCount, uiState.totalCount, uiState.cases.size),
-                style = MonoType.caption,
-                maxLines = 1,
+private fun DocketHeader(uiState: DocketUiState, onUiEvent: (DocketUiEvent) -> Unit, onCase: (String) -> Unit, windowClass: AppWindowClass) {
+    val compact = windowClass == AppWindowClass.Compact
+    Column(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(Res.string.title_screen_docket),
+                style = if (compact) CounterproofTypography.titlePhone else CounterproofTypography.titleDesktop.copy(fontSize = 28.sp, lineHeight = 32.sp),
+                color = CounterproofColors.textPrimary,
+                modifier = Modifier.weight(1f),
             )
+            if (!uiState.loading && uiState.totalCount > 0) {
+                Text(
+                    stringResource(Res.string.docket_solved_count, uiState.solvedCount, uiState.totalCount),
+                    style = CounterproofTypography.uiCaption,
+                    color = CounterproofColors.textMuted,
+                    maxLines = 1,
+                )
+            }
         }
-        Filters(uiState, onUiEvent)
+        uiState.daily?.let { daily ->
+            val par = uiState.preview?.takeIf { it.case.id == daily.id }?.parProbes
+            DailyCard(daily, par, selected = !compact && windowClass == AppWindowClass.Expanded && uiState.selectedCaseId == daily.id, onClick = { onCase(daily.id) })
+        }
+        FilterBar(uiState, onUiEvent, compact)
     }
 }
 
 @Composable
-private fun DailyBanner(case: DocketCaseUi, onClick: () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(BenchTokens.SurfaceRaised, RoundedCornerShape(12.dp))
-            .border(1.dp, BenchTokens.GaugeFill.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+private fun DailyCard(case: DocketCaseUi, par: Int?, selected: Boolean, onClick: () -> Unit) {
+    val description = stringResource(Res.string.docket_daily_case)
+    val subtitle = listOfNotNull(stringResource(Res.string.docket_difficulty, case.resilience), par?.let { stringResource(Res.string.docket_par, it) }).joinToString(" · ")
+    AccentCard(
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {
-                contentDescription = "Daily Case"
+                contentDescription = description
                 stateDescription = case.title
-            }
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+                this.selected = selected
+            },
+        accent = ModeAccents.Amber,
+        fill = if (selected) CounterproofColors.bgSelected else CounterproofColors.bgSurface,
+        contentPadding = PaddingValues(start = 14.dp, top = 14.dp, end = 18.dp, bottom = 16.dp),
+        border = ModeAccents.tint(ModeAccents.Amber, 0.22f),
+        wash = ModeAccents.tint(ModeAccents.Amber, 0.10f),
     ) {
-        MonoText(stringResource(Res.string.docket_daily_case).uppercase(), style = MonoType.caption, maxLines = 1)
-        Text(case.title, style = MonoType.code.copy(color = BenchTokens.TextPrimary), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        MonoText("${case.claimLabel} · ${case.familyLabel}", style = MonoType.caption, maxLines = 1)
-        MonoText(
-            stringResource(Res.string.docket_resilience, case.resilience, case.resilienceBand) + " · " + statusText(case),
-            style = MonoType.caption,
-            maxLines = 1,
-        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MetaPill(stringResource(Res.string.docket_daily_badge), fill = CounterproofColors.warningTint, ink = CounterproofColors.warning, height = 22.dp)
+            Text(modeAndFamily(case), style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(statusWord(case), style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary, maxLines = 1)
+        }
+        Text(case.title, style = CounterproofTypography.titlePhone, color = CounterproofColors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(subtitle, style = CounterproofTypography.uiBody, color = CounterproofColors.textSecondary, maxLines = 1)
+    }
+}
+
+/** One borderless row of mode pills and, right-aligned (wrapping on phones), the Bug Type / Status / Sort dropdowns. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FilterBar(uiState: DocketUiState, onUiEvent: (DocketUiEvent) -> Unit, compact: Boolean) {
+    val modes: @Composable () -> Unit = {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            ClaimFilter.entries.forEach { claim ->
+                FilterPill(claimFilterLabel(claim), uiState.filter.claim == claim, onClick = { onUiEvent(DocketUiEvent.ClaimFilterChanged(claim)) })
+            }
+        }
+    }
+    val dropdowns: @Composable () -> Unit = {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Dropdowns(uiState, onUiEvent)
+        }
+    }
+    if (compact) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) { modes() }
+            Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) { dropdowns() }
+        }
+    } else {
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            modes()
+            dropdowns()
+        }
     }
 }
 
 @Composable
-private fun Filters(uiState: DocketUiState, onUiEvent: (DocketUiEvent) -> Unit) {
+private fun Dropdowns(uiState: DocketUiState, onUiEvent: (DocketUiEvent) -> Unit) {
     val f = uiState.filter
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        ChipRow {
-            ClaimFilter.entries.forEach { claim ->
-                val label = if (claim == ClaimFilter.All) stringResource(Res.string.docket_filter_all_claims) else claim.name
-                Chip(label, f.claim == claim) { onUiEvent(DocketUiEvent.ClaimFilterChanged(claim)) }
-            }
+    val familyLabel = f.family?.let { id -> uiState.families.firstOrNull { it.id == id }?.label ?: id }
+    DropdownPill(
+        label = familyLabel ?: stringResource(Res.string.docket_bug_type),
+        active = familyLabel != null,
+        options = listOf<Pair<String, () -> Unit>>(stringResource(Res.string.docket_filter_all_families) to { onUiEvent(DocketUiEvent.FamilyFilterChanged(null)) }) +
+            uiState.families.map { option -> option.label to { onUiEvent(DocketUiEvent.FamilyFilterChanged(option.id)) } },
+    )
+    val statusLabel = when (f.status) {
+        StatusFilter.All -> stringResource(Res.string.docket_status)
+        StatusFilter.Open -> stringResource(Res.string.docket_filter_open)
+        StatusFilter.Solved -> stringResource(Res.string.docket_filter_solved)
+    }
+    DropdownPill(
+        label = statusLabel,
+        active = f.status != StatusFilter.All,
+        options = StatusFilter.entries.map { status ->
+            stringResource(
+                when (status) {
+                    StatusFilter.All -> Res.string.docket_status_all
+                    StatusFilter.Open -> Res.string.docket_filter_open
+                    StatusFilter.Solved -> Res.string.docket_filter_solved
+                },
+            ) to { onUiEvent(DocketUiEvent.StatusFilterChanged(status)) }
+        },
+    )
+    DropdownPill(
+        label = stringResource(
+            when (f.sort) {
+                DocketSort.Corpus -> Res.string.docket_sort_corpus
+                DocketSort.ResilienceAsc -> Res.string.docket_sort_resilience_asc
+                DocketSort.ResilienceDesc -> Res.string.docket_sort_resilience_desc
+            },
+        ),
+        active = f.sort != DocketSort.Corpus,
+        options = DocketSort.entries.map { sort ->
+            stringResource(
+                when (sort) {
+                    DocketSort.Corpus -> Res.string.docket_sort_menu_default
+                    DocketSort.ResilienceAsc -> Res.string.docket_sort_menu_asc
+                    DocketSort.ResilienceDesc -> Res.string.docket_sort_menu_desc
+                },
+            ) to { onUiEvent(DocketUiEvent.SortChanged(sort)) }
+        },
+    )
+    if (f.isFiltering) {
+        DropdownLikePill(stringResource(Res.string.docket_clear), onClick = { onUiEvent(DocketUiEvent.ClearFilters) })
+    }
+}
+
+/** A borderless `#25252C` pill: label in `textSecondary` (primary when a value is active) and a quiet `▾`. */
+@Composable
+private fun DropdownPill(label: String, active: Boolean, options: List<Pair<String, () -> Unit>>) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier
+                .height(CounterproofTokens.PillHeightCompact)
+                .clip(CircleShape)
+                .background(CounterproofColors.bgElevated)
+                .clickable(role = Role.DropdownList) { open = true }
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, style = CounterproofTypography.uiBody, color = if (active) CounterproofColors.textPrimary else CounterproofColors.textSecondary, maxLines = 1)
+            Spacer(Modifier.width(6.dp))
+            Text("▾", style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary)
         }
-        ChipRow {
-            Chip(stringResource(Res.string.docket_filter_all_families), f.family == null) { onUiEvent(DocketUiEvent.FamilyFilterChanged(null)) }
-            uiState.families.forEach { option ->
-                Chip(option.label, f.family == option.id) { onUiEvent(DocketUiEvent.FamilyFilterChanged(option.id)) }
-            }
-        }
-        ChipRow {
-            StatusFilter.entries.forEach { status ->
-                val label = stringResource(
-                    when (status) {
-                        StatusFilter.All -> Res.string.docket_filter_all_states
-                        StatusFilter.Open -> Res.string.docket_filter_open
-                        StatusFilter.Solved -> Res.string.docket_filter_solved
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            shape = RoundedCornerShape(12.dp),
+            containerColor = CounterproofColors.bgElevated,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+        ) {
+            options.forEach { (text, action) ->
+                DropdownMenuItem(
+                    text = { Text(text, style = CounterproofTypography.uiBody, color = CounterproofColors.textPrimary) },
+                    onClick = {
+                        open = false
+                        action()
                     },
                 )
-                Chip(label, f.status == status) { onUiEvent(DocketUiEvent.StatusFilterChanged(status)) }
-            }
-            val sortLabel = stringResource(
-                when (f.sort) {
-                    DocketSort.Corpus -> Res.string.docket_sort_corpus
-                    DocketSort.ResilienceAsc -> Res.string.docket_sort_resilience_asc
-                    DocketSort.ResilienceDesc -> Res.string.docket_sort_resilience_desc
-                },
-            )
-            Chip(sortLabel, f.sort != DocketSort.Corpus) { onUiEvent(DocketUiEvent.SortChanged(f.sort.next)) }
-            if (f.isFiltering) {
-                Chip(stringResource(Res.string.docket_clear_filters), false) { onUiEvent(DocketUiEvent.ClearFilters) }
             }
         }
     }
 }
 
 @Composable
-private fun ChipRow(content: @Composable () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) { content() }
+private fun DropdownLikePill(label: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .height(CounterproofTokens.PillHeightCompact)
+            .clip(CircleShape)
+            .background(CounterproofColors.bgHover)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = CounterproofTypography.uiBody, color = CounterproofColors.textPrimary, maxLines = 1)
+    }
 }
 
 @Composable
-private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label, style = MonoType.value, maxLines = 1) },
-        colors = FilterChipDefaults.filterChipColors(
-            containerColor = Color.Transparent,
-            labelColor = BenchTokens.TextPrimary,
-            selectedContainerColor = BenchTokens.GaugeFill,
-            selectedLabelColor = BenchTokens.Surface,
-        ),
-    )
-}
-
-@Composable
-private fun CaseCard(case: DocketCaseUi, selected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
+private fun PuzzleCard(case: DocketCaseUi, selected: Boolean, onClick: () -> Unit) {
+    val description = stringResource(Res.string.docket_puzzle_cd, case.title)
+    val solvedWord = stringResource(Res.string.docket_status_solved)
+    val unsolvedWord = stringResource(Res.string.docket_status_open)
     Column(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = BenchTokens.MinTouch)
-            .background(BenchTokens.SurfaceRaised, shape)
-            .border(1.dp, if (selected) BenchTokens.GaugeFill.copy(alpha = 0.7f) else BenchTokens.Grid, shape)
-            .clickable(onClick = onClick)
+            .clip(RoundedCornerShape(CounterproofTokens.CardRadius))
+            .background(if (selected) CounterproofColors.bgSelected else CounterproofColors.bgSurface)
+            .border(1.dp, CounterproofColors.borderSubtle, RoundedCornerShape(CounterproofTokens.CardRadius))
+            .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {
-                contentDescription = "Case ${case.title}"
-                stateDescription = if (case.closed) "Solved" else "Unsolved"
+                contentDescription = description
+                stateDescription = if (case.closed) solvedWord else unsolvedWord
                 this.selected = selected
             }
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                case.title,
-                modifier = Modifier.weight(1f),
-                style = MonoType.value.copy(color = BenchTokens.TextPrimary),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (case.isDaily) Badge(stringResource(Res.string.docket_daily_badge))
+        Text(case.title, style = CounterproofTypography.titleCard, color = CounterproofColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ModeBadge(case.claim)
+            Text(case.familyLabel, style = CounterproofTypography.uiBody, color = CounterproofColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        MonoText("${case.claimLabel} · ${case.familyLabel}", style = MonoType.caption, maxLines = 1)
-        MonoText(stringResource(Res.string.docket_resilience, case.resilience, case.resilienceBand), style = MonoType.caption, maxLines = 1)
-        MonoText(
-            statusText(case),
-            style = MonoType.caption.copy(color = if (case.closed) BenchTokens.TextPrimary else BenchTokens.TextMuted),
-            maxLines = 1,
-        )
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth().heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            DifficultyBadge(case.resilience)
+            Spacer(Modifier.weight(1f))
+            if (case.closed) {
+                val text = case.bestEfficiency?.let { stringResource(Res.string.docket_solved_badge, it) } ?: stringResource(Res.string.docket_solved_plain)
+                MetaPill(text, fill = CounterproofColors.solvedTint, ink = CounterproofColors.solved, height = 24.dp)
+            } else {
+                Text(unsolvedWord, style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary, maxLines = 1)
+            }
+        }
     }
-}
-
-@Composable
-private fun Badge(text: String) {
-    MonoText(
-        text,
-        modifier = Modifier.background(BenchTokens.Grid, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
-        style = MonoType.caption.copy(color = BenchTokens.TextPrimary),
-        maxLines = 1,
-    )
-}
-
-@Composable
-private fun statusText(case: DocketCaseUi): String = when {
-    !case.closed -> stringResource(Res.string.docket_status_open)
-    case.bestEfficiency != null -> stringResource(Res.string.docket_status_solved_best, case.bestEfficiency)
-    else -> stringResource(Res.string.docket_status_solved)
 }
 
 @Composable
 private fun EmptyNote(uiState: DocketUiState, onUiEvent: (DocketUiEvent) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         val text = when {
             uiState.loading -> stringResource(Res.string.docket_loading)
             uiState.totalCount == 0 -> stringResource(Res.string.docket_installing)
             else -> stringResource(Res.string.docket_empty)
         }
-        MonoText(text, style = MonoType.caption.copy(color = BenchTokens.TextPrimary))
+        Text(text, style = CounterproofTypography.uiBody, color = CounterproofColors.textSecondary)
         if (!uiState.loading && uiState.totalCount > 0 && uiState.filter.isFiltering) {
-            Chip(stringResource(Res.string.docket_clear_filters), false) { onUiEvent(DocketUiEvent.ClearFilters) }
+            TonalPillButton(stringResource(Res.string.docket_clear_filters), onClick = { onUiEvent(DocketUiEvent.ClearFilters) }, height = 40.dp)
         }
     }
 }
 
-/** The Expanded preview pane: statement, lanes with sealed badges, par, Resilience, solved state and Open on Bench. */
+/** The Expanded preview pane: mode, title, stat pills, spec, included code, `Start Puzzle` and the Match vs Bot picker. */
 @Composable
-private fun CasePreviewPane(preview: DocketPreviewUi?, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun PreviewPane(
+    preview: DocketPreviewUi?,
+    onOpen: (String) -> Unit,
+    onStartBotRace: (caseId: String, proberId: String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val description = stringResource(Res.string.docket_preview_description)
     Column(
         modifier
-            .background(BenchTokens.SurfaceRaised, RoundedCornerShape(12.dp))
-            .semantics { contentDescription = "Case preview" }
+            .semantics { contentDescription = description }
             .verticalScroll(rememberScrollState())
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 28.dp, vertical = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (preview == null) {
-            MonoText(stringResource(Res.string.docket_preview_none), style = MonoType.caption)
+            Text(stringResource(Res.string.docket_preview_none), style = CounterproofTypography.uiBody, color = CounterproofColors.textMuted)
             return@Column
         }
         val case = preview.case
-        Text(case.title, style = MonoType.code.copy(color = BenchTokens.TextPrimary))
-        MonoText("${case.claimLabel} · ${case.familyLabel}", style = MonoType.caption)
-        MonoText(stringResource(Res.string.docket_resilience, case.resilience, case.resilienceBand), style = MonoType.value)
-        MonoText(statusText(case), style = MonoType.caption.copy(color = if (case.closed) BenchTokens.TextPrimary else BenchTokens.TextMuted))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (case.isDaily) MetaPill(stringResource(Res.string.docket_daily_badge), fill = CounterproofColors.warningTint, ink = CounterproofColors.warning, height = 22.dp)
+            Text(modeAndFamily(case), style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary, maxLines = 1)
+        }
+        Text(case.title, style = CounterproofTypography.titleDesktop.copy(fontSize = 28.sp, lineHeight = 32.sp), color = CounterproofColors.textPrimary)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DifficultyBadge(case.resilience, height = 30.dp)
+            preview.parProbes?.let { MetaPill(stringResource(Res.string.docket_par, it), ink = CounterproofColors.textPrimary, height = 30.dp) }
+            MetaPill(statusWord(case), ink = if (case.closed) CounterproofColors.solved else CounterproofColors.textSecondary, height = 30.dp)
+        }
         if (preview.loading) {
-            MonoText(stringResource(Res.string.docket_preview_loading), style = MonoType.caption)
+            Text(stringResource(Res.string.docket_preview_loading), style = CounterproofTypography.uiBody, color = CounterproofColors.textMuted)
         } else {
             if (preview.statement.isNotEmpty()) {
-                Text(preview.statement, style = MonoType.code.copy(color = BenchTokens.TextPrimary))
+                Spacer(Modifier.height(4.dp))
+                Overline(stringResource(Res.string.docket_what_it_should_do))
+                Text(preview.statement, style = CounterproofTypography.bodySpecDesktop, color = CounterproofColors.textPrimary)
             }
-            preview.parProbes?.let { MonoText(stringResource(Res.string.docket_par, it), style = MonoType.caption) }
             if (preview.lanes.isNotEmpty()) {
-                MonoText(stringResource(Res.string.docket_preview_lanes), style = MonoType.caption)
-                preview.lanes.forEachIndexed { i, lane -> LaneRow(i, lane) }
+                Spacer(Modifier.height(4.dp))
+                Overline(stringResource(Res.string.docket_code_included))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    preview.lanes.forEachIndexed { i, lane -> CodeRow(i, lane, case.claim, solved = case.closed) }
+                }
             }
         }
-        Box(Modifier.padding(top = 4.dp)) {
-            Button(
-                onClick = { onOpen(case.id) },
-                modifier = Modifier.heightIn(min = BenchTokens.MinTouch),
-                colors = ButtonDefaults.buttonColors(containerColor = BenchTokens.GaugeFill, contentColor = BenchTokens.Surface),
-            ) {
-                Text(stringResource(Res.string.docket_open_on_bench), style = MonoType.value, color = BenchTokens.Surface)
-            }
-        }
+        Spacer(Modifier.height(4.dp))
+        PrimaryPillButton(
+            stringResource(Res.string.docket_start_puzzle),
+            onClick = { onOpen(case.id) },
+            modifier = Modifier.fillMaxWidth(),
+            height = 46.dp,
+        )
+        if (case.claim != ClaimKind.ARBITRATE) RaceSection(case.id, onStartBotRace)
     }
 }
 
+/**
+ * One included piece of code: a coloured dot, its name, and whether it is visible, hidden until solved or ruled out.
+ * A [solved] puzzle has unlocked its hidden code (Expected), so it reads Visible with no lock.
+ */
 @Composable
-private fun LaneRow(index: Int, lane: DocketLaneUi) {
-    val tags = buildList {
-        if (lane.sealed) add(stringResource(Res.string.docket_lane_sealed))
-        if (lane.struck) add(stringResource(Res.string.docket_lane_struck))
+private fun CodeRow(index: Int, lane: DocketLaneUi, claim: ClaimKind, solved: Boolean) {
+    val name = codeName(index, lane, claim)
+    val locked = lane.sealed && !solved
+    val shown = if (locked) stringResource(Res.string.solve_option_hidden, name) else name
+    val state = when {
+        lane.struck -> stringResource(Res.string.docket_lane_struck)
+        locked -> stringResource(Res.string.docket_code_state_hidden)
+        else -> stringResource(Res.string.docket_code_state_visible)
     }
     Row(
         Modifier
             .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(CounterproofColors.bgElevated)
             .semantics(mergeDescendants = true) {
-                contentDescription = "Lane ${lane.label}"
-                stateDescription = if (lane.sealed) "Sealed" else "Open"
-            },
+                contentDescription = "Code $name"
+                stateDescription = state
+            }
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        val color = if (lane.struck) LaneColors.struck(index) else LaneColors.of(index)
-        Box(Modifier.size(8.dp).background(color, CircleShape))
-        MonoText(lane.label, style = MonoType.value, maxLines = 1)
-        MonoText(lane.role.name.lowercase().replaceFirstChar { it.uppercase() }, style = MonoType.caption, maxLines = 1)
-        tags.forEach { Badge(it) }
+        val dot = when {
+            lane.struck -> CounterproofColors.textSecondary
+            lane.sealed || lane.role == LaneRole.REFERENCE -> CounterproofColors.expectedAccent
+            else -> CounterproofColors.buggyAccent
+        }
+        StatusDot(dot)
+        Text(
+            shown,
+            style = CounterproofTypography.uiBody.copy(textDecoration = if (lane.struck) TextDecoration.LineThrough else null),
+            color = if (lane.struck) CounterproofColors.textSecondary else CounterproofColors.textPrimary,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(state, style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary, maxLines = 1)
     }
 }
+
+/** `Match vs Bot`: the four local bots as a 2×2 grid of pills and a tonal `Play <bot>` (turn-based). */
+@Composable
+private fun RaceSection(caseId: String, onStartBotRace: (caseId: String, proberId: String) -> Unit) {
+    var selectedId by rememberSaveable { mutableStateOf(DEFAULT_RACE_PROBER) }
+    val selected = RaceBots.all.firstOrNull { it.id == selectedId } ?: RaceBots.all[1]
+    Column(
+        Modifier.fillMaxWidth().padding(top = 8.dp).dividerTop().padding(top = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(Res.string.menu_race), style = CounterproofTypography.uiLabel.copy(fontSize = 14.sp), color = CounterproofColors.textPrimary)
+            Text(stringResource(Res.string.docket_race_hint), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
+        }
+        RaceBots.all.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { bot -> BotPill(bot, bot.id == selected.id, Modifier.weight(1f)) { selectedId = bot.id } }
+            }
+        }
+        TonalPillButton(
+            stringResource(Res.string.docket_race_bot, selected.name),
+            onClick = { onStartBotRace(caseId, selected.id) },
+            modifier = Modifier.fillMaxWidth(),
+            height = 44.dp,
+        )
+    }
+}
+
+@Composable
+private fun BotPill(bot: RaceBotUi, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .height(42.dp)
+            .clip(CircleShape)
+            .background(if (selected) CounterproofColors.bgHover else CounterproofColors.bgElevated)
+            .then(if (selected) Modifier.border(CounterproofTokens.SelectionRing, CounterproofColors.buggyAccent, CircleShape) else Modifier)
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .semantics { this.selected = selected },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(stringResource(Res.string.bot_with_rating, bot.name, bot.rating), style = CounterproofTypography.uiBody, color = CounterproofColors.textPrimary, maxLines = 1)
+    }
+}
+
+@Composable
+private fun codeName(index: Int, lane: DocketLaneUi, claim: ClaimKind): String = when {
+    lane.role == LaneRole.SUSPECT -> stringResource(Res.string.solve_buggy_code)
+    lane.role == LaneRole.REFERENCE -> stringResource(Res.string.solve_expected)
+    lane.role == LaneRole.REVISION || claim == ClaimKind.LINEAGE -> versionLabel(index)
+    else -> stringResource(Res.string.option_letter, ('A' + index).toString())
+}
+
+@Composable
+private fun claimFilterLabel(claim: ClaimFilter): String = stringResource(
+    when (claim) {
+        ClaimFilter.All -> Res.string.docket_mode_all
+        ClaimFilter.Refute -> Res.string.mode_find_bug
+        ClaimFilter.Arbitrate -> Res.string.mode_compare_pill
+        ClaimFilter.Stress -> Res.string.mode_stress
+        ClaimFilter.Lineage -> Res.string.mode_versions_pill
+    },
+)
+
+/** The mode's locked accent: Find the Bug amber, Compare sky, Stress Test coral, Versions violet. */
+private fun modeAccent(claim: ClaimKind): Color = when (claim) {
+    ClaimKind.ARBITRATE -> ModeAccents.Sky
+    ClaimKind.STRESS -> ModeAccents.Coral
+    ClaimKind.LINEAGE -> ModeAccents.Violet
+    else -> ModeAccents.Amber
+}
+
+/** A tier-1 mode badge (`Find the Bug`, `Compare`, …) on a 14% tint of its mode accent. */
+@Composable
+private fun ModeBadge(claim: ClaimKind) {
+    val accent = modeAccent(claim)
+    MetaPill(stringResource(modeName(claim)), fill = ModeAccents.tint(accent), ink = accent, height = 22.dp)
+}
+
+/** The difficulty badge, banded: `< 950` mint, `950–1199` amber, `1200+` coral. */
+@Composable
+private fun DifficultyBadge(resilience: Int, height: Dp = 24.dp) {
+    val accent = ModeAccents.forDifficulty(resilience)
+    MetaPill(stringResource(Res.string.docket_difficulty, resilience), fill = ModeAccents.tint(accent, 0.12f), ink = accent, height = height)
+}
+
+/** `Find the Bug · Greedy`. */
+@Composable
+private fun modeAndFamily(case: DocketCaseUi): String = stringResource(modeName(case.claim)) + " · " + case.familyLabel
+
+@Composable
+private fun statusWord(case: DocketCaseUi): String = stringResource(if (case.closed) Res.string.docket_status_solved else Res.string.docket_status_open)
 
 @Preview
 @Composable
 private fun DocketScreenCompactPreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         DocketScreen(uiState = DocketPreviewData.docket, onUiEvent = {}, windowClass = AppWindowClass.Compact)
     }
 }
 
-@Preview(widthDp = 1280, heightDp = 800)
+@Preview(widthDp = 1376, heightDp = 900)
 @Composable
 private fun DocketScreenExpandedPreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         DocketScreen(uiState = DocketPreviewData.docket, onUiEvent = {}, windowClass = AppWindowClass.Expanded)
     }
 }
@@ -454,7 +743,7 @@ private fun DocketScreenExpandedPreview() {
 @StoreScreenshot(device = StoreDevice.PIXEL_PHONE, locale = "en", tag = "11-docket")
 @Composable
 private fun DocketStoreScreenshot_Phone_en() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         DocketScreen(uiState = DocketPreviewData.docket, onUiEvent = {}, windowClass = AppWindowClass.Compact)
     }
 }

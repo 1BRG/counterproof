@@ -31,9 +31,9 @@ data class DebriefRulingUi(
 
 /** A rating as the Debrief shows it: rounded, with its deviation and band. */
 data class DebriefRatingUi(val rating: Int, val deviation: Int, val band: String) {
-    /** Glicko-2 deviation above 110: shown as "1464?". */
+    /** Glicko-2 deviation above 110: shown with a separate `Provisional` pill (never a trailing `?`). */
     val provisional: Boolean get() = deviation > 110
-    val text: String get() = if (provisional) "$rating?" else "$rating"
+    val text: String get() = "$rating"
 }
 
 /** The Debrief of one session (blueprint Sections 1.2 step 7 and 7.1). */

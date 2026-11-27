@@ -95,7 +95,7 @@ class DistillViewModelTest {
         assertEquals(1, s.testCount)
         assertEquals(matrix.rows, s.candidateCount)
         assertEquals(e.a.suites.latestForCase(CASE).getOrThrow()?.id, s.suiteId)
-        assertEquals("1 of ${matrix.rows} tests selected · 2 of 2 obligations covered · 0 uncoverable", matrix.stateText)
+        assertEquals("1 of ${matrix.rows} tests selected · 2 of 2 checks covered · 0 not coverable", matrix.stateText)
     }
 
     @Test

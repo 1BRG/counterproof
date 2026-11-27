@@ -15,7 +15,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
-import dev.counterproof.app.designsystem.theme.AppTheme
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.screens.telemetry.TelemetryConsentContent
 import dev.counterproof.app.presentation.screens.telemetry.TelemetryConsentUiEvent
@@ -25,6 +24,7 @@ import dev.counterproof.app.presentation.screens.telemetry.TelemetryScreen
 import dev.counterproof.app.presentation.screens.telemetry.TelemetryTags
 import dev.counterproof.app.presentation.screens.telemetry.TelemetryUiEvent
 import dev.counterproof.app.presentation.screens.telemetry.TelemetryUiState
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -34,7 +34,7 @@ class TelemetryScreenUiTest {
     private fun ComposeUiTest.telemetry(state: TelemetryUiState, windowClass: AppWindowClass = AppWindowClass.Compact): MutableList<TelemetryUiEvent> {
         val events = mutableListOf<TelemetryUiEvent>()
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 TelemetryScreen(uiState = state, onUiEvent = { events += it }, windowClass = windowClass)
             }
         }
@@ -84,7 +84,7 @@ class TelemetryScreenUiTest {
         var events = mutableListOf<TelemetryUiEvent>()
         var state by mutableStateOf(TelemetryPreviewData.recording.copy(isDesktop = true))
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 TelemetryScreen(uiState = state, onUiEvent = { events += it }, windowClass = AppWindowClass.Expanded)
             }
         }
@@ -106,7 +106,7 @@ class TelemetryScreenUiTest {
         var events = mutableListOf<TelemetryUiEvent>()
         var state by mutableStateOf(TelemetryPreviewData.recording)
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 TelemetryScreen(uiState = state, onUiEvent = { events += it }, windowClass = AppWindowClass.Compact)
             }
         }
@@ -126,13 +126,13 @@ class TelemetryScreenUiTest {
     fun `the consent sheet shows the verbatim text and both choices`() = runComposeUiTest {
         val events = mutableListOf<TelemetryConsentUiEvent>()
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 TelemetryConsentContent(onUiEvent = { events += it })
             }
         }
         onNodeWithText(
-            "Counterproof can record how you probe: the inputs you build, timings, grades and rulings. It never records API keys or " +
-                "anything outside the app. Data stays on this device until you export it yourself. It supports a university thesis on falsification.",
+            "Counterproof can record how you solve: the inputs you build, timings, grades and votes. It never records API keys or " +
+                "anything outside the app. Data stays on this device until you export it yourself. It supports a university thesis on how people find bugs.",
         ).assertIsDisplayed()
         onNodeWithTag(TelemetryTags.CONSENT_ACCEPT).assertIsDisplayed()
         onNodeWithText("Record my sessions").assertIsDisplayed()

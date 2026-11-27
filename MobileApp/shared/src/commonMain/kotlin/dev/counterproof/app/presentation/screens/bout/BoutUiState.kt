@@ -1,6 +1,7 @@
 package dev.counterproof.app.presentation.screens.bout
 
 import dev.counterproof.app.domain.model.BoutWinner
+import dev.counterproof.app.presentation.screens.bench.BenchBusy
 import dev.counterproof.app.presentation.screens.bench.BenchUiEvent
 import dev.counterproof.app.presentation.screens.bench.BenchUiState
 
@@ -47,10 +48,16 @@ data class BoutUiState(
     /** The result is being stored and rated. */
     val concluding: Boolean = false,
 ) {
-    /** The race is on: loaded, not settled. */
+    /** The match is on: loaded, not settled. */
     val live: Boolean get() = !loading && error == null && result == null && !concluding
 
     val canForfeit: Boolean get() = live
+
+    /** The person's turn number: their next run while the match is live, their last run once it is settled. */
+    val turn: Int get() = (bench.history.size + if (live) 1 else 0).coerceAtLeast(1)
+
+    /** The match waits on the person (live, nothing running): the bot only moves after their Run. */
+    val yourTurn: Boolean get() = live && bench.busy == BenchBusy.Idle
 
     /** The Debrief of the person's session (only once the Bout is settled and a probe was committed). */
     val canOpenDebrief: Boolean get() = result != null && sessionId != null

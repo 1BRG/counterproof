@@ -84,11 +84,11 @@ class RulingsAndDistillUiTest {
         val events = rulings(RulingsPreviewData.touching, AppWindowClass.Compact)
 
         onNodeWithContentDescription("Fuzz status")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Fuzzing · 12,480 executions · 4,160/s · coverage 312 · 3 open"))
-        onNodeWithContentDescription("Ruling deck").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "3 open classes"))
-        onNodeWithContentDescription("Ruling card").assertIsDisplayed()
-        onNodeWithText("Pause fuzzing (F)").performClick()
-        onNodeWithText("Classes (4)").performClick()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Fuzzing · 4,160/s · 12,480 runs · 3 disagreements open"))
+        onNodeWithContentDescription("Vote deck").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "3 open classes"))
+        onNodeWithContentDescription("Vote card").assertIsDisplayed()
+        onNodeWithText("Pause").performClick()
+        onNodeWithText("All Cases").performClick()
         onRoot().performKeyInput { pressKey(Key.F) }
 
         assertEquals(listOf(RulingsUiEvent.ToggleFuzz, RulingsUiEvent.ViewSelected(RulingsView.Classes), RulingsUiEvent.ToggleFuzz), events)
@@ -100,7 +100,7 @@ class RulingsAndDistillUiTest {
 
         onNodeWithContentDescription("Class list").assertIsDisplayed()
         onNodeWithContentDescription("Class 3").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Open"))
-        onNodeWithContentDescription("Class 1").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Ruled · Kept block 1"))
+        onNodeWithContentDescription("Class 1").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Voted · Kept block 1"))
         onNodeWithContentDescription("Class 5").performClick()
         onNodeWithContentDescription("Class 1").performClick()
 
@@ -111,25 +111,25 @@ class RulingsAndDistillUiTest {
     fun `expanded rulings put the deck beside the class list with the lanes, and a button decides`() = runComposeUiTest {
         val events = rulings(RulingsPreviewData.touching, AppWindowClass.Expanded)
 
-        onNodeWithContentDescription("Ruling card").assertIsDisplayed()
+        onNodeWithContentDescription("Vote card").assertIsDisplayed()
         onNodeWithContentDescription("Class list").assertIsDisplayed()
-        onNodeWithText("Surviving").assertIsDisplayed()
-        onNodeWithText("Classes (4)").assertIsDisplayed()
-        onNodeWithText("Keep 1 (A)").performClick()
+        onNodeWithText("Still in").assertIsDisplayed()
+        onNodeWithText("ALL CASES · 4").assertIsDisplayed()
+        onNodeWithContentDescription("Block 1").performClick()
         waitForIdle()
 
         assertEquals(listOf<RulingsUiEvent>(RulingsUiEvent.Decide(3, ArbitrateDecision.Block(0))), events)
     }
 
     @Test
-    fun `a complete arbitration shows the survivors, the revealed truth, distill and reset`() = runComposeUiTest {
+    fun `a complete vote shows the options still in, the revealed answer key and reset, and the footer exports`() = runComposeUiTest {
         val events = rulings(RulingsPreviewData.complete, AppWindowClass.Expanded)
 
-        onNodeWithContentDescription("Arbitration complete").assertIsDisplayed()
-        onNodeWithText("Stored truth: L0, L1 correct", useUnmergedTree = true).assertExists()
-        onNodeWithText("2 of 2 rulings matched the truth", useUnmergedTree = true).assertExists()
-        onNodeWithContentDescription("Class 1").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Ruled · Kept block 1 · Matched the truth"))
-        onNode(hasText("Distill") and hasAnyAncestor(hasContentDescription("Arbitration complete"))).performClick()
+        onNodeWithContentDescription("Voting complete").assertIsDisplayed()
+        onNodeWithText("Answer key: Option A, Option B correct", useUnmergedTree = true).assertExists()
+        onNodeWithText("2 of 2 votes matched the answer key", useUnmergedTree = true).assertExists()
+        onNodeWithContentDescription("Class 1").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Voted · Kept block 1 · Matched the answer key"))
+        onNodeWithText("Export kotlin.test Suite").performClick()
         onNodeWithText("Reset").performClick()
 
         assertEquals(listOf(RulingsUiEvent.Distill, RulingsUiEvent.ResetArbitration), events)
@@ -152,7 +152,7 @@ class RulingsAndDistillUiTest {
         val matrix = DistillPreviewMatrix.merge
         setContent { AppTheme(isDarkMode = true) { Column { KillMatrixView(matrix, reduceMotion = true) } } }
 
-        assertEquals("4 of 6 tests selected · 9 of 9 obligations covered · 0 uncoverable", matrix.stateText)
+        assertEquals("4 of 6 tests selected · 9 of 9 checks covered · 0 not coverable", matrix.stateText)
         onNodeWithContentDescription("Kill matrix").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, matrix.stateText))
         assertTrue(onAllNodesWithTextCount("Showing") == 0, "nothing is cut off")
         onNodeWithText("Replay").performClick()
@@ -164,7 +164,7 @@ class RulingsAndDistillUiTest {
         val matrix = DistillPreviewMatrix.large
         setContent { AppTheme(isDarkMode = true) { Column { KillMatrixView(matrix, reduceMotion = false) } } }
 
-        onNodeWithText("Showing 40 of 55 tests and 60 of 80 obligations").assertIsDisplayed()
+        onNodeWithText("Showing 40 of 55 tests and 60 of 80 checks").assertIsDisplayed()
         onNodeWithContentDescription("Kill matrix").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, matrix.stateText))
     }
 
@@ -172,10 +172,10 @@ class RulingsAndDistillUiTest {
     fun `distill copies and saves, and a stored suite offers re-distill`() = runComposeUiTest {
         val events = distill(DistillPreviewData.stored.copy(reduceMotion = true), AppWindowClass.Compact)
 
-        onNodeWithText("4 tests from 6 candidates · 9 obligations · 0 uncoverable").assertIsDisplayed()
+        onNodeWithText("4 tests from 6 candidates · 9 checks · 0 not coverable").assertIsDisplayed()
         onNodeWithText("Copy").performClick()
         onNodeWithText("Save .kt").performClick()
-        onNodeWithText("Re-distill").performClick()
+        onNodeWithText("Export again").performClick()
         onNodeWithContentDescription("Kotlin test source").performScrollTo().assertIsDisplayed()
 
         assertEquals(listOf(DistillUiEvent.Copy, DistillUiEvent.SaveFile, DistillUiEvent.Redistill), events)
@@ -187,7 +187,7 @@ class RulingsAndDistillUiTest {
 
         onNodeWithContentDescription("Kill matrix").assertIsDisplayed()
         onNodeWithContentDescription("Kotlin test source").assertIsDisplayed()
-        onNodeWithText("Re-distill").assertDoesNotExist()
+        onNodeWithText("Export again").assertDoesNotExist()
     }
 
     @Test
@@ -203,7 +203,7 @@ class RulingsAndDistillUiTest {
         }
         waitForIdle()
 
-        onNodeWithText("Open Rulings").performClick()
+        onNodeWithText("Open Votes").performClick()
         onRoot().performKeyInput { pressKey(Key.F) }
         assertEquals(listOf(BenchUiEvent.OpenRulings(AppWindowClass.Compact), BenchUiEvent.ToggleFuzz(AppWindowClass.Compact)), events)
 
@@ -240,7 +240,7 @@ class RulingsAndDistillUiTest {
         waitForIdle()
 
         // Semantics actions: the narrow Inspector may lay the buttons out below the test window.
-        onNodeWithText("Neither, expected…").performSemanticsAction(SemanticsActions.OnClick)
+        onNodeWithText("Expected…").performSemanticsAction(SemanticsActions.OnClick)
         waitForIdle()
         onNodeWithTag(RULING_EXPECTED_TAG).requestFocus()
         waitForIdle()

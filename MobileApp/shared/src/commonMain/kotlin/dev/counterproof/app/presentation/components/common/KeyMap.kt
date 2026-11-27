@@ -37,6 +37,12 @@ sealed interface BenchKeyAction {
     data object Redo : BenchKeyAction
     data object ImportCapsule : BenchKeyAction
     data object ExportTelemetry : BenchKeyAction
+
+    /** Ctrl / Cmd + J: show or hide the Desktop bottom Trace drawer. */
+    data object ToggleDrawer : BenchKeyAction
+
+    /** Ctrl / Cmd + K: the quick-actions menu. */
+    data object QuickActions : BenchKeyAction
 }
 
 object BenchKeyMap {
@@ -49,6 +55,9 @@ object BenchKeyMap {
                 Key.Z -> if (shift) BenchKeyAction.Redo else BenchKeyAction.Undo
                 Key.O -> BenchKeyAction.ImportCapsule
                 Key.E -> BenchKeyAction.ExportTelemetry
+                Key.J -> BenchKeyAction.ToggleDrawer
+                Key.K -> BenchKeyAction.QuickActions
+                Key.Enter, Key.NumPadEnter -> BenchKeyAction.Run
                 else -> null
             }
         }

@@ -1,11 +1,16 @@
 package dev.counterproof.app.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -13,13 +18,15 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -30,115 +37,391 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
-import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.engine.casefile.LaneRole
+import dev.counterproof.app.presentation.components.bench.HintTips
 import dev.counterproof.app.presentation.components.bench.RunBar
 import dev.counterproof.app.presentation.components.bench.SourcePane
 import dev.counterproof.app.presentation.components.common.BenchKeyAction
 import dev.counterproof.app.presentation.components.common.BenchKeyMap
+import dev.counterproof.app.presentation.components.common.FaultFamilies
 import dev.counterproof.app.presentation.components.common.VisibleSource
+import dev.counterproof.app.presentation.components.replay.ForkableType
+import dev.counterproof.app.presentation.components.replay.TraceAction
+import dev.counterproof.app.presentation.components.replay.WatchLaneUi
+import dev.counterproof.app.presentation.components.replay.WatchPane
+import dev.counterproof.app.presentation.components.replay.WatchUi
+import dev.counterproof.app.presentation.components.replay.WatchVarUi
+import dev.counterproof.app.presentation.navigation.AdaptiveNavChrome
 import dev.counterproof.app.presentation.navigation.AppWindowClass
+import dev.counterproof.app.presentation.navigation.HIDE_BOTTOM_BAR_WHILE_SOLVING
+import dev.counterproof.app.presentation.navigation.NavChromeTags
+import dev.counterproof.app.presentation.navigation.TopLevelNavItems
 import dev.counterproof.app.presentation.screens.bench.BenchBusy
 import dev.counterproof.app.presentation.screens.bench.BenchPanel
 import dev.counterproof.app.presentation.screens.bench.BenchPreviewData
 import dev.counterproof.app.presentation.screens.bench.BenchScreen
 import dev.counterproof.app.presentation.screens.bench.BenchUiEvent
 import dev.counterproof.app.presentation.screens.bench.BenchUiState
+import dev.counterproof.app.presentation.screens.bench.InspectorTab
 import dev.counterproof.app.presentation.screens.bench.LaneUi
+import dev.counterproof.app.presentation.screens.bench.SOLVE_CTA_TAG
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The pure Bench overload rendered headlessly from [BenchPreviewData]: no Koin, no ViewModel, no device. */
+/** The pure Solve overload rendered headlessly from [BenchPreviewData]: no Koin, no ViewModel, no device. */
 @OptIn(ExperimentalTestApi::class)
 class BenchScreenUiTest {
-    private fun androidx.compose.ui.test.ComposeUiTest.bench(state: BenchUiState, windowClass: AppWindowClass = AppWindowClass.Compact): MutableList<BenchUiEvent> {
+    private class Host(initial: BenchUiState) {
+        var state by mutableStateOf(initial)
         val events = mutableListOf<BenchUiEvent>()
-        setContent {
-            AppTheme(isDarkMode = true) {
-                BenchScreen(uiState = state, onUiEvent = { events += it }, windowClass = windowClass)
-            }
-        }
-        return events
+        var toPuzzles = 0
+        var back = 0
     }
 
+    private fun androidx.compose.ui.test.ComposeUiTest.bench(
+        state: BenchUiState,
+        windowClass: AppWindowClass = AppWindowClass.Compact,
+        bout: Boolean = false,
+    ): Host {
+        val host = Host(state)
+        setContent {
+            CounterproofPreviewTheme {
+                BenchScreen(
+                    uiState = host.state,
+                    onUiEvent = { host.events += it },
+                    windowClass = windowClass,
+                    onBack = if (bout) ({ host.back++ }) else null,
+                    onNavigateToPuzzles = { host.toPuzzles++ },
+                )
+            }
+        }
+        return host
+    }
+
+    private fun androidx.compose.ui.test.ComposeUiTest.tab(text: String) = onNode(hasText(text) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+
     @Test
-    fun `the split fixture shows the minimal witness grade, verdict and a full gauge`() = runComposeUiTest {
+    fun `the split fixture shows the minimal input, a full closeness bar and Save Proof`() = runComposeUiTest {
         bench(BenchPreviewData.split)
 
         onNodeWithText("Longest increasing run").assertIsDisplayed()
-        onNodeWithContentDescription("Probe 4 · Minimal Witness").assertIsDisplayed()
-        onNodeWithContentDescription("Minimal Witness", useUnmergedTree = true).assertIsDisplayed()
-        onNodeWithText("Minimal witness stored · 2 to 2 elements", substring = true).assertIsDisplayed()
-        onNodeWithText("Minimal witness: [0, 0]", substring = true).assertIsDisplayed()
-        onNode(hasContentDescription("Proximity gauge"))
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Split · lanes part ways"))
+        onNodeWithText("Return the length of the longest strictly increasing run.").assertIsDisplayed()
+        onNode(hasContentDescription("Closeness"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Minimal input · [0, 0]"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, androidx.compose.ui.semantics.ProgressBarRangeInfo(1f, 0f..1f)))
         onNodeWithContentDescription("Structure builder for a").assert(
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2 elements: [0, 0]"),
         )
+        onNodeWithContentDescription("Tries · 4").assertExists()
+        onNodeWithText("Save Proof").assertIsDisplayed().assertIsEnabled()
+        onNodeWithContentDescription("Buggy: 2").assertIsDisplayed()
+        onNodeWithContentDescription("Expected: 1").assertIsDisplayed()
     }
 
     @Test
-    fun `run, history and panel controls emit their events`() = runComposeUiTest {
-        val events = bench(BenchPreviewData.split)
+    fun `run, tries and the code switcher emit their events`() = runComposeUiTest {
+        val host = bench(BenchPreviewData.gauge)
 
         onNodeWithText("Run").performClick()
-        onNodeWithContentDescription("Probe 2 · Advance").performClick()
-        onNodeWithText("Source").performClick()
+        onNodeWithContentDescription("Tries · 2").performClick()
+        onNodeWithContentDescription("Try 2 · Closer").performClick()
+        onNodeWithText("Expected").performClick()
 
-        assertEquals(
-            listOf(BenchUiEvent.RunPressed, BenchUiEvent.HistorySelected(2), BenchUiEvent.PanelSelected(BenchPanel.Source)),
-            events,
-        )
+        assertEquals(listOf<BenchUiEvent>(BenchUiEvent.RunPressed, BenchUiEvent.HistorySelected(2), BenchUiEvent.LaneSelected(1)), host.events)
+        // Choosing a try closes the sheet.
+        onNodeWithContentDescription("Try 2 · Closer").assertDoesNotExist()
     }
 
     @Test
-    fun `seal waits for capsules and nothing runs while reducing`() = runComposeUiTest {
+    fun `the single primary action morphs from Run to Shrink to Save Proof`() = runComposeUiTest {
+        val host = bench(BenchPreviewData.gauge)
+        onNodeWithText("Run").assertIsDisplayed()
+        onNodeWithText("Shrink").assertDoesNotExist()
+        onNodeWithText("Save Proof").assertDoesNotExist()
+
+        // Bug found, not yet shrunk: the tonal Trace earns its place beside Shrink.
+        host.state = BenchPreviewData.split.copy(witness = null, canReduce = true)
+        waitForIdle()
+        onNodeWithText("Run").assertDoesNotExist()
+        onNodeWithText("Shrink").performClick()
+        onNodeWithText("Trace").performClick()
+        assertEquals(listOf<BenchUiEvent>(BenchUiEvent.ReducePressed, BenchUiEvent.PanelSelected(BenchPanel.Trace)), host.events)
+
+        // Minimal and stored: Save Proof; editing a fresh input (the live reading no longer splits) is back to Run.
+        host.state = BenchPreviewData.split
+        waitForIdle()
+        onNodeWithText("Save Proof").assertIsEnabled()
+        host.state = BenchPreviewData.split.copy(gauge = BenchPreviewData.split.gauge.copy(split = false, proximity = 0.5f))
+        waitForIdle()
+        onNodeWithText("Run").assertIsEnabled()
+    }
+
+    @Test
+    fun `nothing runs while shrinking and the theatre reports the shrink`() = runComposeUiTest {
         bench(BenchPreviewData.reduction)
 
-        onNodeWithText("Seal").assertIsNotEnabled()
-        onNodeWithText("Running…", substring = true).assertDoesNotExist()
-        onNodeWithText("Run").assertIsNotEnabled()
-        onNodeWithContentDescription("Reduction theatre")
+        onNodeWithText("Shrinking…").assertIsNotEnabled()
+        onNodeWithText("Run").assertDoesNotExist()
+        onNodeWithText("Save Proof").assertDoesNotExist()
+        onNodeWithContentDescription("Shrink progress")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "drop-chunks · 9 to 4 elements"))
+        onNodeWithText("Auto-Shrink").assertExists()
     }
 
     @Test
     fun `the space key runs the probe`() = runComposeUiTest {
-        val events = bench(BenchPreviewData.gauge)
+        val host = bench(BenchPreviewData.gauge)
         waitForIdle()
 
         onRoot().performKeyInput { pressKey(Key.Spacebar) }
 
-        assertEquals(listOf<BenchUiEvent>(BenchUiEvent.RunPressed), events)
+        assertEquals(listOf<BenchUiEvent>(BenchUiEvent.RunPressed), host.events)
     }
 
     @Test
-    fun `the expanded layout has lanes, probe and inspector panes`() = runComposeUiTest {
-        val events = bench(BenchPreviewData.split, AppWindowClass.Expanded)
+    fun `the phone back chevron returns to Puzzles, or leaves a Bout`() = runComposeUiTest {
+        var bout by mutableStateOf(false)
+        var toPuzzles = 0
+        var back = 0
+        setContent {
+            CounterproofPreviewTheme {
+                BenchScreen(
+                    uiState = BenchPreviewData.gauge,
+                    onUiEvent = {},
+                    windowClass = AppWindowClass.Compact,
+                    onBack = if (bout) ({ back++ }) else null,
+                    onNavigateToPuzzles = { toPuzzles++ },
+                )
+            }
+        }
 
-        onAllNodesWithText("Suspect").onFirst().assertIsDisplayed()
-        onNodeWithText("Debrief").assertIsDisplayed()
-        onNodeWithText("Capsule").assertIsDisplayed()
-        onNodeWithContentDescription("Proximity gauge").assertIsDisplayed()
-        onNodeWithText("Debrief").performClick()
+        onNodeWithContentDescription("Back to Puzzles").assertHasClickAction().performClick()
+        assertEquals(1, toPuzzles)
 
-        assertTrue(events.any { it is BenchUiEvent.InspectorSelected })
+        bout = true
+        waitForIdle()
+        onNodeWithContentDescription("Back").performClick()
+        assertEquals(1, back)
+        assertEquals(1, toPuzzles)
     }
 
     @Test
-    fun `with no case open the bench says so`() = runComposeUiTest {
-        bench(BenchPreviewData.empty)
+    fun `phone hides the bottom bar while solving`() = runComposeUiTest {
+        assertTrue(HIDE_BOTTOM_BAR_WHILE_SOLVING, "Solve reclaims the bottom bar on phones now that it has its own back chevron")
+        setContent {
+            CounterproofPreviewTheme {
+                AdaptiveNavChrome(
+                    windowClass = AppWindowClass.Compact,
+                    items = TopLevelNavItems,
+                    selectedIndex = 0,
+                    onSelect = {},
+                    onOpenSettings = {},
+                    hideBottomBar = HIDE_BOTTOM_BAR_WHILE_SOLVING,
+                ) {
+                    BenchScreen(uiState = BenchPreviewData.gauge, onUiEvent = {}, windowClass = AppWindowClass.Compact, modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
 
-        onNodeWithText("No case open").assertIsDisplayed()
+        onNodeWithTag(NavChromeTags.BOTTOM_BAR).assertDoesNotExist()
+        onNodeWithContentDescription("Back to Puzzles").assertIsDisplayed()
+        // The dock is in reach instead.
+        onNodeWithText("Run").assertIsDisplayed()
     }
 
     @Test
-    fun `the keyboard map follows the blueprint`() {
+    fun `with no puzzle open the screen offers Browse Puzzles`() = runComposeUiTest {
+        val host = bench(BenchPreviewData.empty)
+
+        onNodeWithText("No puzzle open").assertIsDisplayed()
+        onNodeWithText("Browse Puzzles").performClick()
+        assertEquals(1, host.toPuzzles)
+    }
+
+    @Test
+    fun `the hint popover gives a free tip for the bug family and applies the first preset`() = runComposeUiTest {
+        val host = bench(BenchPreviewData.gauge)
+
+        onNodeWithText("Hint").performClick()
+        onNodeWithText("STEP 1 · FREE").assertIsDisplayed()
+        // longest-run is a "duplicates" puzzle: its own tip, not the generic one.
+        onNodeWithText("Repeat a value", substring = true).assertIsDisplayed()
+        onNodeWithText("Apply “All equal”").performClick()
+
+        assertEquals(listOf<BenchUiEvent>(BenchUiEvent.BrushApplied(0, "all-equal")), host.events)
+        onNodeWithText("STEP 1 · FREE").assertDoesNotExist()
+    }
+
+    @Test
+    fun `step 2 of the hint reveals the checkpoint, shows it once revealed, and says when none are left`() = runComposeUiTest {
+        val hidden = BenchPreviewData.gauge.copy(gauge = BenchPreviewData.gauge.gauge.copy(gateText = null, gateLane = 1), revealsLeft = 1)
+        val host = bench(hidden)
+
+        onNodeWithText("Hint").performClick()
+        onNodeWithText("Reveal exact checkpoint (1 left)").performClick()
+        assertEquals(listOf<BenchUiEvent>(BenchUiEvent.RevealGate), host.events)
+
+        host.state = BenchPreviewData.gauge
+        waitForIdle()
+        onNodeWithText("a[i] == a[i - 1]").assertIsDisplayed()
+        onNodeWithText("Checkpoint · line 5").assertIsDisplayed()
+
+        host.state = hidden.copy(revealsLeft = 0)
+        waitForIdle()
+        onNodeWithText("No checkpoint reveals remaining").assertIsDisplayed()
+    }
+
+    @Test
+    fun `every canonical bug family has its own hint tip`() {
+        val generic = HintTips.tipFor("something-else")
+        for (family in FaultFamilies.canonical) assertTrue(HintTips.tipFor(family) != generic, "$family has a tip")
+        assertEquals(FaultFamilies.canonical.toSet(), HintTips.families)
+        assertEquals(HintTips.tipFor("off-by-one"), HintTips.tipFor("Off_By_One"))
+    }
+
+    @Test
+    fun `the expanded workbench shows code, input and closeness over a trace drawer with earned tabs only`() = runComposeUiTest {
+        val host = bench(BenchPreviewData.split.copy(lastSessionId = "s1", lastCapsuleId = "c1"), AppWindowClass.Expanded)
+
+        onNodeWithText("Buggy Code").assertIsDisplayed()
+        onNodeWithContentDescription("Buggy Code source").assertExists()
+        onNodeWithContentDescription("Closeness").assertIsDisplayed()
+        onNodeWithText("Find the Bug · Difficulty 950").assertIsDisplayed()
+        onNodeWithContentDescription("Execution trace").assertIsDisplayed()
+        onNodeWithText("Votes").assertDoesNotExist()
+        onNodeWithText("Benchmark").assertDoesNotExist()
+        tab("Results").performClick()
+        tab("Proof").performClick()
+
+        assertEquals(listOf<BenchUiEvent>(BenchUiEvent.InspectorSelected(InspectorTab.Debrief), BenchUiEvent.InspectorSelected(InspectorTab.Capsule)), host.events)
+    }
+
+    @Test
+    fun `desktop Compare & Vote gives the code the whole column and keeps the test input one tap away`() = runComposeUiTest {
+        val split = BenchPreviewData.split
+        bench(split.copy(case = split.case?.copy(claim = ClaimKind.ARBITRATE)), AppWindowClass.Expanded)
+        waitForIdle()
+
+        onNodeWithText("Code").assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+        onNodeWithTag(SOLVE_CTA_TAG).assertDoesNotExist()
+
+        onNodeWithText("Test Input").performClick()
+        waitForIdle()
+        onNodeWithText("Test Input").assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+        onNodeWithTag(SOLVE_CTA_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun `a refute workbench without results or a proof shows only the Trace tab`() = runComposeUiTest {
+        bench(BenchPreviewData.split, AppWindowClass.Expanded)
+
+        tab("Trace").assertIsDisplayed()
+        tab("Results").assertDoesNotExist()
+        tab("Proof").assertDoesNotExist()
+    }
+
+    @Test
+    fun `ctrl+J and the drawer button collapse and reopen the desktop trace drawer`() = runComposeUiTest {
+        bench(BenchPreviewData.split, AppWindowClass.Expanded)
+        waitForIdle()
+        onNodeWithContentDescription("Execution trace").assertIsDisplayed()
+
+        onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.J) } }
+        waitForIdle()
+        onNodeWithContentDescription("Execution trace").assertDoesNotExist()
+
+        onNodeWithContentDescription("Toggle Trace drawer").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("Execution trace").assertIsDisplayed()
+    }
+
+    @Test
+    fun `ctrl+K opens the quick actions and Escape closes them`() = runComposeUiTest {
+        bench(BenchPreviewData.gauge, AppWindowClass.Expanded)
+        waitForIdle()
+
+        onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.K) } }
+        waitForIdle()
+        onNodeWithText("Quick actions").assertIsDisplayed()
+        onNodeWithText("Show or hide Trace").assertIsDisplayed()
+
+        onRoot().performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        onNodeWithText("Quick actions").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the overflow menu offers version ladder, import and abandon`() = runComposeUiTest {
+        val lanes = listOf("S1 zero seed", "S2 prefix only", "S3 Kadane").mapIndexed { i, label -> LaneUi(i, label, LaneRole.REVISION, sealed = false) }
+        val lineage = BenchPreviewData.gauge.copy(
+            case = BenchPreviewData.gauge.case!!.copy(claim = dev.counterproof.app.engine.casefile.ClaimKind.LINEAGE),
+            lanes = lanes,
+            lineagePair = 1,
+        )
+        val host = bench(lineage)
+
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("View Version Ladder").performClick()
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("Import Proof").performClick()
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("Abandon Puzzle").performClick()
+
+        assertEquals(listOf<BenchUiEvent>(BenchUiEvent.OpenLineage, BenchUiEvent.ImportCapsule, BenchUiEvent.AbandonCase), host.events)
+    }
+
+    @Test
+    fun `the variables panel offers what-if forks on scalars only`() = runComposeUiTest {
+        val actions = mutableListOf<TraceAction>()
+        val watch = WatchUi(
+            listOf(
+                WatchLaneUi(
+                    lane = 0,
+                    label = "Suspect",
+                    step = 4,
+                    functionName = "solve",
+                    line = 12,
+                    locals = listOf(
+                        WatchVarUi("count", slot = 0, value = "0", raw = 0, type = ForkableType.Int, written = false),
+                        WatchVarUi("seen", slot = 1, value = "true", raw = 1, type = ForkableType.Boolean, written = true),
+                        WatchVarUi("g", slot = 2, value = "Graph(n=3, m=1)", raw = 0, type = ForkableType.None, written = false),
+                        WatchVarUi("a", slot = 3, value = "[0, 0]", raw = 0, type = ForkableType.None, written = false),
+                    ),
+                ),
+            ),
+        )
+        setContent {
+            CounterproofPreviewTheme {
+                WatchPane(watch, hover = null, fork = null, forkError = null, onAction = { actions += it })
+            }
+        }
+
+        onNodeWithText("VARIABLES").assertIsDisplayed()
+        onNodeWithText("Click any scalar value to test a What-If fork").assertIsDisplayed()
+        onNodeWithContentDescription("What if count").assertExists()
+        onNodeWithContentDescription("What if seen").assertExists()
+        onNodeWithContentDescription("What if g").assertDoesNotExist()
+        onNodeWithContentDescription("What if a").assertDoesNotExist()
+        onNodeWithContentDescription("Buggy Code g = Graph(n=3, m=1)").assertIsDisplayed()
+
+        // A Boolean flips at once; an Int opens the keypad.
+        onNodeWithContentDescription("What if seen").performClick()
+        assertEquals(listOf<TraceAction>(TraceAction.Fork(0, 1, "seen", 0L)), actions)
+        onNodeWithContentDescription("What if count").performClick()
+        waitForIdle()
+        onNodeWithText("Done").assertExists()
+    }
+
+    @Test
+    fun `the keyboard map follows the blueprint and adds the drawer and quick actions`() {
         assertEquals(BenchKeyAction.Run, BenchKeyMap.actionFor(Key.Spacebar, ctrl = false, shift = false))
         assertEquals(BenchKeyAction.Reduce, BenchKeyMap.actionFor(Key.R, ctrl = false, shift = false))
         assertEquals(BenchKeyAction.Undo, BenchKeyMap.actionFor(Key.Z, ctrl = true, shift = false))
@@ -146,13 +429,20 @@ class BenchScreenUiTest {
         assertEquals(BenchKeyAction.ToggleLane(2), BenchKeyMap.actionFor(Key.Three, ctrl = false, shift = false))
         assertEquals(BenchKeyAction.Step(-10), BenchKeyMap.actionFor(Key.DirectionLeft, ctrl = false, shift = true))
         assertNull(BenchKeyMap.actionFor(Key.Q, ctrl = false, shift = false))
+        // Cmd / Ctrl + J and K are the drawer and the quick actions; J, K and L alone still drive playback.
+        assertEquals(BenchKeyAction.ToggleDrawer, BenchKeyMap.actionFor(Key.J, ctrl = true, shift = false))
+        assertEquals(BenchKeyAction.QuickActions, BenchKeyMap.actionFor(Key.K, ctrl = true, shift = false))
+        assertEquals(BenchKeyAction.Run, BenchKeyMap.actionFor(Key.Enter, ctrl = true, shift = false))
+        assertEquals(BenchKeyAction.ScrubBack, BenchKeyMap.actionFor(Key.J, ctrl = false, shift = false))
+        assertEquals(BenchKeyAction.Pause, BenchKeyMap.actionFor(Key.K, ctrl = false, shift = false))
+        assertEquals(BenchKeyAction.ScrubForward, BenchKeyMap.actionFor(Key.L, ctrl = false, shift = false))
     }
 
     @Test
     fun `on a narrow phone every run bar label stays on one line and Run keeps its width`() = runComposeUiTest {
         var runs = 0
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 Box(Modifier.width(280.dp)) {
                     RunBar(
                         busy = BenchBusy.Idle,
@@ -170,7 +460,7 @@ class BenchScreenUiTest {
             }
         }
 
-        for (label in listOf("Undo", "Redo", "Reduce", "Seal", "Run")) {
+        for (label in listOf("Undo", "Redo", "Shrink", "Save Proof", "Run")) {
             val box = onNodeWithText(label, useUnmergedTree = true).getUnclippedBoundsInRoot()
             assertTrue(box.width > box.height, "$label is laid out on one line (${box.width} x ${box.height})")
             assertTrue(box.height < 24.dp, "$label is a single line high (${box.height})")
@@ -179,6 +469,27 @@ class BenchScreenUiTest {
         assertTrue(run.getUnclippedBoundsInRoot().width >= 72.dp, "Run is never squeezed")
         run.performClick()
         assertEquals(1, runs)
+    }
+
+    @Test
+    fun `the phone solve fits a 360 by 780 window with code, closeness, input and dock all visible`() = runComposeUiTest {
+        setContent {
+            CounterproofPreviewTheme {
+                Box(Modifier.width(360.dp).height(780.dp)) {
+                    BenchScreen(uiState = BenchPreviewData.gauge, onUiEvent = {}, windowClass = AppWindowClass.Compact)
+                }
+            }
+        }
+        val bottom = 780.dp
+        for (node in listOf(
+            onNodeWithContentDescription("Code near line 5"),
+            onNodeWithContentDescription("Closeness"),
+            onNodeWithContentDescription("Structure builder for a"),
+            onNodeWithText("Run"),
+        )) {
+            node.assertIsDisplayed()
+            assertTrue(node.getUnclippedBoundsInRoot().bottom <= bottom, "inside the window")
+        }
     }
 
     private fun sourceLane(lines: List<String>) = LaneUi(0, "Suspect", LaneRole.SUSPECT, sealed = false, lines = lines)
@@ -205,7 +516,7 @@ class BenchScreenUiTest {
         val visible = VisibleSource.of(raw)
         val gate = visible.displayLine(5) // the engine's gate line is the directive's own line
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 Box(Modifier.width(360.dp).height(600.dp)) {
                     SourcePane(sourceLane(visible.lines), highlightLine = gate, sliceLines = visible.remapLines(setOf(2, 6)))
                 }
@@ -220,15 +531,15 @@ class BenchScreenUiTest {
         val ifRow = onNodeWithText("if (a[i] >= a[i - 1]) {", substring = true, useUnmergedTree = true).getUnclippedBoundsInRoot()
         val five = onNodeWithText("5", useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertTrue(five.top < ifRow.bottom && ifRow.top < five.bottom, "gutter 5 sits on the `if` row")
-        onNodeWithContentDescription("Suspect source")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "line 5 · Slice 2 lines"))
+        onNodeWithContentDescription("Buggy Code source")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "line 5 · Root Cause 2 lines"))
     }
 
     @Test
     fun `long source lines scroll sideways while the line numbers stay put`() = runComposeUiTest {
         val long = "    val longName = alpha + beta + gamma + delta + epsilon + zeta + eta + theta"
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 Box(Modifier.width(240.dp).height(200.dp)) {
                     SourcePane(sourceLane(listOf("fun solve(): Int {", long, "    return longName", "}")), highlightLine = null)
                 }
@@ -257,7 +568,7 @@ class BenchScreenUiTest {
         val lines = listOf("fun solve(): Int {", target) + List(40) { "    x += 1" } + listOf("    return best", "}")
         val inspected = mutableListOf<String?>()
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 Box(Modifier.width(320.dp).height(200.dp)) {
                     SourcePane(sourceLane(lines), highlightLine = null, onHoverVar = { inspected += it })
                 }
@@ -265,7 +576,7 @@ class BenchScreenUiTest {
         }
         val row = onNodeWithText(target, useUnmergedTree = true)
         val rowBox = row.getUnclippedBoundsInRoot()
-        val source = onNodeWithContentDescription("Suspect source")
+        val source = onNodeWithContentDescription("Buggy Code source")
         val sourceBox = source.getUnclippedBoundsInRoot()
         // `target` is the longest line, so the row's text is as wide as it (plus the 8 dp end margin).
         val charW = (rowBox.width - 8.dp) / target.length
@@ -286,7 +597,7 @@ class BenchScreenUiTest {
         val target = "    var best = 1"
         val inspected = mutableListOf<String?>()
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 Box(Modifier.width(320.dp).height(200.dp)) {
                     SourcePane(sourceLane(listOf("fun solve(): Int {", target, "    return best", "}")), highlightLine = null, onHoverVar = { inspected += it })
                 }

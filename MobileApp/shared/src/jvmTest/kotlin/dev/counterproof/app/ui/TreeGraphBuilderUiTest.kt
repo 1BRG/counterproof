@@ -351,7 +351,7 @@ class TreeGraphBuilderUiTest {
             }
         }
         waitForIdle()
-        onNodeWithContentDescription("Reduction theatre").assertExists()
+        onNodeWithContentDescription("Shrink progress").assertExists()
         assertState("parent", "3 nodes · height 2")
         onNodeWithText("+ Child").assertDoesNotExist()
 

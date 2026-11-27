@@ -36,10 +36,8 @@ import dev.counterproof.app.util.extensions.nowEpochMillis
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -55,14 +53,20 @@ import kotlin.math.roundToInt
 import kotlin.time.TimeSource
 
 /**
- * A Bout (blueprint Sections 6.1 and 7.1): the person probes [caseId] on a Bench of their own while the prober
- * [proberId]'s session, computed up front by [RunBoutUseCase.prepare], is revealed one step every `paceMs`.
+ * A turn-based match against a local bot (blueprint Sections 6.1 and 7.1, North Star Phase 5): the person probes
+ * [caseId] on a Bench of their own, and the prober [proberId]'s session, computed up front by [RunBoutUseCase.prepare],
+ * is revealed one step per turn.
  *
- * **Who wins.** The first side to split, on the wall clock of this screen. The person's split counts from the moment
- * the probe was released: a commit still running when the prober's split step is revealed is waited for, and wins if
- * it splits. A forfeit reveals the prober's remaining steps: a loss when it splits, else a draw. A person's split is
- * reduced (without the theatre) and stored as the session's witness before the Bout is settled through
- * [RunBoutUseCase.conclude], which rates the session against the case and records the extra result against the prober.
+ * **Turns.** The match opens on the person's turn. Editing the input (`ProbeChanged`, `ProbeCommitted`, `BrushApplied`)
+ * only moves the builder and the live closeness reading: dragging one bar or placing one node commits an edit, so none
+ * of those spend a turn. Only an explicit `RunPressed` does: the person's input runs and, when it does not split the
+ * code, the bot answers with exactly one step. Nothing is revealed on a timer.
+ *
+ * **Who wins.** A splitting run wins at once for the person; a bot step that splits wins for the bot. A bot past its
+ * last step is out of ideas: the person may keep taking turns (a split still wins) or forfeit for a draw. A forfeit
+ * reveals the prober's remaining steps: a loss when it splits, else a draw. A person's split is reduced (without the
+ * theatre) and stored as the session's witness before the match is settled through [RunBoutUseCase.conclude], which
+ * rates the session against the case and records the extra result against the prober.
  *
  * **Leaving.** Back during a live Bout with committed probes forfeits it; without a probe it simply leaves (nothing is
  * rated). The conclusion runs on [leaveScope] (the application scope) when given, so it completes after the screen is
@@ -98,11 +102,8 @@ class BoutViewModel(
     private var controller: RunController? = null
     private var editor: ProbeEditorState? = null
     private var sources: Map<Int, VisibleSource> = emptyMap()
-    private var revealJob: Job? = null
     private var revealed = 0
-    private var proberSplitRevealed = false
     private var commitInFlight = false
-    private var pendingCommit = false
     private var forfeitRequested = false
     private var currentOrdinal: Int? = null
     private var lastCommitAt = 0L
@@ -110,6 +111,9 @@ class BoutViewModel(
 
     /** Builder edits since the last commit (`probe.committed`'s `dragSamples`). */
     private var dragSamples = 0
+
+    /** The preset last applied and the input it produced: a Run of that same input is credited to the preset. */
+    private var lastBrush: Pair<String, Probe>? = null
 
     init {
         viewModelScope.launch {
@@ -149,7 +153,7 @@ class BoutViewModel(
     private suspend fun load() {
         val seed = settings.current().sessionSeed
         val prepared = runBout.prepare(caseId, proberId, seed).getOrElse { e ->
-            _uiState.update { it.copy(loading = false, error = "The Bout could not start: ${e.message ?: e::class.simpleName}") }
+            _uiState.update { it.copy(loading = false, error = "The match could not start: ${e.message ?: e::class.simpleName}") }
             return
         }
         val compiled = prepared.case
@@ -197,26 +201,20 @@ class BoutViewModel(
             )
         }
         viewModelScope.launch { run.readings(edit.probe).collect { r -> updateBench { it.withReading(r, ::displayLine) } } }
-        revealJob = viewModelScope.launch { reveal(prepared) }
     }
 
     private fun displayLine(lane: Int, line: Int): Int? = (sources[lane] ?: VisibleSource.Identity).displayLine(line)
 
     // ── The prober's side ───────────────────────────────────────────────────────
 
-    /** Reveals the precomputed steps at the prober's pace; its split ends the Bout unless a commit is still running. */
-    private suspend fun reveal(prepared: PreparedBout) {
-        for (step in prepared.steps) {
-            delay(prepared.paceMs)
-            if (settled) return
-            showStep(step, prepared.steps.size)
-            if (step.split) {
-                proberSplitRevealed = true
-                // A probe released before this moment is still running: its result decides.
-                if (!commitInFlight) settle(BoutWinner.Prober)
-                return
-            }
-        }
+    /**
+     * The bot's turn, right after a person's run that did not split: reveals its next precomputed step. A split there
+     * wins for the bot; past its last step it is out of ideas and only the person can still end the match by splitting.
+     */
+    private fun botTurn(prepared: PreparedBout) {
+        val step = prepared.steps.getOrNull(revealed) ?: return
+        showStep(step, prepared.steps.size)
+        if (step.split) settle(BoutWinner.Prober)
     }
 
     private fun showStep(step: BoutStep, total: Int) {
@@ -247,18 +245,15 @@ class BoutViewModel(
                 updateBench { it.copy(params = it.params.withProbe(e.probe.value), reduction = null) }
             }
 
-            BenchUiEvent.ProbeCommitted -> withEditor { e ->
-                if (!live) return@withEditor
-                when {
-                    idle() -> if (e.commit()) runCommit(viaBrush = null)
-                    e.isDirty -> pendingCommit = true
-                }
-            }
+            // A builder gesture ended (one bar dragged, one node placed). The live closeness reading already follows
+            // every edit; the turn is spent only by Run.
+            BenchUiEvent.ProbeCommitted -> Unit
 
+            // The only event that spends a turn: the person's run, then (unless it splits) one bot step.
             BenchUiEvent.RunPressed -> withEditor { e ->
                 if (live && idle()) {
                     e.commit()
-                    runCommit(viaBrush = null)
+                    runCommit(viaBrush = lastBrush?.takeIf { it.second == e.committed }?.first)
                 }
             }
 
@@ -298,6 +293,7 @@ class BoutViewModel(
         }
     }
 
+    /** Fills the input from a preset without spending a turn; the next Run of that input is credited to the preset. */
     private fun onBrush(param: Int, brushId: String) = withEditor { e ->
         val run = controller ?: return@withEditor
         if (!idle()) return@withEditor
@@ -307,8 +303,9 @@ class BoutViewModel(
         val size = spec.builderMax?.let { min(target, it) } ?: target
         val next = run.applyBrush(current, param, brushId, size) ?: return@withEditor
         e.set(next)
+        lastBrush = brushId to next
+        dragSamples++
         updateBench { it.copy(params = it.params.withProbe(next), selectedParam = param, reduction = null) }
-        if (e.commit()) runCommit(viaBrush = brushId)
     }
 
     private fun onReveal() = withEditor { e ->
@@ -326,7 +323,7 @@ class BoutViewModel(
         }
     }
 
-    /** Runs the committed probe. Whether it beat the prober is decided from the moment it was released. */
+    /** Runs the committed probe (the person's turn); the bot answers once it resolves without a split. */
     private fun runCommit(viaBrush: String?) {
         val run = controller ?: return
         val e = editor ?: return
@@ -337,17 +334,17 @@ class BoutViewModel(
         lastCommitAt = now
         val drags = dragSamples
         dragSamples = 0
-        val releasedFirst = !proberSplitRevealed
+        lastBrush = null
         commitInFlight = true
         updateBench { it.copy(busy = BenchBusy.Running, canUndo = e.canUndo, canRedo = e.canRedo) }
         // A released probe always resolves, even once the screen is gone (Back, a cleared ViewModel): undispatched, so
         // it is past this point before a cancellation can land, and non-cancellable, so a forfeit asked meanwhile is
         // settled after it rather than leaving its session open.
-        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable) { finishCommit(run, e, probe, viaBrush, think, drags, releasedFirst) } }
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable) { finishCommit(run, e, probe, viaBrush, think, drags) } }
     }
 
-    /** Runs and stores the released [probe], then settles what it decides ([releasedFirst]: before the prober split showed). */
-    private suspend fun finishCommit(run: RunController, e: ProbeEditorState, probe: Probe, viaBrush: String?, think: Long, drags: Int, releasedFirst: Boolean) {
+    /** Runs and stores the released [probe], then settles what it decides or hands the turn to the bot. */
+    private suspend fun finishCommit(run: RunController, e: ProbeEditorState, probe: Probe, viaBrush: String?, think: Long, drags: Int) {
         val commit = try {
             run.commit(probe, viaBrush, think, drags)
         } finally {
@@ -364,14 +361,11 @@ class BoutViewModel(
             )
         }
         _uiState.update { it.copy(sessionId = run.currentSessionId) }
-        val pending = pendingCommit
-        pendingCommit = false
         when {
             settled -> Unit
-            commit.outcome.split != null && releasedFirst -> settle(BoutWinner.Human, humanSplit = ordinal)
-            proberSplitRevealed -> settle(BoutWinner.Prober)
+            commit.outcome.split != null -> settle(BoutWinner.Human, humanSplit = ordinal)
             forfeitRequested -> forfeit()
-            pending && e.commit() -> runCommit(viaBrush = null)
+            else -> bout?.let(::botTurn)
         }
     }
 
@@ -386,7 +380,6 @@ class BoutViewModel(
             forfeitRequested = true
             return
         }
-        revealJob?.cancel()
         prepared.steps.drop(revealed).forEach { showStep(it, prepared.steps.size) }
         _uiState.update { it.copy(forfeited = true) }
         settle(if (prepared.foundSplit) BoutWinner.Prober else BoutWinner.Draw)
@@ -401,7 +394,6 @@ class BoutViewModel(
         val prepared = bout ?: return
         val run = controller ?: return
         settled = true
-        revealJob?.cancel()
         val proberProbes = if (winner == BoutWinner.Human) revealed else prepared.steps.size.coerceAtLeast(revealed)
         _uiState.update { s -> s.copy(concluding = true, opponent = s.opponent?.copy(done = true)) }
         (leaveScope ?: viewModelScope).launch {
@@ -428,7 +420,7 @@ class BoutViewModel(
                     ),
                 )
             }
-            conclusion.exceptionOrNull()?.let { e -> _effects.trySend(BoutEffect.Message("Could not record the Bout: ${e.message}")) }
+            conclusion.exceptionOrNull()?.let { e -> _effects.trySend(BoutEffect.Message("Could not record the match: ${e.message}")) }
         }
     }
 

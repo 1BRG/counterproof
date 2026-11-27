@@ -34,7 +34,6 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
-import dev.counterproof.app.designsystem.theme.AppTheme
 import dev.counterproof.app.presentation.components.replay.HoverUi
 import dev.counterproof.app.presentation.components.replay.HoverValueUi
 import dev.counterproof.app.presentation.components.replay.StepList
@@ -49,6 +48,7 @@ import dev.counterproof.app.presentation.screens.replay.ReplayPreviewData
 import dev.counterproof.app.presentation.screens.replay.ReplayScreen
 import dev.counterproof.app.presentation.screens.replay.ReplayUiEvent
 import dev.counterproof.app.presentation.screens.replay.ReplayUiState
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -59,7 +59,7 @@ class ReplayScreenUiTest {
     private fun ComposeUiTest.replay(state: ReplayUiState = ReplayPreviewData.state, windowClass: AppWindowClass = AppWindowClass.Expanded): MutableList<ReplayUiEvent> {
         val events = mutableListOf<ReplayUiEvent>()
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 ReplayScreen(uiState = state, onUiEvent = { events += it }, windowClass = windowClass)
             }
         }
@@ -70,16 +70,16 @@ class ReplayScreenUiTest {
     fun `the lanes and the timeline expose the playhead and the split`() = runComposeUiTest {
         replay()
 
-        onNodeWithContentDescription("Execution lanes")
+        onNodeWithContentDescription("Execution trace")
             .assertIsDisplayed()
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2 lanes · step 4 of 8 · split at step 4 · Slice on"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2 runs · step 4 of 8 · mismatch at step 4 · Root Cause on"))
         onNodeWithContentDescription("Trace timeline")
             .assertIsDisplayed()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Step 4 of 8"))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo(4f, 0f..8f)))
-        onNodeWithText("Witness [0, 0] · minimal", substring = true).assertIsDisplayed()
-        onNodeWithContentDescription("Suspect run = 1").assertIsDisplayed()
-        onNodeWithContentDescription("Slice")
+        onNodeWithText("Counterexample [0, 0] · minimal", substring = true).assertIsDisplayed()
+        onNodeWithContentDescription("Buggy Code run = 1").assertIsDisplayed()
+        onNodeWithContentDescription("Root Cause")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "on · 4 of 8 steps · 4 of 6 lines · inputs a.size, a[0], a[1]"))
     }
 
@@ -87,8 +87,8 @@ class ReplayScreenUiTest {
     fun `transport, slice and jump controls dispatch their events`() = runComposeUiTest {
         val events = replay()
 
-        onAllNodesWithContentDescription("Toggle Slice").onFirst().performClick()
-        onNodeWithContentDescription("Jump to split").performClick()
+        onAllNodesWithContentDescription("Toggle Root Cause").onFirst().performClick()
+        onNodeWithContentDescription("Jump to mismatch").performClick()
         onNodeWithContentDescription("Play").performClick()
         onNodeWithContentDescription("Step forward").performClick()
         onNodeWithContentDescription("Step back").performClick()
@@ -126,30 +126,30 @@ class ReplayScreenUiTest {
     fun `the compact layout stacks the trace and the source`() = runComposeUiTest {
         replay(windowClass = AppWindowClass.Compact)
 
-        onNodeWithContentDescription("Execution lanes").assertIsDisplayed()
+        onNodeWithContentDescription("Execution trace").assertIsDisplayed()
         onNodeWithContentDescription("Trace timeline").assertIsDisplayed()
-        onNodeWithContentDescription("Watch").assertExists()
+        onNodeWithContentDescription("Variables").assertExists()
     }
 
     @Test
     fun `while loading the screen says so`() = runComposeUiTest {
         replay(ReplayPreviewData.loading)
 
-        onNodeWithText("Recording the witness…").assertIsDisplayed()
+        onNodeWithText("Recording the counterexample…").assertIsDisplayed()
     }
 
     @Test
     fun `the bench trace panel shows the trace and opens the full replay`() = runComposeUiTest {
         val events = mutableListOf<BenchUiEvent>()
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 BenchScreen(uiState = BenchPreviewData.split.copy(panel = BenchPanel.Trace), onUiEvent = { events += it }, windowClass = AppWindowClass.Compact)
             }
         }
 
-        onNodeWithContentDescription("Execution lanes").assertIsDisplayed()
-        onNodeWithContentDescription("Jump to split").performScrollTo().performClick()
-        onNodeWithText("Open full replay").performScrollTo().performClick()
+        onNodeWithContentDescription("Execution trace").assertIsDisplayed()
+        onNodeWithContentDescription("Jump to mismatch").performScrollTo().performClick()
+        onNodeWithText("Open full trace").performScrollTo().performClick()
 
         assertTrue(BenchUiEvent.TraceJumpToSplit in events)
         assertTrue(BenchUiEvent.OpenReplay(AppWindowClass.Compact) in events)
@@ -160,14 +160,14 @@ class ReplayScreenUiTest {
         val actions = mutableListOf<TraceAction>()
         var hover by mutableStateOf<HoverUi?>(null)
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 WatchPane(ReplayPreviewData.trace.watch, hover, fork = null, forkError = null, onAction = { actions += it })
             }
         }
         val barBefore = onNodeWithContentDescription("Hover inspect").getUnclippedBoundsInRoot()
-        val rowBefore = onNodeWithContentDescription("Suspect run = 1").getUnclippedBoundsInRoot()
+        val rowBefore = onNodeWithContentDescription("Buggy Code run = 1").getUnclippedBoundsInRoot()
 
-        onNodeWithContentDescription("Suspect run = 1").performTouchInput { click(Offset(width * 0.4f, height / 2f)) }
+        onNodeWithContentDescription("Buggy Code run = 1").performTouchInput { click(Offset(width * 0.4f, height / 2f)) }
         waitForIdle()
         assertEquals(listOf<TraceAction>(TraceAction.HoverVar("run")), actions)
 
@@ -175,10 +175,10 @@ class ReplayScreenUiTest {
         waitForIdle()
         val barAfter = onNodeWithContentDescription("Hover inspect").getUnclippedBoundsInRoot()
         assertEquals(barBefore.height, barAfter.height, "showing a value keeps the bar's height")
-        assertEquals(rowBefore.top, onNodeWithContentDescription("Suspect run = 1").getUnclippedBoundsInRoot().top, "nothing below moves")
+        assertEquals(rowBefore.top, onNodeWithContentDescription("Buggy Code run = 1").getUnclippedBoundsInRoot().top, "nothing below moves")
 
         // Tapping the inspected local again, or the bar, clears it.
-        onNodeWithContentDescription("Suspect run = 1").performTouchInput { click(Offset(width * 0.4f, height / 2f)) }
+        onNodeWithContentDescription("Buggy Code run = 1").performTouchInput { click(Offset(width * 0.4f, height / 2f)) }
         onNodeWithContentDescription("Hover inspect").performClick()
         waitForIdle()
         assertEquals(listOf<TraceAction>(TraceAction.HoverVar("run"), TraceAction.HoverVar(null), TraceAction.HoverVar(null)), actions)
@@ -188,16 +188,16 @@ class ReplayScreenUiTest {
     fun `scrolling the watch over a local or moving a mouse across it inspects nothing`() = runComposeUiTest {
         val actions = mutableListOf<TraceAction>()
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 Column(Modifier.height(140.dp).verticalScroll(rememberScrollState())) {
                     WatchPane(ReplayPreviewData.trace.watch, hover = null, fork = null, forkError = null, onAction = { actions += it })
                 }
             }
         }
-        val row = onNodeWithContentDescription("Suspect best = 1")
+        val row = onNodeWithContentDescription("Buggy Code best = 1")
         row.performTouchInput { swipe(Offset(width * 0.4f, height / 2f), Offset(width * 0.4f, height / 2f - 100f), durationMillis = 300) }
         waitForIdle()
-        onNodeWithContentDescription("Suspect a = [0, 0]").performMouseInput {
+        onNodeWithContentDescription("Buggy Code a = [0, 0]").performMouseInput {
             moveTo(Offset(width * 0.2f, height / 2f))
             moveTo(Offset(width * 0.5f, height / 2f))
             moveTo(Offset(width * 0.5f, height * 3f))
@@ -211,7 +211,7 @@ class ReplayScreenUiTest {
     fun `the replay screen sends a watch tap as a hover event`() = runComposeUiTest {
         val events = replay()
 
-        onNodeWithContentDescription("Suspect best = 1").performTouchInput { click(Offset(width * 0.4f, height / 2f)) }
+        onNodeWithContentDescription("Buggy Code best = 1").performTouchInput { click(Offset(width * 0.4f, height / 2f)) }
         waitForIdle()
 
         assertEquals(listOf<ReplayUiEvent>(ReplayUiEvent.HoverVar("best")), events)

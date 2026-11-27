@@ -8,15 +8,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,28 +24,35 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.builder_decrement
 import dev.counterproof.app.generated.resources.builder_increment
-import dev.counterproof.app.generated.resources.builder_max
-import dev.counterproof.app.generated.resources.builder_min
-import dev.counterproof.app.generated.resources.builder_zero
-import dev.counterproof.app.presentation.components.common.MonoText
-import dev.counterproof.app.presentation.theme.BenchTokens
-import dev.counterproof.app.presentation.theme.MonoType
+import dev.counterproof.app.generated.resources.scalar_slider
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
+import dev.counterproof.app.presentation.theme.CounterproofTokens
+import dev.counterproof.app.presentation.theme.CounterproofTypography
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -75,9 +80,11 @@ internal fun scrubSteps(dxPx: Float, stepPx: Float): Long {
 }
 
 /**
- * One large number with minus and plus, and chips for min, 0 and max (blueprint Section 7.2). Holding minus or plus
- * repeats with acceleration; a horizontal scrub on the number moves it; tapping the number opens the [NumericKeypad].
- * [onChange] fires on every step, [onCommit] when the gesture ends.
+ * A scalar input (blueprint Section 7.2) in the North Star tactile dialect: one large centred JetBrains Mono number
+ * flanked by circular 48 dp tonal `−` / `+`, and a smooth slider (a `closenessTrack` rail filled in `buggyAccent`)
+ * over the full `lo..hi` range with its bounds underneath. Holding `−` or `+` repeats with acceleration; a horizontal
+ * scrub on the number moves it; tapping the number opens the [NumericKeypad]. [onChange] fires on every step,
+ * [onCommit] when the gesture ends. Wide ranges map onto the slider through [BarScale] (symmetric log).
  */
 @Composable
 fun ScalarStepper(
@@ -101,13 +108,12 @@ fun ScalarStepper(
     }
 
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             RepeatButton("−", stringResource(Res.string.builder_decrement, label), enabled = !readOnly && value > lo, onStep = { stepClamped(it, -1, lo, hi) }, current = { current }, onChange = { set(it) }, onDone = { commit() })
             Box(
                 Modifier
-                    .widthIn(min = 120.dp)
-                    .heightIn(min = BenchTokens.MinTouch)
-                    .background(BenchTokens.SurfaceRaised, RoundedCornerShape(12.dp))
+                    .weight(1f)
+                    .heightIn(min = CounterproofTokens.MinTouch)
                     .semantics {
                         contentDescription = label
                         stateDescription = value.toString()
@@ -157,25 +163,24 @@ fun ScalarStepper(
                             }
                         },
                     )
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                MonoText(value.toString(), style = MonoType.value.copy(fontSize = 32.sp, lineHeight = 36.sp), maxLines = 1)
+                Text(
+                    value.toString(),
+                    style = CounterproofTypography.codeBodyDesktop.copy(fontSize = 30.sp, lineHeight = 36.sp),
+                    color = CounterproofColors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             RepeatButton("+", stringResource(Res.string.builder_increment, label), enabled = !readOnly && value < hi, onStep = { stepClamped(it, 1, lo, hi) }, current = { current }, onChange = { set(it) }, onDone = { commit() })
         }
-        if (!readOnly) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(Res.string.builder_min to lo, Res.string.builder_zero to 0L.coerceIn(lo, hi), Res.string.builder_max to hi).forEach { (res, v) ->
-                    AssistChip(
-                        onClick = {
-                            set(v)
-                            commit()
-                        },
-                        label = { Text(stringResource(res), style = MonoType.caption, color = BenchTokens.TextPrimary) },
-                        colors = AssistChipDefaults.assistChipColors(containerColor = BenchTokens.SurfaceRaised),
-                    )
-                }
+        if (hi > lo) {
+            ScalarSlider(value, lo, hi, label, readOnly, onChange = { set(it) }, onCommit = { commit() })
+            Row(Modifier.fillMaxWidth()) {
+                Text(lo.toString(), style = CounterproofTypography.codeInline, color = CounterproofColors.textMuted, modifier = Modifier.weight(1f), maxLines = 1)
+                Text(hi.toString(), style = CounterproofTypography.codeInline, color = CounterproofColors.textMuted, maxLines = 1)
             }
         }
     }
@@ -195,7 +200,75 @@ fun ScalarStepper(
     }
 }
 
-/** A round button that steps once on press, then repeats with acceleration while held; [onDone] on release. */
+/**
+ * The scalar's slider: a 4 dp `closenessTrack` rail, the `buggyAccent` fill up to the value and a warm-white thumb.
+ * Press or drag anywhere to set the value ([onChange] per move, [onCommit] on release). Drawn in `drawWithCache` with
+ * the value read in the draw phase; exposes progress semantics with `setProgress`.
+ */
+@Composable
+private fun ScalarSlider(value: Long, lo: Long, hi: Long, label: String, readOnly: Boolean, onChange: (Long) -> Unit, onCommit: () -> Unit) {
+    val scale = remember(lo, hi) { BarScale(lo, hi) }
+    val current by rememberUpdatedState(value)
+    val change by rememberUpdatedState(onChange)
+    val commit by rememberUpdatedState(onCommit)
+    val description = stringResource(Res.string.scalar_slider, label)
+    val fraction = scale.fraction(value)
+    Spacer(
+        Modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .semantics {
+                contentDescription = description
+                progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                if (!readOnly) {
+                    setProgress { f ->
+                        change(scale.valueAt(f))
+                        commit()
+                        true
+                    }
+                }
+            }
+            .then(
+                if (readOnly) {
+                    Modifier
+                } else {
+                    Modifier.pointerInput(scale) {
+                        val thumb = THUMB_RADIUS.toPx()
+                        fun valueAt(x: Float): Long = scale.valueAt(((x - thumb) / (size.width - 2 * thumb).coerceAtLeast(1f)).coerceIn(0f, 1f))
+                        awaitEachGesture {
+                            val down = awaitFirstDown()
+                            down.consume()
+                            valueAt(down.position.x).let { if (it != current) change(it) }
+                            while (true) {
+                                val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                if (!c.pressed) break
+                                c.consume()
+                                valueAt(c.position.x).let { if (it != current) change(it) }
+                            }
+                            commit()
+                        }
+                    }
+                },
+            )
+            .drawWithCache {
+                val thumb = THUMB_RADIUS.toPx()
+                val trackH = 4.dp.toPx()
+                val y = size.height / 2f
+                val width = (size.width - 2 * thumb).coerceAtLeast(1f)
+                val radius = CornerRadius(trackH / 2f)
+                val x = thumb + scale.fraction(current) * width
+                onDrawBehind {
+                    drawRoundRect(CounterproofColors.closenessTrack, Offset(thumb, y - trackH / 2f), Size(width, trackH), radius)
+                    drawRoundRect(CounterproofColors.buggyAccent, Offset(thumb, y - trackH / 2f), Size((x - thumb).coerceAtLeast(trackH), trackH), radius)
+                    drawCircle(CounterproofColors.textPrimary, thumb, Offset(x, y))
+                }
+            },
+    )
+}
+
+private val THUMB_RADIUS = 9.dp
+
+/** A round tonal button that steps once on press, then repeats with acceleration while held; [onDone] on release. */
 @Composable
 private fun RepeatButton(
     glyph: String,
@@ -213,8 +286,9 @@ private fun RepeatButton(
     val done by rememberUpdatedState(onDone)
     Box(
         Modifier
-            .size(BenchTokens.MinTouch)
-            .background(if (enabled) BenchTokens.SurfaceRaised else BenchTokens.Surface, CircleShape)
+            .size(CounterproofTokens.MinTouch)
+            .clip(CircleShape)
+            .background(CounterproofColors.bgElevated)
             .semantics {
                 contentDescription = description
                 role = Role.Button
@@ -252,14 +326,14 @@ private fun RepeatButton(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text(glyph, style = MonoType.value.copy(fontSize = 22.sp), color = if (enabled) BenchTokens.TextPrimary else BenchTokens.TextMuted)
+        Text(glyph, style = CounterproofTypography.titleCard, color = if (enabled) CounterproofColors.textPrimary else CounterproofColors.textSecondary)
     }
 }
 
 @Preview
 @Composable
 private fun ScalarStepperPreview() {
-    AppTheme(isDarkMode = true) {
-        ScalarStepper(value = 3, lo = 1, hi = 64, label = "k", onChange = {}, onCommit = {}, modifier = Modifier.background(BenchTokens.Surface).padding(16.dp))
+    CounterproofPreviewTheme {
+        ScalarStepper(value = 42, lo = 0, hi = 100, label = "k", onChange = {}, onCommit = {}, modifier = Modifier.background(CounterproofColors.bgSurface).padding(16.dp))
     }
 }

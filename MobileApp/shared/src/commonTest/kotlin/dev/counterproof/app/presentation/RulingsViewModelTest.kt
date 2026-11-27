@@ -469,7 +469,7 @@ class RulingsViewModelTest {
 
         assertEquals(4, card.classId)
         assertTrue(card.swipeable)
-        assertEquals("Majority (3 lanes) violates Order-insensitive", card.blocks[0].badge)
+        assertEquals("Majority (3 options) violates Order-insensitive", card.blocks[0].badge)
         assertNull(card.blocks[1].badge)
         assertEquals(1, card.preselected)
         assertEquals(probe.values.single(), card.params.single().value)
@@ -507,7 +507,7 @@ class RulingsViewModelTest {
         assertEquals(listOf(1, 2, 3), s.guardAlerts.map { it.lane })
         assertTrue(s.guardAlerts.all { it.guard == "Complexity-bounded" && it.detail.isNotEmpty() })
         assertTrue(s.guardAlerts.all { it.probeText.contains(" · n = ") }, "the alerts name the sweep recipe: ${s.guardAlerts}")
-        assertTrue(s.guardAlerts.all { it.text.startsWith("⚠ Lane ") })
+        assertTrue(s.guardAlerts.all { it.text.startsWith("Auto-Check: Option ") && "ruled out" in it.text }, "${s.guardAlerts.map { it.text }}")
 
         // Reopened: the struck lanes are not swept again, so their stored GUARD witnesses explain them.
         val again = e.viewModel(SORT_VARIANTS, withWitnesses = true)

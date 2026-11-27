@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -49,9 +50,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.builder_add
+import dev.counterproof.app.generated.resources.builder_add_short
 import dev.counterproof.app.generated.resources.builder_bars_state
 import dev.counterproof.app.generated.resources.builder_delete
 import dev.counterproof.app.generated.resources.builder_description
@@ -59,8 +61,8 @@ import dev.counterproof.app.generated.resources.builder_duplicate
 import dev.counterproof.app.generated.resources.builder_exact
 import dev.counterproof.app.generated.resources.builder_max
 import dev.counterproof.app.generated.resources.builder_min
-import dev.counterproof.app.presentation.theme.BenchTokens
-import dev.counterproof.app.presentation.theme.MonoType
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
+import dev.counterproof.app.presentation.theme.CounterproofTypography
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -69,6 +71,7 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToLong
 import kotlin.math.sign
 
@@ -150,8 +153,10 @@ fun ArrayBarsEditor(
 ) {
     val scale = remember(lo, hi) { BarScale(lo, hi) }
     val measurer = rememberTextMeasurer()
-    val valueStyle = MonoType.caption.copy(color = BenchTokens.TextPrimary)
-    val indexStyle = MonoType.caption
+    val valueStyle = CounterproofTypography.codeInline.copy(color = CounterproofColors.textSecondary)
+    val markedStyle = CounterproofTypography.codeInline.copy(color = CounterproofColors.rootCause)
+    val tailStyle = CounterproofTypography.uiCaption.copy(color = CounterproofColors.textMuted)
+    val addText = "+ " + stringResource(Res.string.builder_add_short)
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -312,43 +317,56 @@ fun ArrayBarsEditor(
                     val n = values.size
                     val tops = FloatArray(n)
                     val marked = BooleanArray(n) { it in highlight } // `in` on a Set<Int> boxes; keep it out of the draw
+                    // The tappable value sits under each bar (in the band below the plot); Root Cause values in violet.
                     val valueLayouts = arrayOfNulls<TextLayoutResult>(n)
-                    val indexLayouts = arrayOfNulls<TextLayoutResult>(n)
                     val showLabels = geo.slot >= 18.dp.toPx()
                     for (i in 0 until n) {
                         tops[i] = geo.yOf(scale.fraction(values[i]))
-                        if (showLabels) {
-                            valueLayouts[i] = measurer.measure(values[i].toString(), valueStyle)
-                            indexLayouts[i] = measurer.measure(i.toString(), indexStyle)
-                        }
+                        if (showLabels) valueLayouts[i] = measurer.measure(values[i].toString(), if (marked[i]) markedStyle else valueStyle)
                     }
                     val base = geo.yOf(scale.fraction(scale.zero))
-                    val radius = CornerRadius(2.dp.toPx())
-                    val dash = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
-                    val outline = Stroke(width = 1.5.dp.toPx())
-                    val plus = measurer.measure("+", valueStyle)
+                    val radius = CornerRadius(min(8.dp.toPx(), geo.barWidth / 2f))
+                    val dash = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
+                    val outline = Stroke(width = BuilderStyle.Ring.toPx())
+                    val inset = BuilderStyle.Ring.toPx() / 2f
+                    val tail = measurer.measure(addText, tailStyle)
+                    val plus = measurer.measure("+", tailStyle)
+                    val tailLabel = if (tail.size.width <= geo.barWidth - 4.dp.toPx()) tail else plus
+                    // Fader dialect: a 5% white slot spans each bar's drag range, a 10% white zero baseline crosses
+                    // them, and a pill grip sits at every value (even at 0), so each element reads as draggable.
+                    val trackSize = Size(geo.barWidth, (geo.bottom - geo.top).coerceAtLeast(1f))
+                    val gripW = min(geo.barWidth * 0.62f, 28.dp.toPx()).coerceAtLeast(4.dp.toPx())
+                    val gripH = 6.dp.toPx()
+                    val gripSize = Size(gripW, gripH)
+                    val gripRadius = CornerRadius(gripH / 2f)
+                    val gripTops = FloatArray(n) { (tops[it] - gripH / 2f).coerceIn(geo.top - gripH / 2f, geo.bottom - gripH / 2f) }
+                    val baseY = base.coerceIn(geo.top, geo.bottom)
+                    val baseStroke = 1.dp.toPx()
                     onDrawBehind {
-                        drawLine(BenchTokens.Grid, Offset(0f, geo.top), Offset(size.width, geo.top))
-                        drawLine(BenchTokens.Grid, Offset(0f, geo.bottom), Offset(size.width, geo.bottom))
-                        drawLine(BenchTokens.TextMuted, Offset(0f, base), Offset(size.width, base))
+                        for (i in 0 until n) drawRoundRect(FaderTrack, Offset(geo.barLeft(i), geo.top), trackSize, radius)
+                        drawLine(FaderBaseline, Offset(0f, baseY), Offset(size.width, baseY), strokeWidth = baseStroke)
                         for (i in 0 until n) {
                             val left = geo.barLeft(i)
                             val top = minOf(tops[i], base)
-                            val h = abs(tops[i] - base).coerceAtLeast(1.5f)
-                            val color = if (i == dragging) BenchTokens.TextPrimary else BenchTokens.GaugeFill.copy(alpha = 0.78f)
-                            drawRoundRect(color, Offset(left, top), Size(geo.barWidth, h), radius)
-                            if (marked[i]) drawRoundRect(BenchTokens.Signal, Offset(left, top), Size(geo.barWidth, h), radius, style = outline)
-                            valueLayouts[i]?.let { t ->
-                                val above = tops[i] <= base
-                                val y = if (above) top - t.size.height - 2f else top + h + 2f
-                                drawText(t, topLeft = Offset(geo.center(i) - t.size.width / 2f, y.coerceIn(0f, size.height - t.size.height)))
+                            val h = abs(tops[i] - base).coerceAtLeast(2f)
+                            if (marked[i]) {
+                                drawRoundRect(BuilderStyle.RootCauseFill, Offset(left, top), Size(geo.barWidth, h), radius)
+                                drawRoundRect(BuilderStyle.RootCause, Offset(left + inset, top + inset), Size(geo.barWidth - 2 * inset, (h - 2 * inset).coerceAtLeast(1f)), radius, style = outline)
+                            } else {
+                                drawRoundRect(BuilderStyle.Shape, Offset(left, top), Size(geo.barWidth, h), radius)
                             }
-                            indexLayouts[i]?.let { t -> drawText(t, topLeft = Offset(geo.center(i) - t.size.width / 2f, geo.bottom + 2f)) }
+                            val grip = when {
+                                i == dragging -> BuilderStyle.Selected
+                                marked[i] -> BuilderStyle.RootCause
+                                else -> FaderGrip
+                            }
+                            drawRoundRect(grip, Offset(geo.center(i) - gripW / 2f, gripTops[i]), gripSize, gripRadius)
+                            valueLayouts[i]?.let { t -> drawText(t, topLeft = Offset(geo.center(i) - t.size.width / 2f, geo.bottom + 2f)) }
                         }
                         if (geo.hasTail) {
                             val left = geo.barLeft(n)
-                            drawRoundRect(BenchTokens.TextMuted, Offset(left, geo.top), Size(geo.barWidth, geo.bottom - geo.top), radius, style = dash)
-                            drawText(plus, topLeft = Offset(geo.center(n) - plus.size.width / 2f, (geo.top + geo.bottom - plus.size.height) / 2f))
+                            drawRoundRect(BuilderStyle.Ghost, Offset(left, geo.top), Size(geo.barWidth, geo.bottom - geo.top), radius, style = dash)
+                            drawText(tailLabel, topLeft = Offset(geo.center(n) - tailLabel.size.width / 2f, (geo.top + geo.bottom - tailLabel.size.height) / 2f))
                         }
                     }
                 },
@@ -405,6 +423,15 @@ private fun snapCandidates(values: List<Long>, index: Int, scale: BarScale): Lis
     add(scale.hi)
 }
 
+/** The 5% white fader slot behind every bar. */
+private val FaderTrack = Color(0x0DFFFFFF)
+
+/** The 10% white zero baseline. */
+private val FaderBaseline = Color(0x1AFFFFFF)
+
+/** The resting grip pill (`textSecondary` #C2C1CC); the dragged bar's grip turns `buggyAccent`. */
+private val FaderGrip = CounterproofColors.textSecondary
+
 /** Slot arithmetic shared by drawing and hit-testing. Value labels sit above the plot, index labels below. */
 private class BarGeometry(width: Float, height: Float, val count: Int, val hasTail: Boolean, density: Density) {
     val slots = (count + if (hasTail) 1 else 0).coerceAtLeast(1)
@@ -457,18 +484,18 @@ private val LABEL_BAND = 20.dp
 @Preview
 @Composable
 private fun ArrayBarsEditorPreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         ArrayBarsEditor(
-            values = listOf(7, 3, 3, 9, 4, 4, 8, 1, 6).map { it.toLong() },
-            lo = -1000,
-            hi = 1000,
+            values = listOf(4, 8, 15, 16, 23).map { it.toLong() },
+            lo = 0,
+            hi = 30,
             minLength = 1,
             maxLength = 12,
             label = "a",
             onChange = {},
             onCommit = {},
-            highlight = setOf(2),
-            modifier = Modifier.background(BenchTokens.Surface).padding(12.dp),
+            highlight = setOf(3),
+            modifier = Modifier.background(CounterproofColors.bgSurface).padding(12.dp),
         )
     }
 }

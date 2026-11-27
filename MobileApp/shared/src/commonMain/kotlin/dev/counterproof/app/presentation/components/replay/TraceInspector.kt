@@ -12,7 +12,8 @@ import dev.counterproof.app.presentation.components.bench.ExecutionLanes
 /**
  * The Trace inspector shared by the Bench and the Replay screen: [ExecutionLanes], optionally the [TraceTimeline]
  * ([showTimeline] is false where the timeline docks elsewhere), the [SliceOverlay] and the [WatchPane]. [visibleLanes]
- * (null = all) hides lanes the Bench has toggled off; the fork's track always shows.
+ * (null = all) hides lanes the Bench has toggled off; the fork's track always shows. [laneLabel] names each track
+ * (the screens pass their `Buggy Code` / `Expected` display names).
  */
 @Composable
 fun TraceInspector(
@@ -21,6 +22,7 @@ fun TraceInspector(
     modifier: Modifier = Modifier,
     visibleLanes: Set<Int>? = null,
     showTimeline: Boolean = true,
+    laneLabel: (TraceLaneUi) -> String = { it.label },
 ) {
     // Same list instance across playhead moves, so ExecutionLanes skips recomposition and keeps its decimation cache.
     val tracks = remember(trace.lanes, trace.fork, visibleLanes) {
@@ -35,6 +37,7 @@ fun TraceInspector(
             split = trace.split,
             slice = trace.slice,
             onSeek = { onAction(TraceAction.Seek(it)) },
+            laneLabel = laneLabel,
         )
         if (showTimeline) TraceTimelineFor(trace, onAction)
         SliceOverlay(trace.slice, trace.scrubbable, onToggle = { onAction(TraceAction.ToggleSlice) })
@@ -44,7 +47,7 @@ fun TraceInspector(
 
 /** The [TraceTimeline] of [trace]: its split, Slice, hovered writes, fork step and transport. */
 @Composable
-fun TraceTimelineFor(trace: TraceUi, onAction: (TraceAction) -> Unit, modifier: Modifier = Modifier) {
+fun TraceTimelineFor(trace: TraceUi, onAction: (TraceAction) -> Unit, modifier: Modifier = Modifier, showSliceToggle: Boolean = true) {
     TraceTimeline(
         maxSteps = trace.maxSteps,
         playhead = rememberPlayhead(trace.playhead),
@@ -56,5 +59,6 @@ fun TraceTimelineFor(trace: TraceUi, onAction: (TraceAction) -> Unit, modifier: 
         speed = trace.speed,
         onAction = onAction,
         modifier = modifier,
+        showSliceToggle = showSliceToggle,
     )
 }

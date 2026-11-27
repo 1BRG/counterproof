@@ -8,14 +8,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -28,25 +27,26 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.counterproof.app.designsystem.theme.AppTheme
-import dev.counterproof.app.presentation.components.common.MonoText
-import dev.counterproof.app.presentation.theme.BenchTokens
-import dev.counterproof.app.presentation.theme.MonoType
+import dev.counterproof.app.designsystem.theme.CounterproofColors
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
+import dev.counterproof.app.presentation.theme.CounterproofTypography
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Rigor over time (blueprint Section 7.2, F5): the rating as a crisp polyline with point markers over its shaded
- * `± RD` band, a subtle grid every 100 points and dashed thresholds for the bands in [thresholds] with compact labels.
+ * Rating over time (blueprint Section 7.2, F5), drawn borderless so it sits inside the Progress hero card: faint
+ * `chartGrid` horizontal guides at the rating values of [thresholds] (1200 / 1500 / 1800) labelled outside the right
+ * edge, the translucent `chartBand` ± RD confidence band, a crisp warm-white 2 dp polyline with point dots and a 2 dp
+ * `buggyAccent` ring on the latest point.
  *
- * With no points it shows the starting `current` band (1500 ± 350 for a new player) and [emptyNote]; with one point a
- * flat band across the chart and that point in the middle.
+ * With no points it shows the starting band of [current] (1500 ± 350 for a new player) and [emptyNote]; with one point
+ * a flat band across the chart and that point in the middle.
  *
  * Every path, coordinate array, stroke and text layout is built in the `drawWithCache` block, keyed on size and
- * inputs; the draw lambda allocates nothing. When the history has more points than the chart has room for markers,
- * only the last marker is drawn. Semantics: "Rigor rating chart" with the current Rigor, RD, band and point count.
+ * inputs; the draw lambda allocates nothing. When the history has more points than the chart has room for dots, only
+ * the latest point is drawn. Semantics: "Rating chart" with [ratingChartStateDescription].
  */
 @Composable
 fun RatingChart(
@@ -54,12 +54,12 @@ fun RatingChart(
     current: RigorUi,
     modifier: Modifier = Modifier,
     thresholds: List<BandThresholdUi> = DefaultBandThresholds,
-    emptyNote: String = "Complete a case to plot Rigor history",
+    emptyNote: String = "Solve a puzzle to plot your rating history",
     height: Dp = 180.dp,
 ) {
     val series = points.filter { it.rating.isFinite() && it.deviation.isFinite() }
     val measurer = rememberTextMeasurer()
-    val labelStyle = MonoType.caption.copy(color = BenchTokens.TextMuted)
+    val labelStyle = CounterproofTypography.uiCaption.copy(color = CounterproofColors.textMuted)
     val state = ratingChartStateDescription(current, series.size)
     // With no history, the band is the current rating's (a new player's 1500 ± 350).
     val bandSeries = series.ifEmpty { listOf(RatingPointUi(current.rating.toFloat(), current.deviation.toFloat())) }
@@ -67,44 +67,39 @@ fun RatingChart(
     Box(
         modifier
             .fillMaxWidth()
-            .height(height)
-            .background(BenchTokens.SurfaceRaised, RoundedCornerShape(10.dp)),
+            .height(height),
     ) {
         Spacer(
             Modifier
                 .fillMaxSize()
                 .semantics {
-                    contentDescription = "Rigor rating chart"
+                    contentDescription = "Rating chart"
                     stateDescription = state
                 }
                 .drawWithCache {
+                    val range = RatingChartMath.yRange(bandSeries)
+                    val lo = range[0]
+                    val hi = range[1]
+                    // Guide labels: the threshold ratings inside the range, measured once, right of the plot.
+                    val visible = thresholds.filter { it.rating > lo && it.rating < hi }
+                    val labels: Array<TextLayoutResult> = Array(visible.size) { i -> measurer.measure(visible[i].rating.toString(), labelStyle) }
+                    val labelGap = 12.dp.toPx()
+                    val gutter = (labels.maxOfOrNull { it.size.width } ?: 0) + labelGap
+
                     val w = size.width
                     val h = size.height
-                    val padX = 10.dp.toPx()
-                    val padY = 12.dp.toPx()
-                    val left = padX
-                    val right = w - padX
+                    val padY = 10.dp.toPx()
+                    val left = 4.dp.toPx()
+                    val right = max(left + 1f, w - gutter)
                     val top = padY
                     val bottom = h - padY
                     val plotW = max(1f, right - left)
                     val plotH = max(1f, bottom - top)
-
-                    val range = RatingChartMath.yRange(bandSeries)
-                    val lo = range[0]
-                    val hi = range[1]
                     fun yOf(rating: Float): Float = bottom - (rating.coerceIn(lo, hi) - lo) / (hi - lo) * plotH
 
-                    // Grid every 100 rating points.
-                    val firstGrid = ceil(lo / GRID_STEP) * GRID_STEP
-                    val gridCount = max(0, floor((hi - firstGrid) / GRID_STEP).toInt() + 1)
-                    val gridYs = FloatArray(gridCount) { i -> yOf(firstGrid + i * GRID_STEP) }
-
-                    // Band thresholds within the range, with their labels measured once.
-                    val visible = thresholds.filter { it.rating > lo && it.rating < hi }
-                    val thresholdYs = FloatArray(visible.size) { i -> yOf(visible[i].rating.toFloat()) }
-                    val labels: Array<TextLayoutResult> = Array(visible.size) { i -> measurer.measure("${visible[i].label} ${visible[i].rating}", labelStyle) }
-                    val labelXs = FloatArray(visible.size) { i -> right - labels[i].size.width - 2.dp.toPx() }
-                    val labelYs = FloatArray(visible.size) { i -> thresholdYs[i] - labels[i].size.height - 1.dp.toPx() }
+                    val guideYs = FloatArray(visible.size) { i -> yOf(visible[i].rating.toFloat()) }
+                    val labelXs = FloatArray(visible.size) { right + labelGap }
+                    val labelYs = FloatArray(visible.size) { i -> guideYs[i] - labels[i].size.height / 2f }
 
                     // Point coordinates.
                     val n = series.size
@@ -134,52 +129,48 @@ fun RatingChart(
                     val line = Path()
                     for (i in 0 until n) if (i == 0) line.moveTo(xs[i], ys[i]) else line.lineTo(xs[i], ys[i])
 
-                    val markerR = 3.dp.toPx()
-                    val lastR = 4.5f.dp.toPx()
-                    val showMarkers = n <= plotW / (markerR * 4f)
-                    val gridColor = BenchTokens.Grid
-                    val bandColor = BenchTokens.GaugeFill.copy(alpha = 0.10f)
-                    val bandEdge = BenchTokens.GaugeFill.copy(alpha = 0.22f)
-                    val thresholdColor = BenchTokens.TextMuted.copy(alpha = 0.55f)
-                    val lineColor = BenchTokens.TextPrimary
-                    val markerFill = BenchTokens.SurfaceRaised
-                    val dash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))
+                    val dotR = 3.dp.toPx()
+                    val ringR = 6.dp.toPx()
+                    val showDots = n <= plotW / (dotR * 5f)
+                    val gridColor = CounterproofColors.chartGrid
+                    val bandColor = CounterproofColors.chartBand
+                    val lineColor = CounterproofColors.textPrimary
+                    val ringColor = CounterproofColors.buggyAccent
                     val hairline = 1.dp.toPx()
-                    val edgeStroke = Stroke(width = hairline)
                     val lineStroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                    val markerStroke = Stroke(width = 1.5f.dp.toPx())
+                    val ringStroke = Stroke(width = 2.dp.toPx())
 
                     onDrawBehind {
-                        for (i in gridYs.indices) drawLine(gridColor, Offset(left, gridYs[i]), Offset(right, gridYs[i]), strokeWidth = hairline)
-                        drawPath(band, bandColor)
-                        drawPath(band, bandEdge, style = edgeStroke)
-                        for (i in thresholdYs.indices) {
-                            drawLine(thresholdColor, Offset(left, thresholdYs[i]), Offset(right, thresholdYs[i]), strokeWidth = hairline, pathEffect = dash)
+                        for (i in guideYs.indices) {
+                            drawLine(gridColor, Offset(left, guideYs[i]), Offset(right, guideYs[i]), strokeWidth = hairline)
                             drawText(labels[i], topLeft = Offset(labelXs[i], labelYs[i]))
                         }
+                        drawPath(band, bandColor)
                         if (n >= 2) drawPath(line, lineColor, style = lineStroke)
-                        if (showMarkers) {
-                            for (i in 0 until n - 1) {
-                                drawCircle(markerFill, markerR, Offset(xs[i], ys[i]))
-                                drawCircle(lineColor, markerR, Offset(xs[i], ys[i]), style = markerStroke)
-                            }
+                        if (showDots) {
+                            for (i in 0 until n - 1) drawCircle(lineColor, dotR, Offset(xs[i], ys[i]))
                         }
-                        if (n >= 1) drawCircle(lineColor, lastR, Offset(xs[n - 1], ys[n - 1]))
+                        if (n >= 1) {
+                            drawCircle(lineColor, dotR, Offset(xs[n - 1], ys[n - 1]))
+                            drawCircle(ringColor, ringR, Offset(xs[n - 1], ys[n - 1]), style = ringStroke)
+                        }
                     }
                 },
         )
         if (series.isEmpty()) {
-            MonoText(
+            Text(
                 emptyNote,
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = 16.dp),
-                style = MonoType.caption.copy(color = BenchTokens.TextPrimary),
+                style = CounterproofTypography.uiBody,
+                color = CounterproofColors.textSecondary,
             )
         }
     }
 }
 
-/** "Rigor 1562?, RD 290, Auditor band, 3 points": the chart's state description. */
-fun ratingChartStateDescription(current: RigorUi, points: Int): String = "Rigor ${current.text}, RD ${current.deviation}, ${current.band} band, " + if (points == 1) "1 point" else "$points points"
+/** "Rating 1562, provisional, ±290, 3 points": the chart's state description (no trailing `?`). */
+fun ratingChartStateDescription(current: RigorUi, points: Int): String = "Rating ${current.text}" + (if (current.provisional) ", provisional" else "") + ", ±${current.deviation}, " +
+    if (points == 1) "1 point" else "$points points"
 
 /** The chart's pure arithmetic, kept out of the draw code so it can be unit tested. */
 internal object RatingChartMath {
@@ -215,13 +206,11 @@ internal object RatingChartMath {
     }
 }
 
-private const val GRID_STEP = 100f
-
 @Preview
 @Composable
 private fun RatingChartPreview() {
-    AppTheme(isDarkMode = true) {
-        Column(Modifier.background(BenchTokens.Surface).padding(8.dp)) {
+    CounterproofPreviewTheme {
+        Column(Modifier.background(CounterproofColors.bgSurface).padding(16.dp)) {
             RatingChart(
                 points = listOf(
                     RatingPointUi(1562f, 290f),
@@ -239,8 +228,8 @@ private fun RatingChartPreview() {
 @Preview
 @Composable
 private fun RatingChartEmptyPreview() {
-    AppTheme(isDarkMode = true) {
-        Column(Modifier.background(BenchTokens.Surface).padding(8.dp)) {
+    CounterproofPreviewTheme {
+        Column(Modifier.background(CounterproofColors.bgSurface).padding(16.dp)) {
             RatingChart(points = emptyList(), current = RigorUi.Default)
         }
     }

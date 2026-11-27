@@ -99,7 +99,7 @@ fun LaneTabs(
                         maxLines = 1,
                     )
                     val role = lane.role.name.lowercase()
-                    val tags = listOfNotNull(role, if (lane.sealed) "sealed" else null, if (lane.struck) stringResource(Res.string.lane_struck) else null)
+                    val tags = listOfNotNull(role, if (lane.sealed) "hidden" else null, if (lane.struck) stringResource(Res.string.lane_struck) else null)
                     MonoText(tags.joinToString(" · "), style = MonoType.caption, maxLines = 1)
                 }
             }

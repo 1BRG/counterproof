@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.FrameWindowScope
 import androidx.compose.ui.window.MenuBar
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import dev.counterproof.app.data.repository.BenchSessionHolder
@@ -48,7 +49,8 @@ fun main() {
 
     application {
         // Blueprint Section 1.3: default 1440 by 900, minimum 1024 by 700, the title shows the open case.
-        val windowState = rememberWindowState(size = DpSize(1440.dp, 900.dp))
+        // Opens maximized; un-maximizing restores the 1440 × 900 Desktop frame (never below 1024 × 700).
+        val windowState = rememberWindowState(placement = WindowPlacement.Maximized, size = DpSize(1440.dp, 900.dp))
         val title by remember { windowTitle() }.collectAsState(APP_TITLE)
         Window(
             onCloseRequest = ::exitApplication,

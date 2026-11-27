@@ -1,5 +1,8 @@
 package dev.counterproof.app.presentation.navigation
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,61 +12,94 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import dev.counterproof.app.designsystem.components.bottomnav.BottomNavItem
-import dev.counterproof.app.designsystem.components.bottomnav.BottomNavigationBar
+import androidx.compose.ui.unit.sp
 import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.ic_nav_bench
 import dev.counterproof.app.generated.resources.ic_nav_docket
 import dev.counterproof.app.generated.resources.ic_nav_lab
 import dev.counterproof.app.generated.resources.ic_nav_ledger
+import dev.counterproof.app.generated.resources.ic_nav_settings
 import dev.counterproof.app.generated.resources.nav_bench
 import dev.counterproof.app.generated.resources.nav_docket
 import dev.counterproof.app.generated.resources.nav_lab
 import dev.counterproof.app.generated.resources.nav_ledger
-import dev.counterproof.app.presentation.theme.BenchTokens
+import dev.counterproof.app.generated.resources.nav_monogram
+import dev.counterproof.app.generated.resources.nav_settings
+import dev.counterproof.app.presentation.theme.CounterproofTokens
+import dev.counterproof.app.presentation.theme.CounterproofTypography
+import dev.counterproof.app.presentation.theme.ModeAccents
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
-/** One destination of the nav chrome. */
+/** One destination of the nav chrome. [accent] tints its active indicator, icon and label (its mode identity). */
 data class TopLevelNavItem(
     val route: TopLevelScreenRoute,
     val label: StringResource,
     val icon: DrawableResource,
+    val accent: Color = CounterproofColors.textPrimary,
 )
 
-/** The four top-level places, in display order. */
+/** The four top-level places, in display order: Solve, Puzzles, Progress, AI Lab. */
 val TopLevelNavItems: List<TopLevelNavItem> = listOf(
-    TopLevelNavItem(BenchScreenRoute, Res.string.nav_bench, Res.drawable.ic_nav_bench),
-    TopLevelNavItem(DocketScreenRoute, Res.string.nav_docket, Res.drawable.ic_nav_docket),
-    TopLevelNavItem(LedgerScreenRoute, Res.string.nav_ledger, Res.drawable.ic_nav_ledger),
-    TopLevelNavItem(LabScreenRoute, Res.string.nav_lab, Res.drawable.ic_nav_lab),
+    TopLevelNavItem(BenchScreenRoute, Res.string.nav_bench, Res.drawable.ic_nav_bench, ModeAccents.Amber),
+    TopLevelNavItem(DocketScreenRoute, Res.string.nav_docket, Res.drawable.ic_nav_docket, ModeAccents.Sky),
+    TopLevelNavItem(LedgerScreenRoute, Res.string.nav_ledger, Res.drawable.ic_nav_ledger, ModeAccents.Mint),
+    TopLevelNavItem(LabScreenRoute, Res.string.nav_lab, Res.drawable.ic_nav_lab, ModeAccents.Violet),
 )
+
+/** Test tags of the nav chrome. */
+object NavChromeTags {
+    const val RAIL = "nav_rail"
+    const val BOTTOM_BAR = "nav_bottom_bar"
+    const val RAIL_SETTINGS = "nav_rail_settings"
+    const val PHONE_SETTINGS = "nav_phone_settings"
+}
 
 /**
- * The adaptive navigation frame (blueprint Sections 1.3 and 7.1). Compact puts Koko's [BottomNavigationBar] under
- * [content]; Medium puts an icons-only Material 3 [NavigationRail] beside it; Expanded adds labels to the rail.
+ * The North Star navigation frame (blueprint Sections 1.3 and 7.1).
  *
- * [showBar] hides the Compact bottom bar on pushed full-screen routes; the rail is always shown. The chrome owns the
- * navigation-bar insets on the side it occupies, so [content] does not pad for them again.
+ * - **Compact (phone):** a 64 dp `bgRail` bottom bar with a 1 dp `borderDivider` top edge and the four tabs.
+ *   [hideBottomBar] removes it (pushed full-screen routes, and from Phase 2 an open puzzle on Solve, whose `←` returns
+ *   to Puzzles). [showPhoneSettingsAction] offers the ⚙ Settings button to top-level Progress and AI Lab through
+ *   [LocalPhoneSettingsAction]; their headers place it with [PhoneSettingsAction].
+ * - **Medium / Expanded:** a 64 dp `bgRail` left rail with a 1 dp `borderDivider` right edge: the `C` monogram, the
+ *   four tabs, and ⚙ Settings pinned at the bottom (its one permanent home on Desktop).
+ *
+ * The chrome owns the navigation-bar insets on the side it occupies, so [content] does not pad for them again.
  */
 @Composable
 fun AdaptiveNavChrome(
@@ -71,34 +107,38 @@ fun AdaptiveNavChrome(
     items: List<TopLevelNavItem>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
-    showBar: Boolean = true,
+    hideBottomBar: Boolean = false,
+    settingsSelected: Boolean = false,
+    showPhoneSettingsAction: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     when (windowClass) {
-        AppWindowClass.Compact -> Column(modifier = modifier.fillMaxSize()) {
+        AppWindowClass.Compact -> Column(modifier = modifier.fillMaxSize().background(CounterproofColors.bgCanvas)) {
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .let { if (showBar) it.consumeWindowInsets(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)) else it },
+                    .let { if (!hideBottomBar) it.consumeWindowInsets(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)) else it },
             ) {
-                content()
+                // The ⚙ is not floated over the screen: top-level Progress and AI Lab place [PhoneSettingsAction] in
+                // their own header row, below the status bar.
+                CompositionLocalProvider(LocalPhoneSettingsAction provides if (showPhoneSettingsAction) onOpenSettings else null) {
+                    content()
+                }
             }
-            if (showBar) {
-                BottomNavigationBar(
-                    items = items.map { BottomNavItem(label = it.label, icon = it.icon, route = it.route.toString()) },
-                    selectedIndex = selectedIndex,
-                    onClickItem = { clicked -> items.indexOfFirst { it.label == clicked.label }.takeIf { it >= 0 }?.let(onSelect) },
-                )
+            if (!hideBottomBar) {
+                PhoneBottomBar(items = items, selectedIndex = selectedIndex, onSelect = onSelect)
             }
         }
 
-        AppWindowClass.Medium, AppWindowClass.Expanded -> Row(modifier = modifier.fillMaxSize()) {
+        AppWindowClass.Medium, AppWindowClass.Expanded -> Row(modifier = modifier.fillMaxSize().background(CounterproofColors.bgCanvas)) {
             NavRail(
                 items = items,
-                selectedIndex = selectedIndex,
+                selectedIndex = if (settingsSelected) -1 else selectedIndex,
                 onSelect = onSelect,
-                showLabels = windowClass == AppWindowClass.Expanded,
+                settingsSelected = settingsSelected,
+                onOpenSettings = onOpenSettings,
             )
             Box(
                 modifier = Modifier
@@ -112,70 +152,211 @@ fun AdaptiveNavChrome(
     }
 }
 
+// ── Desktop / tablet rail ───────────────────────────────────────────────────────
+
 @Composable
 private fun NavRail(
     items: List<TopLevelNavItem>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
-    showLabels: Boolean,
+    settingsSelected: Boolean,
+    onOpenSettings: () -> Unit,
 ) {
-    NavigationRail(
-        modifier = Modifier.fillMaxHeight(),
-        containerColor = AppTheme.colors.bottomNav.background,
+    Column(
+        modifier = Modifier
+            .width(CounterproofTokens.RailWidth)
+            .fillMaxHeight()
+            .background(CounterproofColors.bgRail)
+            .drawBehind {
+                val stroke = CounterproofTokens.DividerWidth.toPx()
+                val x = size.width - stroke / 2f
+                drawLine(CounterproofColors.borderDivider, Offset(x, 0f), Offset(x, size.height), strokeWidth = stroke)
+            }
+            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
+            .padding(vertical = 14.dp)
+            .testTag(NavChromeTags.RAIL),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(8.dp))
-        items.forEachIndexed { index, item ->
-            val label = stringResource(item.label)
-            val selected = index == selectedIndex
-            NavigationRailItem(
-                selected = selected,
-                onClick = { onSelect(index) },
-                icon = {
-                    Icon(
-                        modifier = Modifier.size(24.dp),
-                        painter = painterResource(item.icon),
-                        contentDescription = if (showLabels) null else label,
-                    )
-                },
-                label = if (showLabels) {
-                    {
-                        Text(
-                            text = label,
-                            style = AppTheme.typography.bodyExtraSmall,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        )
-                    }
-                } else {
-                    null
-                },
-                alwaysShowLabel = showLabels,
-                colors = NavigationRailItemDefaults.colors(
-                    selectedIconColor = AppTheme.colors.bottomNav.selectedTextIcon,
-                    selectedTextColor = AppTheme.colors.bottomNav.selectedTextIcon,
-                    indicatorColor = BenchTokens.Grid,
-                    unselectedIconColor = AppTheme.colors.bottomNav.unselectedTextIcon,
-                    unselectedTextColor = AppTheme.colors.bottomNav.unselectedTextIcon,
-                ),
+        Monogram()
+        Spacer(Modifier.height(20.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            items.forEachIndexed { index, item ->
+                NavTab(
+                    label = stringResource(item.label),
+                    icon = item.icon,
+                    accent = item.accent,
+                    selected = index == selectedIndex,
+                    onClick = { onSelect(index) },
+                    modifier = Modifier.width(CounterproofTokens.RailWidth).height(56.dp),
+                )
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        val settings = stringResource(Res.string.nav_settings)
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(if (settingsSelected) CounterproofColors.bgHover else CounterproofColors.bgRail)
+                .selectable(selected = settingsSelected, role = Role.Tab, onClick = onOpenSettings)
+                .semantics { contentDescription = settings }
+                .testTag(NavChromeTags.RAIL_SETTINGS),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(Res.drawable.ic_nav_settings),
+                contentDescription = null,
+                tint = if (settingsSelected) CounterproofColors.textPrimary else CounterproofColors.textMuted,
+                modifier = Modifier.size(20.dp),
             )
         }
     }
 }
 
-@Preview
 @Composable
-private fun AdaptiveNavChromeCompactPreview() {
-    AppTheme(isDarkMode = true) {
-        AdaptiveNavChrome(windowClass = AppWindowClass.Compact, items = TopLevelNavItems, selectedIndex = 0, onSelect = {}) {
-            Box(Modifier.fillMaxSize())
+private fun Monogram() {
+    val name = stringResource(Res.string.nav_monogram)
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(CounterproofColors.bgElevated)
+            .semantics { contentDescription = name },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = "C", style = CounterproofTypography.titleCard, color = CounterproofColors.textPrimary)
+    }
+}
+
+// ── Phone bottom bar ────────────────────────────────────────────────────────────
+
+@Composable
+private fun PhoneBottomBar(
+    items: List<TopLevelNavItem>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(CounterproofColors.bgRail)
+            .drawBehind {
+                val stroke = CounterproofTokens.DividerWidth.toPx()
+                drawLine(CounterproofColors.borderDivider, Offset(0f, stroke / 2f), Offset(size.width, stroke / 2f), strokeWidth = stroke)
+            }
+            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+            .height(CounterproofTokens.BottomBarHeight)
+            .testTag(NavChromeTags.BOTTOM_BAR),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items.forEachIndexed { index, item ->
+            NavTab(
+                label = stringResource(item.label),
+                icon = item.icon,
+                accent = item.accent,
+                selected = index == selectedIndex,
+                onClick = { onSelect(index) },
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
         }
     }
 }
 
-@Preview(widthDp = 1024, heightDp = 640)
+/**
+ * The phone chrome's Settings action, offered to the current top-level screen (`null` when it has none: off Compact,
+ * on Solve / Puzzles, or on a pushed route). Read by [PhoneSettingsAction].
+ */
+val LocalPhoneSettingsAction = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/**
+ * The phone ⚙ Settings button for a top-level header row (Progress beside `+ Import Proof`, AI Lab beside its title).
+ * Renders nothing unless the chrome offers [LocalPhoneSettingsAction].
+ */
+@Composable
+fun PhoneSettingsAction(modifier: Modifier = Modifier) {
+    val onClick = LocalPhoneSettingsAction.current ?: return
+    val settings = stringResource(Res.string.nav_settings)
+    Box(
+        modifier = modifier
+            .size(CounterproofTokens.MinTouch)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = settings }
+            .testTag(NavChromeTags.PHONE_SETTINGS),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(Res.drawable.ic_nav_settings),
+            contentDescription = null,
+            tint = CounterproofColors.textSecondary,
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+// ── Shared tab ──────────────────────────────────────────────────────────────────
+
+/**
+ * An icon in a pill indicator over a small sans label. Selected, the indicator takes a 14% [accent] fill and the icon
+ * and label take the [accent] itself, so each tab carries its own mode colour. Borderless.
+ */
+@Composable
+private fun NavTab(
+    label: String,
+    icon: DrawableResource,
+    accent: Color,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ink = if (selected) accent else CounterproofColors.textMuted
+    Column(
+        modifier = modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 48.dp, height = 28.dp)
+                .clip(CircleShape)
+                .background(if (selected) ModeAccents.tint(accent) else Color.Transparent),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painter = painterResource(icon), contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = label,
+            style = CounterproofTypography.uiCaption.copy(fontSize = 11.sp, lineHeight = 14.sp),
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = ink,
+            maxLines = 1,
+        )
+    }
+}
+
+@Preview(widthDp = 390, heightDp = 844)
+@Composable
+private fun AdaptiveNavChromeCompactPreview() {
+    AppTheme(isDarkMode = true) {
+        AdaptiveNavChrome(
+            windowClass = AppWindowClass.Compact,
+            items = TopLevelNavItems,
+            selectedIndex = 2,
+            onSelect = {},
+            onOpenSettings = {},
+            showPhoneSettingsAction = true,
+        ) {
+            Box(Modifier.fillMaxSize()) { PhoneSettingsAction(Modifier.align(Alignment.TopEnd)) }
+        }
+    }
+}
+
+@Preview(widthDp = 1440, heightDp = 900)
 @Composable
 private fun AdaptiveNavChromeExpandedPreview() {
     AppTheme(isDarkMode = true) {
-        AdaptiveNavChrome(windowClass = AppWindowClass.Expanded, items = TopLevelNavItems, selectedIndex = 1, onSelect = {}) {
+        AdaptiveNavChrome(windowClass = AppWindowClass.Expanded, items = TopLevelNavItems, selectedIndex = 0, onSelect = {}, onOpenSettings = {}) {
             Box(Modifier.fillMaxSize())
         }
     }

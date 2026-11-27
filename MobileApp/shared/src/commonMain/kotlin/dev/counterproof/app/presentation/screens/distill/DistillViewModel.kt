@@ -69,7 +69,7 @@ class DistillViewModel(
         val title = title()
         distillSuite(caseId).fold(
             onSuccess = { r -> _uiState.update { DistillUiState.of(r, title, stored = stored).copy(reduceMotion = it.reduceMotion) } },
-            onFailure = { e -> _uiState.update { it.copy(loading = false, busy = false, error = "Could not distill $caseId: ${e.message ?: e::class.simpleName}") } },
+            onFailure = { e -> _uiState.update { it.copy(loading = false, busy = false, error = "Could not export tests for $caseId: ${e.message ?: e::class.simpleName}") } },
         )
     }
 
@@ -119,6 +119,6 @@ class DistillViewModel(
     }
 
     companion object {
-        const val MATRIX_REBUILT = "Matrix rebuilt from the stored witnesses and rulings."
+        const val MATRIX_REBUILT = "Rebuilt from the saved counterexamples and votes."
     }
 }

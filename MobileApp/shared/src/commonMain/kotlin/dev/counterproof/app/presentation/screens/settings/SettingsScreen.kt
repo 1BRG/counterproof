@@ -1,30 +1,30 @@
 package dev.counterproof.app.presentation.screens.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,6 +36,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -48,10 +50,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.counterproof.app.designsystem.components.ScreenWithToolbar
-import dev.counterproof.app.designsystem.generated.resources.UiRes
-import dev.counterproof.app.designsystem.generated.resources.ic_back
-import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.domain.model.AiProviderKind
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.settings_base_url
@@ -101,13 +100,18 @@ import dev.counterproof.app.generated.resources.settings_seed
 import dev.counterproof.app.generated.resources.settings_seed_hint
 import dev.counterproof.app.generated.resources.settings_test_connection
 import dev.counterproof.app.generated.resources.settings_testing
+import dev.counterproof.app.generated.resources.solve_back
 import dev.counterproof.app.generated.resources.title_screen_settings
-import dev.counterproof.app.presentation.components.common.MonoText
 import dev.counterproof.app.presentation.components.common.textEntry
+import dev.counterproof.app.presentation.components.studio.FilterPill
+import dev.counterproof.app.presentation.components.studio.Overline
+import dev.counterproof.app.presentation.components.studio.StudioPushedScaffold
+import dev.counterproof.app.presentation.components.studio.StudioTextField
+import dev.counterproof.app.presentation.components.studio.TonalPillButton
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
-import dev.counterproof.app.presentation.theme.BenchTokens
-import dev.counterproof.app.presentation.theme.MonoType
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
+import dev.counterproof.app.presentation.theme.CounterproofTypography
 import dev.counterproof.app.root.AppGlobalUiState
 import dev.counterproof.app.util.UiMessage
 import org.jetbrains.compose.resources.StringResource
@@ -153,7 +157,10 @@ fun SettingsScreen(
     )
 }
 
-/** Pure overload for `@Preview` and headless UI tests. */
+/**
+ * Pure overload for `@Preview` and headless UI tests: the North Star pushed scaffold over centred (max 720 dp)
+ * borderless section cards (`AI provider`, `Workspace & Engine`, `Data`) and a calm delete confirmation.
+ */
 @Composable
 fun SettingsScreen(
     uiState: SettingsUiState,
@@ -161,21 +168,22 @@ fun SettingsScreen(
     windowClass: AppWindowClass,
     modifier: Modifier = Modifier,
 ) {
-    ScreenWithToolbar(
-        modifier = modifier,
+    val compact = windowClass == AppWindowClass.Compact
+    StudioPushedScaffold(
         title = stringResource(Res.string.title_screen_settings),
-        includeBottomInsets = true,
-        navigationIcon = UiRes.drawable.ic_back,
-        onNavigationIconClick = { onUiEvent(SettingsUiEvent.Back) },
+        onBack = { onUiEvent(SettingsUiEvent.Back) },
+        backLabel = stringResource(Res.string.solve_back),
+        windowClass = windowClass,
+        modifier = modifier,
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            val width = if (windowClass == AppWindowClass.Compact) Modifier.fillMaxWidth() else Modifier.widthIn(max = 720.dp)
+            val width = if (compact) Modifier.fillMaxWidth() else Modifier.widthIn(max = 720.dp)
             Column(
-                width.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                width.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (compact) 16.dp else 28.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 if (uiState.loading) {
-                    MonoText(stringResource(Res.string.settings_loading), style = MonoType.caption)
+                    Text(stringResource(Res.string.settings_loading), style = CounterproofTypography.uiBody, color = CounterproofColors.textSecondary)
                 } else {
                     AiSection(uiState, onUiEvent)
                     BenchSection(uiState, onUiEvent)
@@ -187,38 +195,46 @@ fun SettingsScreen(
     if (uiState.confirmDelete) {
         AlertDialog(
             onDismissRequest = { onUiEvent(SettingsUiEvent.DismissDeleteAllData) },
-            title = { Text(stringResource(Res.string.settings_delete_title), style = MonoType.value) },
-            text = { Text(stringResource(Res.string.settings_delete_body), style = MonoType.caption) },
+            title = { Text(stringResource(Res.string.settings_delete_title), style = CounterproofTypography.titleCard) },
+            text = { Text(stringResource(Res.string.settings_delete_body), style = CounterproofTypography.uiBody) },
             confirmButton = {
                 TextButton(onClick = { onUiEvent(SettingsUiEvent.ConfirmDeleteAllData) }) {
-                    Text(stringResource(Res.string.settings_delete_confirm), style = MonoType.value, color = BenchTokens.Signal)
+                    Text(stringResource(Res.string.settings_delete_confirm), style = CounterproofTypography.uiLabel, color = CounterproofColors.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { onUiEvent(SettingsUiEvent.DismissDeleteAllData) }) {
-                    Text(stringResource(Res.string.settings_delete_cancel), style = MonoType.value, color = BenchTokens.TextPrimary)
+                    Text(stringResource(Res.string.settings_delete_cancel), style = CounterproofTypography.uiLabel, color = CounterproofColors.textPrimary)
                 }
             },
-            containerColor = BenchTokens.SurfaceRaised,
-            titleContentColor = BenchTokens.TextPrimary,
-            textContentColor = BenchTokens.TextMuted,
+            shape = RoundedCornerShape(16.dp),
+            containerColor = CounterproofColors.bgElevated,
+            titleContentColor = CounterproofColors.textPrimary,
+            textContentColor = CounterproofColors.textSecondary,
+            tonalElevation = 0.dp,
         )
     }
 }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .background(BenchTokens.SurfaceRaised, RoundedCornerShape(12.dp))
-            .padding(12.dp)
-            .semantics { contentDescription = title },
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .clip(RoundedCornerShape(16.dp))
+            .background(CounterproofColors.bgSurface)
+            .semantics { contentDescription = title }
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text(title, style = MonoType.value.copy(color = BenchTokens.TextPrimary))
+        Text(title, style = CounterproofTypography.titleCard, color = CounterproofColors.textPrimary)
         content()
     }
+}
+
+@Composable
+private fun Hint(text: String, color: Color = CounterproofColors.textMuted) {
+    Text(text, style = CounterproofTypography.uiCaption, color = color)
 }
 
 private fun providerLabel(kind: AiProviderKind): StringResource = when (kind) {
@@ -234,27 +250,22 @@ private fun providerLabel(kind: AiProviderKind): StringResource = when (kind) {
 @Composable
 private fun AiSection(state: SettingsUiState, onUiEvent: (SettingsUiEvent) -> Unit) {
     Section(stringResource(Res.string.settings_section_ai)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (kind in state.providers) {
-                FilterChip(
+                FilterPill(
+                    text = stringResource(providerLabel(kind)),
                     selected = state.provider == kind,
                     onClick = { onUiEvent(SettingsUiEvent.ProviderChanged(kind)) },
-                    label = { Text(stringResource(providerLabel(kind)), style = MonoType.caption) },
-                    modifier = Modifier.heightIn(min = BenchTokens.MinTouch).testTag(SettingsTags.provider(kind)),
-                    colors = FilterChipDefaults.filterChipColors(
-                        labelColor = BenchTokens.TextMuted,
-                        selectedLabelColor = BenchTokens.Surface,
-                        selectedContainerColor = BenchTokens.GaugeFill,
-                    ),
+                    modifier = Modifier.testTag(SettingsTags.provider(kind)),
                 )
             }
         }
         when {
-            state.provider == AiProviderKind.NONE -> MonoText(stringResource(Res.string.settings_provider_none_hint), style = MonoType.caption)
+            state.provider == AiProviderKind.NONE -> Hint(stringResource(Res.string.settings_provider_none_hint))
             state.isCloud -> CloudKeyPanel(state, onUiEvent)
             state.isOllama -> OllamaPanel(state, onUiEvent)
         }
-        if (!state.isDesktop) MonoText(stringResource(Res.string.settings_ollama_desktop_only), style = MonoType.caption)
+        if (!state.isDesktop) Hint(stringResource(Res.string.settings_ollama_desktop_only))
         if (state.provider != AiProviderKind.NONE) ModelPanel(state, onUiEvent)
         if (state.isCloud) {
             SwitchRow(
@@ -268,7 +279,6 @@ private fun AiSection(state: SettingsUiState, onUiEvent: (SettingsUiEvent) -> Un
 }
 
 /** The selected cloud provider's key: masked, a new-key field the screen owns (never in the state), Save and Clear. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CloudKeyPanel(state: SettingsUiState, onUiEvent: (SettingsUiEvent) -> Unit) {
     val kind = state.provider
@@ -277,118 +287,93 @@ private fun CloudKeyPanel(state: SettingsUiState, onUiEvent: (SettingsUiEvent) -
     val notSet = stringResource(Res.string.settings_key_not_set)
     val masked = key?.masked ?: notSet
     val label = stringResource(Res.string.settings_key_label, stringResource(providerLabel(kind)))
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        MonoText(
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
             stringResource(Res.string.settings_key_current, masked),
-            style = MonoType.caption.copy(color = BenchTokens.TextPrimary),
+            style = CounterproofTypography.codeInline,
+            color = CounterproofColors.textPrimary,
             modifier = Modifier.semantics {
                 contentDescription = "API key"
                 stateDescription = masked
             },
         )
-        OutlinedTextField(
+        StudioTextField(
             value = draft,
             onValueChange = { draft = it },
-            modifier = Modifier.fillMaxWidth().testTag(SettingsTags.KEY_FIELD).textEntry(),
-            label = { Text(label, style = MonoType.caption) },
-            placeholder = { Text(stringResource(Res.string.settings_key_new), style = MonoType.caption) },
-            textStyle = MonoType.value.copy(color = BenchTokens.TextPrimary),
+            fieldModifier = Modifier.testTag(SettingsTags.KEY_FIELD).textEntry(),
+            label = label,
+            placeholder = stringResource(Res.string.settings_key_new),
+            mono = true,
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Button(
-                onClick = {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TonalPillButton(
+                stringResource(Res.string.settings_key_save),
+                {
                     onUiEvent(SettingsUiEvent.SaveApiKey(kind, draft))
                     draft = ""
                 },
                 enabled = draft.isNotBlank(),
-                modifier = Modifier.heightIn(min = BenchTokens.MinTouch),
-                colors = ButtonDefaults.buttonColors(containerColor = BenchTokens.GaugeFill, contentColor = BenchTokens.Surface),
-            ) {
-                Text(stringResource(Res.string.settings_key_save), style = MonoType.value, color = BenchTokens.Surface)
-            }
-            OutlinedButton(
-                onClick = { onUiEvent(SettingsUiEvent.ClearApiKey(kind)) },
-                enabled = key?.isSet == true,
-                modifier = Modifier.heightIn(min = BenchTokens.MinTouch),
-            ) {
-                Text(stringResource(Res.string.settings_key_clear), style = MonoType.value, color = BenchTokens.TextPrimary)
-            }
+                height = 40.dp,
+            )
+            TonalPillButton(stringResource(Res.string.settings_key_clear), { onUiEvent(SettingsUiEvent.ClearApiKey(kind)) }, enabled = key?.isSet == true, height = 40.dp)
         }
-        MonoText(stringResource(Res.string.settings_key_note), style = MonoType.caption)
+        Hint(stringResource(Res.string.settings_key_note))
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ModelPanel(state: SettingsUiState, onUiEvent: (SettingsUiEvent) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        OutlinedTextField(
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        StudioTextField(
             value = state.model,
             onValueChange = { onUiEvent(SettingsUiEvent.ModelChanged(it)) },
-            modifier = Modifier.fillMaxWidth().testTag(SettingsTags.MODEL_FIELD).textEntry(),
-            label = { Text(stringResource(Res.string.settings_model_label), style = MonoType.caption) },
-            placeholder = { Text(state.defaultModel, style = MonoType.caption) },
-            supportingText = {
-                if (state.defaultModel.isNotEmpty()) Text(stringResource(Res.string.settings_model_default, state.defaultModel), style = MonoType.caption)
-            },
-            textStyle = MonoType.value.copy(color = BenchTokens.TextPrimary),
+            fieldModifier = Modifier.testTag(SettingsTags.MODEL_FIELD).textEntry(),
+            label = stringResource(Res.string.settings_model_label),
+            placeholder = state.defaultModel.ifEmpty { null },
+            mono = true,
             singleLine = true,
         )
+        if (state.defaultModel.isNotEmpty()) Hint(stringResource(Res.string.settings_model_default, state.defaultModel))
         if (state.modelSuggestions.isNotEmpty()) {
-            MonoText(stringResource(Res.string.settings_model_suggestions), style = MonoType.caption)
-            ModelChips(state.modelSuggestions, selected = state.model.trim().ifEmpty { state.defaultModel }, onUiEvent = onUiEvent)
+            Overline(stringResource(Res.string.settings_model_suggestions))
+            ModelPills(state.modelSuggestions, selected = state.model.trim().ifEmpty { state.defaultModel }, onUiEvent = onUiEvent)
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ModelChips(models: List<String>, selected: String, onUiEvent: (SettingsUiEvent) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+private fun ModelPills(models: List<String>, selected: String, onUiEvent: (SettingsUiEvent) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (model in models) {
-            FilterChip(
-                selected = model == selected,
-                onClick = { onUiEvent(SettingsUiEvent.ModelChanged(model)) },
-                label = { Text(model, style = MonoType.caption) },
-                modifier = Modifier.heightIn(min = BenchTokens.MinTouch),
-                colors = FilterChipDefaults.filterChipColors(
-                    labelColor = BenchTokens.TextMuted,
-                    selectedLabelColor = BenchTokens.Surface,
-                    selectedContainerColor = BenchTokens.Contract,
-                ),
-            )
+            FilterPill(text = model, selected = model == selected, onClick = { onUiEvent(SettingsUiEvent.ModelChanged(model)) })
         }
     }
 }
 
-/** Desktop only: the Ollama address, Test connection, and the installed models as chips. */
+/** Desktop only: the Ollama address, Test connection, and the installed models as pills. */
 @Composable
 private fun OllamaPanel(state: SettingsUiState, onUiEvent: (SettingsUiEvent) -> Unit) {
     val test = state.ollamaTest
-    Column(Modifier.testTag(SettingsTags.OLLAMA_SECTION), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        OutlinedTextField(
+    Column(Modifier.testTag(SettingsTags.OLLAMA_SECTION), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        StudioTextField(
             value = state.baseUrl,
             onValueChange = { onUiEvent(SettingsUiEvent.BaseUrlChanged(it)) },
-            modifier = Modifier.fillMaxWidth().testTag(SettingsTags.BASE_URL_FIELD).textEntry(),
-            label = { Text(stringResource(Res.string.settings_base_url), style = MonoType.caption) },
-            textStyle = MonoType.value.copy(color = BenchTokens.TextPrimary),
+            fieldModifier = Modifier.testTag(SettingsTags.BASE_URL_FIELD).textEntry(),
+            label = stringResource(Res.string.settings_base_url),
+            mono = true,
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
         )
-        OutlinedButton(
-            onClick = { onUiEvent(SettingsUiEvent.TestOllamaConnection) },
+        TonalPillButton(
+            stringResource(if (test == OllamaTestState.Testing) Res.string.settings_testing else Res.string.settings_test_connection),
+            { onUiEvent(SettingsUiEvent.TestOllamaConnection) },
             enabled = test != OllamaTestState.Testing,
-            modifier = Modifier.heightIn(min = BenchTokens.MinTouch),
-        ) {
-            Text(
-                stringResource(if (test == OllamaTestState.Testing) Res.string.settings_testing else Res.string.settings_test_connection),
-                style = MonoType.value,
-                color = BenchTokens.TextPrimary,
-            )
-        }
+            height = 40.dp,
+        )
         val status = when (test) {
             OllamaTestState.Idle, OllamaTestState.Testing -> null
 
@@ -401,9 +386,10 @@ private fun OllamaPanel(state: SettingsUiState, onUiEvent: (SettingsUiEvent) -> 
             is OllamaTestState.Failed -> test.message
         }
         status?.let {
-            MonoText(
+            Text(
                 it,
-                style = MonoType.caption.copy(color = if (test is OllamaTestState.Failed) BenchTokens.Signal else BenchTokens.TextPrimary),
+                style = CounterproofTypography.uiCaption,
+                color = if (test is OllamaTestState.Failed) CounterproofColors.error else CounterproofColors.solved,
                 modifier = Modifier.semantics {
                     contentDescription = "Ollama connection"
                     liveRegion = LiveRegionMode.Polite
@@ -411,8 +397,8 @@ private fun OllamaPanel(state: SettingsUiState, onUiEvent: (SettingsUiEvent) -> 
             )
         }
         if (test is OllamaTestState.Connected && test.models.isNotEmpty()) {
-            MonoText(stringResource(Res.string.settings_ollama_pick), style = MonoType.caption)
-            ModelChips(test.models, selected = state.model.trim(), onUiEvent = onUiEvent)
+            Overline(stringResource(Res.string.settings_ollama_pick))
+            ModelPills(test.models, selected = state.model.trim(), onUiEvent = onUiEvent)
         }
     }
 }
@@ -422,17 +408,34 @@ private fun SwitchRow(title: String, hint: String?, checked: Boolean, onChange: 
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = BenchTokens.MinTouch)
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
             .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MonoType.value.copy(color = BenchTokens.TextPrimary))
-            hint?.let { MonoText(it, style = MonoType.caption) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = CounterproofTypography.uiLabel, color = CounterproofColors.textPrimary)
+            hint?.let { Hint(it) }
         }
-        Switch(checked = checked, onCheckedChange = null)
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = CounterproofColors.ctaPrimaryInk,
+                checkedTrackColor = CounterproofColors.solved,
+                checkedBorderColor = Color.Transparent,
+                uncheckedThumbColor = CounterproofColors.textSecondary,
+                uncheckedTrackColor = CounterproofColors.bgHover,
+                uncheckedBorderColor = Color.Transparent,
+            ),
+        )
     }
+}
+
+@Composable
+private fun StepPill(symbol: String, description: String, enabled: Boolean, onClick: () -> Unit) {
+    TonalPillButton(symbol, onClick, Modifier.size(40.dp).semantics { contentDescription = description }, enabled = enabled, height = 40.dp)
 }
 
 @Composable
@@ -462,51 +465,45 @@ private fun BenchSection(state: SettingsUiState, onUiEvent: (SettingsUiEvent) ->
                 stateDescription = workers
             },
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(workersTitle, style = MonoType.value.copy(color = BenchTokens.TextPrimary), modifier = Modifier.weight(1f))
-            val fewer = stringResource(Res.string.settings_fuzz_fewer)
-            val more = stringResource(Res.string.settings_fuzz_more)
-            OutlinedButton(
-                onClick = { onUiEvent(SettingsUiEvent.FuzzWorkersChanged(state.fuzzWorkers - 1)) },
-                enabled = state.canDecreaseWorkers,
-                modifier = Modifier.heightIn(min = BenchTokens.MinTouch).semantics { contentDescription = fewer },
-            ) { Text("−", style = MonoType.value, color = BenchTokens.TextPrimary) }
-            MonoText(workers, style = MonoType.value.copy(color = BenchTokens.TextPrimary))
-            OutlinedButton(
-                onClick = { onUiEvent(SettingsUiEvent.FuzzWorkersChanged(state.fuzzWorkers + 1)) },
-                enabled = state.canIncreaseWorkers,
-                modifier = Modifier.heightIn(min = BenchTokens.MinTouch).semantics { contentDescription = more },
-            ) { Text("+", style = MonoType.value, color = BenchTokens.TextPrimary) }
+            Text(workersTitle, style = CounterproofTypography.uiLabel, color = CounterproofColors.textPrimary, modifier = Modifier.weight(1f))
+            StepPill("−", stringResource(Res.string.settings_fuzz_fewer), state.canDecreaseWorkers) { onUiEvent(SettingsUiEvent.FuzzWorkersChanged(state.fuzzWorkers - 1)) }
+            Text(workers, style = CounterproofTypography.codeInline, color = CounterproofColors.textPrimary)
+            StepPill("+", stringResource(Res.string.settings_fuzz_more), state.canIncreaseWorkers) { onUiEvent(SettingsUiEvent.FuzzWorkersChanged(state.fuzzWorkers + 1)) }
         }
-        OutlinedTextField(
+        StudioTextField(
             value = state.seedText,
             onValueChange = { onUiEvent(SettingsUiEvent.SessionSeedChanged(it)) },
-            modifier = Modifier.fillMaxWidth().testTag(SettingsTags.SEED_FIELD).textEntry(),
-            label = { Text(stringResource(Res.string.settings_seed), style = MonoType.caption) },
-            supportingText = { Text(state.seedError ?: stringResource(Res.string.settings_seed_hint), style = MonoType.caption) },
+            fieldModifier = Modifier.testTag(SettingsTags.SEED_FIELD).textEntry(),
+            label = stringResource(Res.string.settings_seed),
+            mono = true,
             isError = state.seedError != null,
-            textStyle = MonoType.value.copy(color = BenchTokens.TextPrimary),
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
+        Hint(state.seedError ?: stringResource(Res.string.settings_seed_hint), color = if (state.seedError != null) CounterproofColors.error else CounterproofColors.textMuted)
     }
 }
 
 @Composable
 private fun DataSection(state: SettingsUiState, onUiEvent: (SettingsUiEvent) -> Unit) {
     Section(stringResource(Res.string.settings_section_data)) {
-        MonoText(stringResource(Res.string.settings_delete_hint), style = MonoType.caption)
-        Button(
-            onClick = { onUiEvent(SettingsUiEvent.RequestDeleteAllData) },
-            enabled = !state.deleting,
-            modifier = Modifier.heightIn(min = BenchTokens.MinTouch),
-            colors = ButtonDefaults.buttonColors(containerColor = BenchTokens.Signal, contentColor = BenchTokens.Surface),
+        Hint(stringResource(Res.string.settings_delete_hint))
+        // A borderless tonal pill with coral ink: destructive, but never louder than the screen.
+        Box(
+            Modifier
+                .height(40.dp)
+                .clip(CircleShape)
+                .background(CounterproofColors.bgElevated)
+                .clickable(enabled = !state.deleting, role = Role.Button) { onUiEvent(SettingsUiEvent.RequestDeleteAllData) }
+                .padding(horizontal = 18.dp),
+            contentAlignment = Alignment.Center,
         ) {
             Text(
                 stringResource(if (state.deleting) Res.string.settings_deleting else Res.string.settings_delete_all),
-                style = MonoType.value,
-                color = BenchTokens.Surface,
+                style = CounterproofTypography.uiLabel,
+                color = if (state.deleting) CounterproofColors.textSecondary else CounterproofColors.error,
             )
         }
     }
@@ -539,15 +536,15 @@ object SettingsPreviewData {
 @Preview
 @Composable
 private fun SettingsScreenCloudPreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         SettingsScreen(uiState = SettingsPreviewData.cloud, onUiEvent = {}, windowClass = AppWindowClass.Compact)
     }
 }
 
-@Preview
+@Preview(widthDp = 1024, heightDp = 900)
 @Composable
 private fun SettingsScreenOllamaPreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         SettingsScreen(uiState = SettingsPreviewData.ollama, onUiEvent = {}, windowClass = AppWindowClass.Medium)
     }
 }

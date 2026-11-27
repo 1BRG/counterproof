@@ -22,7 +22,7 @@ import kotlin.test.assertEquals
 /** The Gauge's semantics are its test surface: progress for the proximity, state description for the gate caption. */
 @OptIn(ExperimentalTestApi::class)
 class ProximityGaugeUiTest {
-    private val gauge = hasContentDescription("Proximity gauge")
+    private val gauge = hasContentDescription("Closeness")
 
     private fun progress(value: Float) = SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo(value, 0f..1f))
 
@@ -38,8 +38,8 @@ class ProximityGaugeUiTest {
 
         onNode(gauge).assertIsDisplayed()
             .assert(progress(0.88f))
-            .assert(state("Gate 2 of 2 · line 5 · a[i] == a[i - 1]"))
-        onNodeWithText("Gate 2 of 2 · line 5 · a[i] == a[i - 1]").assertIsDisplayed()
+            .assert(state("Checkpoint 2 of 2 · line 5 · a[i] == a[i - 1]"))
+        onNodeWithText("Checkpoint 2 of 2 · line 5 · a[i] == a[i - 1]").assertIsDisplayed()
     }
 
     @Test
@@ -51,8 +51,8 @@ class ProximityGaugeUiTest {
             }
         }
 
-        onNode(gauge).assert(state("Gate 1 of 3 · hidden")).assert(progress(0.5f))
-        onNodeWithText("Reveal").performClick()
+        onNode(gauge).assert(state("Checkpoint 1 of 3 · hidden")).assert(progress(0.5f))
+        onNodeWithText("Hint").performClick()
 
         assertEquals(1, reveals)
     }
@@ -65,8 +65,8 @@ class ProximityGaugeUiTest {
             }
         }
 
-        onNode(gauge).assert(progress(1f)).assert(state("Split · lanes part ways"))
-        onNodeWithText("Reveal").assertDoesNotExist()
+        onNode(gauge).assert(progress(1f)).assert(state("Bug Found · the outputs differ"))
+        onNodeWithText("Hint").assertDoesNotExist()
     }
 
     @Test
@@ -77,7 +77,7 @@ class ProximityGaugeUiTest {
             }
         }
 
-        onNode(gauge).assert(progress(0.25f)).assert(state("Out of Contract · values must be within -1000..1000"))
+        onNode(gauge).assert(progress(0.25f)).assert(state("Invalid input · values must be within -1000..1000"))
         onNodeWithText("coarse").assertIsDisplayed()
     }
 

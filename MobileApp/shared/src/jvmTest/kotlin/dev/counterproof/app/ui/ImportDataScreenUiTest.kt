@@ -13,7 +13,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
 import dev.counterproof.app.data.telemetry.ThesisSummary
-import dev.counterproof.app.designsystem.theme.AppTheme
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.screens.importdata.CaseImportState
 import dev.counterproof.app.presentation.screens.importdata.ImportDataPreviewData
@@ -22,6 +21,7 @@ import dev.counterproof.app.presentation.screens.importdata.ImportDataTags
 import dev.counterproof.app.presentation.screens.importdata.ImportDataUiEvent
 import dev.counterproof.app.presentation.screens.importdata.ImportDataUiState
 import dev.counterproof.app.presentation.screens.importdata.SummaryState
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -31,7 +31,7 @@ class ImportDataScreenUiTest {
     private fun ComposeUiTest.screen(state: ImportDataUiState, windowClass: AppWindowClass = AppWindowClass.Expanded): MutableList<ImportDataUiEvent> {
         val events = mutableListOf<ImportDataUiEvent>()
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 ImportDataScreen(uiState = state, onUiEvent = { events += it }, windowClass = windowClass)
             }
         }
@@ -42,9 +42,9 @@ class ImportDataScreenUiTest {
     fun `the desktop layout shows the three cards and their buttons ask the screen to pick`() = runComposeUiTest {
         val events = screen(ImportDataPreviewData.idle)
 
-        onNodeWithText("Import cases (JSONL)").assertIsDisplayed()
-        onNodeWithText("Import telemetry (JSONL)").assertIsDisplayed()
-        onNodeWithText("Thesis summary (6 CSVs)").assertIsDisplayed()
+        onNodeWithText("Puzzle Dataset (JSONL)").assertIsDisplayed()
+        onNodeWithText("Multi-Device Telemetry (JSONL)").assertIsDisplayed()
+        onNodeWithText("Thesis CSV Summary").assertIsDisplayed()
         onNodeWithText("412 own events · 0 imported events").assertIsDisplayed()
         onNodeWithTag(ImportDataTags.PICK_CASES).assertIsEnabled().performClick()
         onNodeWithTag(ImportDataTags.PICK_TELEMETRY).assertIsEnabled().performClick()
@@ -62,7 +62,7 @@ class ImportDataScreenUiTest {
         onNodeWithTag(ImportDataTags.caseLine(1)).assert(hasStateDescription("Accepted"))
         onNodeWithText("Line 1 · imp-abs-diff · Absolute difference").assertIsDisplayed()
         onNodeWithTag(ImportDataTags.caseLine(2)).assert(hasStateDescription("Rejected"))
-        onNodeWithText("Line 2 · rejected (imp-wide): 8 lanes; at most 7").assertIsDisplayed()
+        onNodeWithText("Line 2 · rejected (imp-wide): 8 code versions; at most 7").assertIsDisplayed()
     }
 
     @Test
@@ -91,7 +91,7 @@ class ImportDataScreenUiTest {
     fun `while a job runs every action is disabled, and failures are shown`() = runComposeUiTest {
         screen(ImportDataPreviewData.idle.copy(caseResult = CaseImportState.Working, summaryState = SummaryState.Failed("folder is read-only")))
 
-        onNodeWithText("Checking cases…").assertIsDisplayed()
+        onNodeWithText("Checking puzzles…").assertIsDisplayed()
         onNodeWithTag(ImportDataTags.PICK_CASES).assertIsNotEnabled()
         onNodeWithTag(ImportDataTags.PICK_TELEMETRY).assertIsNotEnabled()
         onNodeWithTag(ImportDataTags.WRITE_SUMMARY).assertIsNotEnabled()

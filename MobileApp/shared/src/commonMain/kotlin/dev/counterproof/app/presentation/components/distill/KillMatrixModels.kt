@@ -27,9 +27,9 @@ data class KillMatrixUi(
     /** Obligations the selected tests cover. */
     val covered: Int get() = (0 until columns).count { c -> selected.any { r -> c in cover[r] } }
 
-    /** "2 of 9 tests selected · 7 of 8 obligations covered · 1 uncoverable". */
+    /** "2 of 9 tests selected · 7 of 8 checks covered · 1 not coverable" (plain words; the engine says obligations). */
     val stateText: String
-        get() = "${selected.size} of $rows tests selected · $covered of $columns obligations covered · ${uncoverable.size} uncoverable"
+        get() = "${selected.size} of $rows tests selected · $covered of $columns checks covered · ${uncoverable.size} not coverable"
 
     companion object {
         /** The rows and columns [KillMatrixView] draws at most; the rest is counted in a caption. */

@@ -8,16 +8,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -47,6 +47,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -58,7 +59,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.engine.probe.EdgeV
 import dev.counterproof.app.engine.probe.ParamType
 import dev.counterproof.app.engine.probe.ProbeValue
@@ -81,8 +82,9 @@ import dev.counterproof.app.generated.resources.builder_undirected
 import dev.counterproof.app.generated.resources.builder_unpin
 import dev.counterproof.app.generated.resources.builder_view_only
 import dev.counterproof.app.generated.resources.builder_weights
-import dev.counterproof.app.presentation.theme.BenchTokens
-import dev.counterproof.app.presentation.theme.MonoType
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
+import dev.counterproof.app.presentation.theme.CounterproofTokens
+import dev.counterproof.app.presentation.theme.CounterproofTypography
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -244,8 +246,8 @@ fun GraphCanvasEditor(
     val interactive = !readOnly
     val static = readOnly || reduceMotion
     val measurer = rememberTextMeasurer()
-    val labelStyle = MonoType.caption.copy(color = BenchTokens.TextPrimary)
-    val weightStyle = MonoType.caption.copy(color = BenchTokens.TextPrimary)
+    val labelStyle = CounterproofTypography.codeInline.copy(color = CounterproofColors.textPrimary)
+    val weightStyle = CounterproofTypography.codeInline.copy(color = CounterproofColors.textSecondary)
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
@@ -308,6 +310,17 @@ fun GraphCanvasEditor(
     val removeEdgeLabel = stringResource(Res.string.builder_remove_edge)
 
     Column(modifier.fillMaxWidth()) {
+        if (interactive) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (zoomed) ResetZoomChip { scope.launch { resetZoom(zoom, reduceMotion) } }
+                ModeSwitch(linkMode, onMove = { linkMode = false }, onLink = { linkMode = true })
+                if (canAdd) BuilderPill(stringResource(Res.string.builder_chip_node), onClick = { apply(GraphEditorMath.addNode(current, type, maxNodes)) })
+            }
+        }
         Box(Modifier.fillMaxWidth()) {
             Spacer(
                 Modifier
@@ -505,13 +518,14 @@ fun GraphCanvasEditor(
                         val edgeWidth = 1.5.dp.toPx()
                         val markedWidth = 3.dp.toPx()
                         val arrow = 9.dp.toPx()
-                        val outline = Stroke(width = 1.5.dp.toPx())
                         val loopStroke = Stroke(width = 1.5.dp.toPx())
                         val markedLoop = Stroke(width = 3.dp.toPx())
-                        val ring = Stroke(width = 2.5.dp.toPx())
+                        val ringPx = BuilderStyle.Ring.toPx()
+                        val ring = Stroke(width = ringPx)
                         val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))
-                        val badgePad = 3.dp.toPx()
-                        val badgeRadius = CornerRadius(4.dp.toPx())
+                        val badgePad = 6.dp.toPx()
+                        val badgeLift = 2.dp.toPx()
+                        val badgeRadius = CornerRadius(8.dp.toPx())
                         val pinDot = 2.5.dp.toPx()
                         val pivot = Offset(size.width / 2f, size.height / 2f)
                         onDrawBehind {
@@ -527,7 +541,7 @@ fun GraphCanvasEditor(
                                     val u = eu[e]
                                     val v = ev[e]
                                     if (u !in 0 until count || v !in 0 until count) continue
-                                    val color = if (marked[e]) BenchTokens.Signal else BenchTokens.TextMuted
+                                    val color = if (marked[e]) BuilderStyle.RootCause else CounterproofColors.textSecondary
                                     if (u == v) {
                                         drawCircle(color, loopR, Offset(xs[u], ys[u] - loopLift), style = if (marked[e]) markedLoop else loopStroke)
                                         continue
@@ -552,7 +566,7 @@ fun GraphCanvasEditor(
                                     }
                                 }
                                 if (from in 0 until count) {
-                                    drawLine(BenchTokens.TextPrimary, Offset(xs[from], ys[from]), Offset(pointerX.floatValue, pointerY.floatValue), strokeWidth = edgeWidth, pathEffect = dash)
+                                    drawLine(BuilderStyle.Selected, Offset(xs[from], ys[from]), Offset(pointerX.floatValue, pointerY.floatValue), strokeWidth = edgeWidth, pathEffect = dash)
                                 }
                                 if (weights != null) {
                                     for (e in 0 until m) {
@@ -564,17 +578,22 @@ fun GraphCanvasEditor(
                                         val my = if (u == v) ys[u] - loopLift - loopR else (ys[u] + ys[v]) / 2f
                                         val left = mx - t.size.width / 2f
                                         val top = my - t.size.height / 2f
-                                        drawRoundRect(BenchTokens.Surface, Offset(left - badgePad, top), Size(t.size.width + 2f * badgePad, t.size.height.toFloat()), badgeRadius)
-                                        drawRoundRect(if (marked[e]) BenchTokens.Signal else BenchTokens.Grid, Offset(left - badgePad, top), Size(t.size.width + 2f * badgePad, t.size.height.toFloat()), badgeRadius, style = outline)
+                                        // A compact borderless `w=4` pill: bgElevated, or the Root Cause tint on a highlighted edge.
+                                        drawRoundRect(
+                                            if (marked[e]) BuilderStyle.RootCauseFill else CounterproofColors.bgElevated,
+                                            Offset(left - badgePad, top - badgeLift),
+                                            Size(t.size.width + 2f * badgePad, t.size.height + 2f * badgeLift),
+                                            badgeRadius,
+                                        )
                                         drawText(t, topLeft = Offset(left, top))
                                     }
                                 }
                                 for (i in 0 until count) {
                                     val c = Offset(xs[i], ys[i])
-                                    drawCircle(if (i == from) BenchTokens.Grid else BenchTokens.SurfaceRaised, r, c)
-                                    drawCircle(BenchTokens.TextMuted, r, c, style = outline)
-                                    if (i == over) drawCircle(BenchTokens.TextPrimary, r + 4f, c, style = ring)
-                                    if (layout.isPinned(i)) drawCircle(BenchTokens.TextMuted, pinDot, Offset(xs[i] + r * 0.75f, ys[i] - r * 0.75f))
+                                    drawCircle(if (i == from) BuilderStyle.Shape else BuilderStyle.Tile, r, c)
+                                    // A crisp 2 dp ring just inside the node edge (no halo): the link source and its target.
+                                    if (i == over || i == from) drawCircle(BuilderStyle.Selected, r - ringPx / 2f, c, style = ring)
+                                    if (layout.isPinned(i)) drawCircle(CounterproofColors.textMuted, pinDot, Offset(xs[i] + r * 0.75f, ys[i] - r * 0.75f))
                                     val t = labels[i]
                                     drawText(t, topLeft = Offset(xs[i] - t.size.width / 2f, ys[i] - t.size.height / 2f))
                                 }
@@ -644,34 +663,37 @@ fun GraphCanvasEditor(
                 )
             }
         }
-        if (interactive) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (zoomed) ResetZoomChip { scope.launch { resetZoom(zoom, reduceMotion) } }
-                FilterChip(
-                    selected = !linkMode,
-                    onClick = { linkMode = false },
-                    label = { Text(stringResource(Res.string.builder_mode_move), style = MonoType.caption, color = BenchTokens.TextPrimary) },
-                    colors = FilterChipDefaults.filterChipColors(containerColor = BenchTokens.Surface, selectedContainerColor = BenchTokens.SurfaceRaised),
-                )
-                FilterChip(
-                    selected = linkMode,
-                    onClick = { linkMode = true },
-                    label = { Text(stringResource(Res.string.builder_mode_link), style = MonoType.caption, color = BenchTokens.TextPrimary) },
-                    colors = FilterChipDefaults.filterChipColors(containerColor = BenchTokens.Surface, selectedContainerColor = BenchTokens.SurfaceRaised),
-                )
-                if (canAdd) {
-                    AssistChip(
-                        onClick = { apply(GraphEditorMath.addNode(current, type, maxNodes)) },
-                        label = { Text(stringResource(Res.string.builder_chip_node), style = MonoType.caption, color = BenchTokens.TextPrimary) },
-                        colors = AssistChipDefaults.assistChipColors(containerColor = BenchTokens.Surface),
-                    )
-                }
-            }
-        }
+    }
+}
+
+/** The floating `[ Move | Link ]` segmented pill: a `bgElevated` track with the active half on `bgHover`. */
+@Composable
+private fun ModeSwitch(linkMode: Boolean, onMove: () -> Unit, onLink: () -> Unit) {
+    Row(
+        Modifier
+            .height(CounterproofTokens.PillHeightCompact)
+            .clip(CircleShape)
+            .background(CounterproofColors.bgElevated)
+            .padding(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ModeSegment(stringResource(Res.string.builder_mode_move), selected = !linkMode, onClick = onMove)
+        ModeSegment(stringResource(Res.string.builder_mode_link), selected = linkMode, onClick = onLink)
+    }
+}
+
+@Composable
+private fun ModeSegment(text: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxHeight()
+            .clip(CircleShape)
+            .background(if (selected) CounterproofColors.bgHover else CounterproofColors.bgElevated)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = CounterproofTypography.uiCaption, color = if (selected) CounterproofColors.textPrimary else CounterproofColors.textSecondary)
     }
 }
 
@@ -685,7 +707,7 @@ private fun previewType(weightMax: Int = 1, directed: Boolean = false) = ParamTy
 @Composable
 private fun GraphCanvasEditorTwoComponentsPreview() {
     // R17's reference shape: two components, (0, 1) and (2, 3).
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         GraphCanvasEditor(
             graph = ProbeValue.GraphV(4, listOf(EdgeV(0, 1), EdgeV(2, 3)), directed = false),
             type = previewType(),
@@ -694,7 +716,7 @@ private fun GraphCanvasEditorTwoComponentsPreview() {
             onChange = {},
             onCommit = {},
             reduceMotion = true,
-            modifier = Modifier.background(BenchTokens.Surface).padding(12.dp),
+            modifier = Modifier.background(CounterproofColors.bgSurface).padding(12.dp),
         )
     }
 }
@@ -703,7 +725,7 @@ private fun GraphCanvasEditorTwoComponentsPreview() {
 @Composable
 private fun GraphCanvasEditorWeightedPreview() {
     // R20's reference: a heavy direct edge 0-2 against the light path 0-1-2.
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         GraphCanvasEditor(
             graph = ProbeValue.GraphV(3, listOf(EdgeV(0, 2, 3), EdgeV(0, 1, 1), EdgeV(1, 2, 1)), directed = false),
             type = previewType(weightMax = 5),
@@ -713,7 +735,7 @@ private fun GraphCanvasEditorWeightedPreview() {
             onCommit = {},
             highlight = setOf(0),
             reduceMotion = true,
-            modifier = Modifier.background(BenchTokens.Surface).padding(12.dp),
+            modifier = Modifier.background(CounterproofColors.bgSurface).padding(12.dp),
         )
     }
 }
@@ -721,7 +743,7 @@ private fun GraphCanvasEditorWeightedPreview() {
 @Preview
 @Composable
 private fun GraphCanvasEditorDirectedPreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         GraphCanvasEditor(
             graph = ProbeValue.GraphV(5, listOf(EdgeV(0, 1), EdgeV(1, 2), EdgeV(2, 0), EdgeV(2, 3), EdgeV(3, 4)), directed = true),
             type = previewType(directed = true),
@@ -730,7 +752,7 @@ private fun GraphCanvasEditorDirectedPreview() {
             onChange = {},
             onCommit = {},
             readOnly = true,
-            modifier = Modifier.background(BenchTokens.Surface).padding(12.dp),
+            modifier = Modifier.background(CounterproofColors.bgSurface).padding(12.dp),
         )
     }
 }

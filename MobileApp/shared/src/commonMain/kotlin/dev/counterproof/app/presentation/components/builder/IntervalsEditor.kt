@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -25,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -51,7 +50,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.engine.probe.IntervalV
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.builder_add_interval
@@ -60,10 +59,11 @@ import dev.counterproof.app.generated.resources.builder_description
 import dev.counterproof.app.generated.resources.builder_duplicate
 import dev.counterproof.app.generated.resources.builder_edit_end
 import dev.counterproof.app.generated.resources.builder_edit_start
+import dev.counterproof.app.generated.resources.builder_interval_short
 import dev.counterproof.app.generated.resources.builder_intervals_state
 import dev.counterproof.app.generated.resources.builder_remove_interval
-import dev.counterproof.app.presentation.theme.BenchTokens
-import dev.counterproof.app.presentation.theme.MonoType
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
+import dev.counterproof.app.presentation.theme.CounterproofTypography
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 import kotlin.math.max
@@ -224,8 +224,10 @@ fun IntervalsEditor(
     highlight: Set<Int> = emptySet(),
 ) {
     val measurer = rememberTextMeasurer()
-    val labelStyle = MonoType.caption.copy(color = BenchTokens.TextPrimary)
-    val axisStyle = MonoType.caption
+    val labelStyle = CounterproofTypography.codeInline.copy(color = CounterproofColors.textPrimary)
+    val axisStyle = CounterproofTypography.codeInline.copy(color = CounterproofColors.textMuted)
+    val ghostStyle = CounterproofTypography.uiCaption.copy(color = CounterproofColors.textMuted)
+    val ghostText = "+ " + stringResource(Res.string.builder_interval_short)
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
 
@@ -399,8 +401,8 @@ fun IntervalsEditor(
                         val right = size.width - pad
                         val axisY = AXIS.toPx() - 10.dp.toPx()
                         val rowPx = ROW.toPx()
-                        val barH = 14.dp.toPx()
-                        val handleR = 5.dp.toPx()
+                        val barH = 18.dp.toPx()
+                        val handleR = 6.dp.toPx()
                         val n = items.size
                         val xs = FloatArray(n) { IntervalMath.xOf(items[it].start, lo, hi, left, right) }
                         val xe = FloatArray(n) { IntervalMath.xOf(items[it].end, lo, hi, left, right) }
@@ -417,40 +419,53 @@ fun IntervalsEditor(
                         val tickValues = listOf(lo, zero, hi).distinct()
                         val ticks = FloatArray(tickValues.size) { IntervalMath.xOf(tickValues[it], lo, hi, left, right) }
                         val tickLabels = Array(tickValues.size) { measurer.measure(tickValues[it].toString(), axisStyle) }
-                        val radius = CornerRadius(3.dp.toPx())
-                        val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
-                        val outline = Stroke(width = 1.5.dp.toPx())
+                        val radius = CornerRadius(barH / 2f)
+                        val ghostRadius = CornerRadius(10.dp.toPx())
+                        val dash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))
+                        val ring = BuilderStyle.Ring.toPx()
+                        val outline = Stroke(width = ring)
                         val dashed = Stroke(width = 1.dp.toPx(), pathEffect = dash)
+                        val tickH = 4.dp.toPx()
                         val axisPx = AXIS.toPx()
                         val guideWidth = 1.dp.toPx()
                         val addRowTop = axisPx + rowPx * n
                         val addInset = 6.dp.toPx()
-                        val plus = if (canAdd) measurer.measure("+", labelStyle) else null
+                        val plus = if (canAdd) measurer.measure(ghostText, ghostStyle) else null
                         onDrawBehind {
-                            drawLine(BenchTokens.TextMuted, Offset(left, axisY), Offset(right, axisY))
+                            drawLine(CounterproofColors.textMuted, Offset(left, axisY), Offset(right, axisY))
                             for (k in ticks.indices) {
                                 val x = ticks[k]
-                                drawLine(BenchTokens.Grid, Offset(x, axisY), Offset(x, size.height))
+                                drawLine(CounterproofColors.textMuted, Offset(x, axisY - tickH), Offset(x, axisY + tickH))
+                                drawLine(CounterproofColors.chartGrid, Offset(x, axisY + tickH), Offset(x, size.height))
                                 val t = tickLabels[k]
                                 // coerceAtMost then coerceAtLeast: a pane narrower than the label must not make an empty range.
                                 drawText(t, topLeft = Offset((x - t.size.width / 2f).coerceAtMost(size.width - t.size.width).coerceAtLeast(0f), axisY - t.size.height - 2f))
                             }
                             for (i in 0 until n) {
                                 val cy = axisPx + rowPx * i + rowPx / 2f
-                                val color = if (i == dragging) BenchTokens.TextPrimary else BenchTokens.GaugeFill.copy(alpha = 0.78f)
                                 val w = (xe[i] - xs[i]).coerceAtLeast(2f)
-                                drawRoundRect(color, Offset(xs[i], cy - barH / 2f), Size(w, barH), radius)
-                                if (marked[i]) drawRoundRect(BenchTokens.Signal, Offset(xs[i] - 2f, cy - barH / 2f - 2f), Size(w + 4f, barH + 4f), radius, style = outline)
-                                drawCircle(BenchTokens.TextPrimary, handleR, Offset(xs[i], cy))
-                                drawCircle(BenchTokens.TextPrimary, handleR, Offset(xe[i], cy))
+                                drawRoundRect(if (marked[i]) BuilderStyle.RootCauseFill else BuilderStyle.Shape, Offset(xs[i], cy - barH / 2f), Size(w, barH), radius)
+                                if (marked[i]) {
+                                    drawRoundRect(
+                                        BuilderStyle.RootCause,
+                                        Offset(xs[i] + ring / 2f, cy - barH / 2f + ring / 2f),
+                                        Size((w - ring).coerceAtLeast(1f), barH - ring),
+                                        radius,
+                                        style = outline,
+                                    )
+                                } else if (i == dragging) {
+                                    drawRoundRect(BuilderStyle.Selected, Offset(xs[i] - ring, cy - barH / 2f - ring), Size(w + 2 * ring, barH + 2 * ring), radius, style = outline)
+                                }
+                                drawCircle(CounterproofColors.textPrimary, handleR, Offset(xs[i], cy))
+                                drawCircle(CounterproofColors.textPrimary, handleR, Offset(xe[i], cy))
                                 labels[i]?.let { t -> drawText(t, topLeft = Offset(labelX[i], cy - t.size.height / 2f)) }
                             }
                             if (plus != null) {
-                                drawRoundRect(BenchTokens.TextMuted, Offset(left, addRowTop + addInset), Size(right - left, rowPx - 2f * addInset), radius, style = dashed)
+                                drawRoundRect(BuilderStyle.Ghost, Offset(left, addRowTop + addInset), Size(right - left, rowPx - 2f * addInset), ghostRadius, style = dashed)
                                 drawText(plus, topLeft = Offset((left + right - plus.size.width) / 2f, addRowTop + (rowPx - plus.size.height) / 2f))
                             }
                             val guide = snapGuide
-                            if (guide >= 0f) drawLine(BenchTokens.Signal, Offset(guide, axisY), Offset(guide, size.height), strokeWidth = guideWidth, pathEffect = dash)
+                            if (guide >= 0f) drawLine(BuilderStyle.Selected, Offset(guide, axisY), Offset(guide, size.height), strokeWidth = guideWidth, pathEffect = dash)
                         }
                     },
             )
@@ -505,12 +520,8 @@ fun IntervalsEditor(
             }
         }
         if (canAdd) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.End) {
-                AssistChip(
-                    onClick = { append() },
-                    label = { Text("+ $addLabel", style = MonoType.caption, color = BenchTokens.TextPrimary) },
-                    colors = AssistChipDefaults.assistChipColors(containerColor = BenchTokens.Surface),
-                )
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                BuilderPill("+ $addLabel", onClick = { append() })
             }
         }
     }
@@ -555,7 +566,7 @@ private val SNAP = 6.dp
 @Preview
 @Composable
 private fun IntervalsEditorPreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         IntervalsEditor(
             items = listOf(IntervalV(0, 30), IntervalV(30, 55), IntervalV(-40, 10)),
             lo = -100,
@@ -566,7 +577,7 @@ private fun IntervalsEditorPreview() {
             onChange = {},
             onCommit = {},
             highlight = setOf(1),
-            modifier = Modifier.background(BenchTokens.Surface).padding(12.dp),
+            modifier = Modifier.background(CounterproofColors.bgSurface).padding(12.dp),
         )
     }
 }

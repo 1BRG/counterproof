@@ -4,45 +4,46 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.counterproof.app.designsystem.components.ScreenWithToolbar
-import dev.counterproof.app.designsystem.generated.resources.UiRes
-import dev.counterproof.app.designsystem.generated.resources.ic_back
-import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.domain.model.BoutWinner
 import dev.counterproof.app.generated.resources.Res
+import dev.counterproof.app.generated.resources.bout_bot_tries
+import dev.counterproof.app.generated.resources.bout_done
 import dev.counterproof.app.generated.resources.bout_forfeit
-import dev.counterproof.app.generated.resources.bout_leave
+import dev.counterproof.app.generated.resources.bout_latest_move
 import dev.counterproof.app.generated.resources.bout_loading
 import dev.counterproof.app.generated.resources.bout_open_debrief
-import dev.counterproof.app.generated.resources.bout_opponent
 import dev.counterproof.app.generated.resources.bout_result_draw
-import dev.counterproof.app.generated.resources.bout_result_human
-import dev.counterproof.app.generated.resources.bout_result_prober
 import dev.counterproof.app.generated.resources.bout_result_probes
 import dev.counterproof.app.generated.resources.bout_result_rigor
 import dev.counterproof.app.generated.resources.bout_revealed
@@ -50,18 +51,28 @@ import dev.counterproof.app.generated.resources.bout_status_exhausted
 import dev.counterproof.app.generated.resources.bout_status_probing
 import dev.counterproof.app.generated.resources.bout_status_split
 import dev.counterproof.app.generated.resources.bout_title
-import dev.counterproof.app.presentation.components.common.MonoText
+import dev.counterproof.app.generated.resources.bout_turn
+import dev.counterproof.app.generated.resources.bout_won_bot
+import dev.counterproof.app.generated.resources.bout_won_you
+import dev.counterproof.app.generated.resources.bout_your_turn
+import dev.counterproof.app.generated.resources.bout_your_turn_first
+import dev.counterproof.app.generated.resources.solve_back
+import dev.counterproof.app.presentation.components.studio.AccentCard
+import dev.counterproof.app.presentation.components.studio.ClosenessBar
+import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
+import dev.counterproof.app.presentation.components.studio.StudioPushedScaffold
+import dev.counterproof.app.presentation.components.studio.TonalPillButton
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
 import dev.counterproof.app.presentation.screens.bench.BenchScreen
-import dev.counterproof.app.presentation.theme.BenchTokens
-import dev.counterproof.app.presentation.theme.MonoType
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
+import dev.counterproof.app.presentation.theme.CounterproofTypography
 import dev.counterproof.app.root.AppGlobalUiState
 import dev.counterproof.app.util.UiMessage
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
-/** The pushed Bout route: Back and Leave go to [onBack] (after a forfeit when needed); Debrief to [onOpenDebrief]. */
+/** The pushed Bout route: Back and Done go to [onBack] (after a forfeit when needed); View Results to [onOpenDebrief]. */
 @Composable
 fun BoutScreen(
     viewModel: BoutViewModel,
@@ -85,8 +96,8 @@ fun BoutScreen(
 }
 
 /**
- * Pure overload for `@Preview` and headless UI tests: `BenchScreen`'s content with the opponent strip above the
- * probe history (blueprint Section 7.1).
+ * Pure overload for `@Preview` and headless UI tests: the Solve workspace (`BenchScreen`) with the Match vs Bot HUD
+ * ([OpponentStrip]) above the tries (blueprint Section 7.1).
  */
 @Composable
 fun BoutScreen(
@@ -98,14 +109,15 @@ fun BoutScreen(
     val opponent = uiState.opponent
     val case = uiState.bench.case
     if (uiState.loading || uiState.error != null || opponent == null || case == null) {
-        ScreenWithToolbar(
-            modifier = modifier,
+        StudioPushedScaffold(
             title = opponent?.displayName?.let { stringResource(Res.string.bout_title, it) } ?: "",
-            navigationIcon = UiRes.drawable.ic_back,
-            onNavigationIconClick = { onUiEvent(BoutUiEvent.Back) },
+            onBack = { onUiEvent(BoutUiEvent.Back) },
+            backLabel = stringResource(Res.string.solve_back),
+            windowClass = windowClass,
+            modifier = modifier,
         ) {
             Box(Modifier.fillMaxSize().padding(16.dp)) {
-                MonoText(uiState.error ?: stringResource(Res.string.bout_loading), style = MonoType.caption)
+                Text(uiState.error ?: stringResource(Res.string.bout_loading), style = CounterproofTypography.uiBody, color = CounterproofColors.textSecondary)
             }
         }
         return
@@ -118,12 +130,16 @@ fun BoutScreen(
         title = stringResource(Res.string.bout_title, opponent.displayName) + " · " + case.title,
         onBack = { onUiEvent(BoutUiEvent.Back) },
         dockHeader = { OpponentStrip(uiState, opponent, onUiEvent) },
+        // Settled: the result card's Done is the one warm-white CTA.
+        demotePrimaryCta = uiState.result != null,
     )
 }
 
 /**
- * The opponent above the history: name and rigor, a proximity bar of its best revealed probe, how many probes it has
- * shown and why it tried the last one, Forfeit while the race is on, and the result once it is settled.
+ * The Match vs Bot HUD (turn-based): the bot's name and rating, `Turn N · M tries` and a tonal Forfeit; a bounded
+ * [ClosenessBar] of its best revealed try; `Latest move: …` after each bot turn (`Your turn · …` before its first).
+ * Once settled, the result card with an inset bar (mint when you win, coral when the bot wins, amber on a draw), the
+ * serif headline, tries and the rating change, `View Results` and `Done`.
  */
 @Composable
 fun OpponentStrip(uiState: BoutUiState, opponent: BoutOpponentUi, onUiEvent: (BoutUiEvent) -> Unit, modifier: Modifier = Modifier) {
@@ -134,99 +150,111 @@ fun OpponentStrip(uiState: BoutUiState, opponent: BoutOpponentUi, onUiEvent: (Bo
             else -> Res.string.bout_status_probing
         },
     )
-    val revealed = stringResource(Res.string.bout_revealed, opponent.revealedProbes, "${(opponent.bestProximity * 100).roundToInt()}%")
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(BenchTokens.SurfaceRaised)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Row(
+    val percent = "${(opponent.bestProximity * 100).roundToInt()}%"
+    val revealed = stringResource(Res.string.bout_revealed, opponent.revealedProbes, percent)
+    val turn = stringResource(Res.string.bout_turn, uiState.turn)
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
             Modifier
                 .fillMaxWidth()
-                .semantics(mergeDescendants = true) {
-                    contentDescription = "Opponent"
-                    stateDescription = "${opponent.displayName} $status · $revealed"
-                    liveRegion = LiveRegionMode.Polite
-                },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .clip(RoundedCornerShape(14.dp))
+                .background(CounterproofColors.bgSurface)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            MonoText(
-                stringResource(Res.string.bout_opponent, opponent.displayName, opponent.rigor),
-                modifier = Modifier.weight(1f),
-                style = MonoType.caption.copy(color = BenchTokens.TextPrimary),
-                maxLines = 1,
-            )
-            MonoText(status, style = MonoType.caption, color = if (opponent.split) BenchTokens.Signal else BenchTokens.TextMuted, maxLines = 1)
-        }
-        ProximityBar(opponent.bestProximity, opponent.split)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MonoText(
-                listOfNotNull(revealed, opponent.lastNote).joinToString(" · "),
-                modifier = Modifier.weight(1f),
-                style = MonoType.caption,
-                maxLines = 1,
-            )
-            if (uiState.canForfeit) {
-                TextButton(onClick = { onUiEvent(BoutUiEvent.Forfeit) }, modifier = Modifier.heightIn(min = BenchTokens.MinTouch)) {
-                    Text(stringResource(Res.string.bout_forfeit), style = MonoType.caption, color = BenchTokens.TextPrimary, maxLines = 1)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "Opponent"
+                            stateDescription = "${opponent.displayName} $status · $turn · $revealed"
+                            liveRegion = LiveRegionMode.Polite
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(opponent.displayName, style = CounterproofTypography.uiLabel, color = CounterproofColors.textPrimary, maxLines = 1)
+                    Spacer(Modifier.width(8.dp))
+                    Text(opponent.rigor.toString(), style = CounterproofTypography.uiBody, color = CounterproofColors.textSecondary, maxLines = 1)
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        "$turn · " + stringResource(Res.string.bout_bot_tries, opponent.revealedProbes),
+                        style = CounterproofTypography.uiCaption,
+                        color = CounterproofColors.textSecondary,
+                        maxLines = 1,
+                    )
+                }
+                if (uiState.canForfeit) {
+                    Spacer(Modifier.width(10.dp))
+                    TonalPillButton(stringResource(Res.string.bout_forfeit), onClick = { onUiEvent(BoutUiEvent.Forfeit) }, height = 32.dp)
                 }
             }
+            ClosenessBar(
+                fraction = opponent.bestProximity.coerceIn(0f, 1f),
+                contentDescription = "Opponent proximity",
+                stateDescription = percent,
+            )
+            val caption = listOfNotNull(
+                opponent.lastNote?.let { stringResource(Res.string.bout_latest_move, it) },
+                status.takeIf { opponent.split || opponent.done },
+                stringResource(if (opponent.lastNote == null) Res.string.bout_your_turn_first else Res.string.bout_your_turn).takeIf { uiState.yourTurn },
+            ).joinToString(" · ")
+            if (caption.isNotEmpty()) {
+                Text(caption, style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
         }
-        uiState.result?.let { ResultBlock(it, opponent, uiState.canOpenDebrief, onUiEvent) }
-    }
-}
-
-/** The best revealed proximity as a plain filled bar (Signal once the prober split). */
-@Composable
-private fun ProximityBar(value: Float, split: Boolean) {
-    val fraction = value.coerceIn(0f, 1f)
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(4.dp)
-            .background(BenchTokens.GaugeTrack)
-            .semantics {
-                contentDescription = "Opponent proximity"
-                progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
-            },
-    ) {
-        if (fraction > 0f) {
-            Box(Modifier.fillMaxWidth(fraction).height(4.dp).background(if (split) BenchTokens.Signal else BenchTokens.GaugeFill))
-        }
+        uiState.result?.let { ResultCard(it, opponent, uiState.canOpenDebrief, onUiEvent) }
     }
 }
 
 @Composable
-private fun ResultBlock(result: BoutResultUi, opponent: BoutOpponentUi, canOpenDebrief: Boolean, onUiEvent: (BoutUiEvent) -> Unit) {
+private fun ResultCard(result: BoutResultUi, opponent: BoutOpponentUi, canOpenDebrief: Boolean, onUiEvent: (BoutUiEvent) -> Unit) {
     val headline = when (result.winner) {
-        BoutWinner.Human -> stringResource(Res.string.bout_result_human)
-        BoutWinner.Prober -> stringResource(Res.string.bout_result_prober, opponent.displayName)
+        BoutWinner.Human -> stringResource(Res.string.bout_won_you, result.humanProbes)
+        BoutWinner.Prober -> stringResource(Res.string.bout_won_bot, opponent.displayName, result.proberProbes)
         BoutWinner.Draw -> stringResource(Res.string.bout_result_draw)
     }
-    val probes = stringResource(Res.string.bout_result_probes, result.humanProbes, opponent.displayName, result.proberProbes)
-    val rigor = if (result.ratingBefore != null && result.ratingAfter != null) stringResource(Res.string.bout_result_rigor, result.ratingBefore, result.ratingAfter) else null
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) {
-                contentDescription = "Bout result"
-                stateDescription = listOfNotNull(headline, probes, rigor).joinToString(" · ")
-                liveRegion = LiveRegionMode.Polite
-            },
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        MonoText(headline, style = MonoType.value, color = if (result.winner == BoutWinner.Human) BenchTokens.Signal else BenchTokens.TextPrimary)
-        MonoText(listOfNotNull(probes, rigor).joinToString(" · "), style = MonoType.caption, maxLines = 2)
+    val accent: Color = when (result.winner) {
+        BoutWinner.Human -> CounterproofColors.solved
+        BoutWinner.Prober -> CounterproofColors.closenessHot
+        BoutWinner.Draw -> CounterproofColors.warning
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        OutlinedButton(onClick = { onUiEvent(BoutUiEvent.OpenDebrief) }, enabled = canOpenDebrief, modifier = Modifier.heightIn(min = BenchTokens.MinTouch)) {
-            Text(stringResource(Res.string.bout_open_debrief), style = MonoType.caption, color = if (canOpenDebrief) BenchTokens.TextPrimary else BenchTokens.TextMuted)
-        }
-        OutlinedButton(onClick = { onUiEvent(BoutUiEvent.Back) }, modifier = Modifier.heightIn(min = BenchTokens.MinTouch)) {
-            Text(stringResource(Res.string.bout_leave), style = MonoType.caption, color = BenchTokens.TextPrimary)
+    val probes = stringResource(Res.string.bout_result_probes, result.humanProbes, opponent.displayName, result.proberProbes)
+    val before = result.ratingBefore
+    val after = result.ratingAfter
+    val rating = if (before != null && after != null) stringResource(Res.string.bout_result_rigor, before, after) else null
+    val delta = if (before != null && after != null) after - before else null
+    AccentCard(
+        modifier = Modifier.semantics(mergeDescendants = true) {
+            contentDescription = "Match result"
+            stateDescription = listOfNotNull(headline, probes, rating).joinToString(" · ")
+            liveRegion = LiveRegionMode.Polite
+        },
+        accent = accent,
+        contentPadding = PaddingValues(start = 14.dp, top = 14.dp, end = 16.dp, bottom = 16.dp),
+    ) {
+        Text(headline, style = CounterproofTypography.titleCard, color = CounterproofColors.textPrimary)
+        Text(
+            buildAnnotatedString {
+                append(probes)
+                if (rating != null) {
+                    append(" · ")
+                    append(rating)
+                }
+                if (delta != null && delta != 0) {
+                    append(" ")
+                    withStyle(SpanStyle(color = if (delta > 0) CounterproofColors.solved else CounterproofColors.closenessHot, fontWeight = FontWeight.SemiBold)) {
+                        append(if (delta > 0) "+$delta" else "$delta")
+                    }
+                }
+            },
+            style = CounterproofTypography.uiCaption,
+            color = CounterproofColors.textSecondary,
+            maxLines = 2,
+        )
+        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TonalPillButton(stringResource(Res.string.bout_open_debrief), onClick = { onUiEvent(BoutUiEvent.OpenDebrief) }, enabled = canOpenDebrief, height = 40.dp)
+            PrimaryPillButton(stringResource(Res.string.bout_done), onClick = { onUiEvent(BoutUiEvent.Back) }, height = 40.dp)
         }
     }
 }
@@ -234,7 +262,7 @@ private fun ResultBlock(result: BoutResultUi, opponent: BoutOpponentUi, canOpenD
 @Preview
 @Composable
 private fun BoutScreenLivePreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         BoutScreen(uiState = BoutPreviewData.live, onUiEvent = {}, windowClass = AppWindowClass.Compact)
     }
 }
@@ -242,7 +270,7 @@ private fun BoutScreenLivePreview() {
 @Preview
 @Composable
 private fun BoutScreenWonPreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         BoutScreen(uiState = BoutPreviewData.won, onUiEvent = {}, windowClass = AppWindowClass.Compact)
     }
 }
@@ -250,7 +278,17 @@ private fun BoutScreenWonPreview() {
 @Preview(widthDp = 1280, heightDp = 800)
 @Composable
 private fun BoutScreenExpandedPreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         BoutScreen(uiState = BoutPreviewData.lost, onUiEvent = {}, windowClass = AppWindowClass.Expanded)
+    }
+}
+
+@Preview
+@Composable
+private fun OpponentStripPreview() {
+    CounterproofPreviewTheme {
+        Box(Modifier.background(CounterproofColors.bgRail).padding(16.dp)) {
+            OpponentStrip(BoutPreviewData.won, BoutPreviewData.won.opponent!!, onUiEvent = {})
+        }
     }
 }

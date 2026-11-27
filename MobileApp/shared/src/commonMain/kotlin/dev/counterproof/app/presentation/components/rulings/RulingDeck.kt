@@ -1,22 +1,19 @@
 package dev.counterproof.app.presentation.components.rulings
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +25,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
@@ -46,11 +44,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.domain.usecase.ArbitrateDecision
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.rulings_complete_title
-import dev.counterproof.app.generated.resources.rulings_distill
+import dev.counterproof.app.generated.resources.rulings_disagreement_position
 import dev.counterproof.app.generated.resources.rulings_fuzz_pause
 import dev.counterproof.app.generated.resources.rulings_fuzz_start
 import dev.counterproof.app.generated.resources.rulings_paused
@@ -59,9 +57,10 @@ import dev.counterproof.app.generated.resources.rulings_survivors
 import dev.counterproof.app.generated.resources.rulings_truth
 import dev.counterproof.app.generated.resources.rulings_truth_matched
 import dev.counterproof.app.generated.resources.rulings_waiting
-import dev.counterproof.app.presentation.components.common.MonoText
-import dev.counterproof.app.presentation.theme.BenchTokens
-import dev.counterproof.app.presentation.theme.MonoType
+import dev.counterproof.app.presentation.components.studio.AccentCard
+import dev.counterproof.app.presentation.components.studio.TonalPillButton
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
+import dev.counterproof.app.presentation.theme.CounterproofTypography
 import org.jetbrains.compose.resources.stringResource
 
 /** Test tag of the focusable deck (keys A, D, W, S). */
@@ -77,11 +76,12 @@ fun rulingDecisionForKey(key: Key, blocks: Int): ArbitrateDecision? = when (key)
 }
 
 /**
- * The ruling deck (blueprint Sections 1.3 and 7.2): the front [RulingCard] over up to two stacked edges when more open
- * classes wait. Keys on the focused deck: A left block, D right block, W both acceptable, S neither (ignored while the
- * expected-output field has focus). With no card it shows the fuzzer's state and a Start / Pause action; once the
- * arbitration is complete ([summary]) the Arbitration Complete card with the survivors, the revealed truth (closed
- * bundled cases only), Distill and Reset.
+ * The vote deck (blueprint Sections 1.3 and 7.2): the front [RulingCard] over a `bgSelected` peek strip (92% wide,
+ * 6 dp below) while more disagreements wait. Keys on the focused deck: A left block, D right block, W both valid,
+ * S neither (ignored while the expected-output field has focus). With no card it shows the search state and a tonal
+ * Start / Pause; once voting is complete ([summary]) a summary card with an inset mint bar, the options still in, the
+ * revealed answer key (closed bundled puzzles only) and Reset. Exporting the tests is the screen footer's single
+ * primary action, so [onDistill] is kept only for callers of the earlier deck.
  *
  * [rejections] counts decisions the ViewModel refused: a new value brings a sent-off card back.
  */
@@ -94,12 +94,13 @@ fun RulingDeck(
     fuzzing: Boolean = false,
     summary: ArbitrationSummaryUi? = null,
     onToggleFuzz: () -> Unit = {},
-    onDistill: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onDistill: () -> Unit = {},
     onReset: () -> Unit = {},
     reduceMotion: Boolean = false,
     enabled: Boolean = true,
     rejections: Int = 0,
     autoFocus: Boolean = true,
+    idleNote: String? = null,
 ) {
     val front = cards.firstOrNull()
     val decide by rememberUpdatedState(onDecide)
@@ -112,9 +113,9 @@ fun RulingDeck(
         modifier
             .testTag(RULING_DECK_TAG)
             .semantics {
-                contentDescription = "Ruling deck"
+                contentDescription = "Vote deck"
                 stateDescription = when {
-                    summary != null -> "Arbitration complete"
+                    summary != null -> "Voting complete"
                     front == null -> if (fuzzing) "Fuzzing" else "Paused"
                     else -> "${cards.size} open " + if (cards.size == 1) "class" else "classes"
                 }
@@ -132,21 +133,20 @@ fun RulingDeck(
             .focusable(),
     ) {
         when {
-            summary != null -> CompleteCard(summary, lanes, onDistill, onReset)
+            summary != null -> CompleteCard(summary, lanes, onReset)
 
-            front == null -> Waiting(fuzzing, onToggleFuzz)
+            front == null -> Waiting(fuzzing, onToggleFuzz, idleNote)
 
-            else -> Box(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
-                // Two cards show behind as stacked edges.
-                val behind = (cards.size - 1).coerceAtMost(2)
-                for (i in behind downTo 1) {
+            else -> Box(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                // The stacked deck: one bgSelected peek strip, 92% wide, 6 dp below the front card.
+                if (cards.size > 1) {
                     Box(
                         Modifier
                             .matchParentSize()
-                            .padding(horizontal = (10 * i).dp)
-                            .offset(y = (7 * i).dp)
-                            .background(if (i == 1) BenchTokens.Grid else BenchTokens.SurfaceRaised, RoundedCornerShape(14.dp))
-                            .border(1.dp, BenchTokens.Grid, RoundedCornerShape(14.dp)),
+                            .padding(horizontal = 14.dp)
+                            .offset(y = 6.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(CounterproofColors.bgSelected),
                     )
                 }
                 key(front.classId, rejections) {
@@ -157,6 +157,7 @@ fun RulingDeck(
                         swipe = swipe,
                         enabled = enabled,
                         onTypingChanged = { typing = it },
+                        position = stringResource(Res.string.rulings_disagreement_position, 1, cards.size),
                     )
                 }
             }
@@ -165,65 +166,59 @@ fun RulingDeck(
 }
 
 @Composable
-private fun Waiting(fuzzing: Boolean, onToggleFuzz: () -> Unit) {
+private fun Waiting(fuzzing: Boolean, onToggleFuzz: () -> Unit, note: String?) {
     Column(
-        Modifier.fillMaxWidth().heightIn(min = 160.dp).padding(16.dp),
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 160.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(CounterproofColors.bgSurface)
+            .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
     ) {
-        MonoText(
-            stringResource(if (fuzzing) Res.string.rulings_waiting else Res.string.rulings_paused),
-            style = MonoType.caption.copy(color = BenchTokens.TextPrimary),
+        Text(
+            note ?: stringResource(if (fuzzing) Res.string.rulings_waiting else Res.string.rulings_paused),
+            style = CounterproofTypography.uiBody,
+            color = CounterproofColors.textSecondary,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
-        Button(
-            onClick = onToggleFuzz,
-            modifier = Modifier.heightIn(min = BenchTokens.MinTouch),
-            colors = ButtonDefaults.buttonColors(containerColor = BenchTokens.GaugeFill, contentColor = BenchTokens.Surface),
-        ) {
-            Text(stringResource(if (fuzzing) Res.string.rulings_fuzz_pause else Res.string.rulings_fuzz_start), style = MonoType.value, color = BenchTokens.Surface)
-        }
+        TonalPillButton(stringResource(if (fuzzing) Res.string.rulings_fuzz_pause else Res.string.rulings_fuzz_start), onClick = onToggleFuzz, height = 40.dp)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CompleteCard(summary: ArbitrationSummaryUi, lanes: List<RulingLaneUi>, onDistill: () -> Unit, onReset: () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(BenchTokens.SurfaceRaised, RoundedCornerShape(14.dp))
-            .padding(14.dp)
-            .semantics(mergeDescendants = true) { contentDescription = "Arbitration complete" },
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+private fun CompleteCard(summary: ArbitrationSummaryUi, lanes: List<RulingLaneUi>, onReset: () -> Unit) {
+    AccentCard(
+        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "Voting complete" },
+        accent = CounterproofColors.solved,
+        contentPadding = PaddingValues(start = 14.dp, top = 16.dp, end = 18.dp, bottom = 18.dp),
     ) {
-        Text(stringResource(Res.string.rulings_complete_title), style = MonoType.value.copy(color = BenchTokens.TextPrimary))
-        MonoText(stringResource(Res.string.rulings_survivors, summary.rulings, summary.openClauses), style = MonoType.caption)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(Res.string.rulings_complete_title), style = CounterproofTypography.titleCard, color = CounterproofColors.textPrimary)
+        Text(stringResource(Res.string.rulings_survivors, summary.rulings, summary.openClauses), style = CounterproofTypography.uiBody, color = CounterproofColors.textSecondary)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             summary.survivors.forEach { LaneChip(it, lanes.firstOrNull { l -> l.index == it }) }
         }
         summary.truthLanes?.let { truth ->
-            MonoText(stringResource(Res.string.rulings_truth, truth.joinToString(", ") { "L$it" }), style = MonoType.caption.copy(color = BenchTokens.TextPrimary))
-            if (summary.judged > 0) MonoText(stringResource(Res.string.rulings_truth_matched, summary.matched, summary.judged), style = MonoType.caption)
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Button(
-                onClick = onDistill,
-                modifier = Modifier.heightIn(min = BenchTokens.MinTouch),
-                colors = ButtonDefaults.buttonColors(containerColor = BenchTokens.GaugeFill, contentColor = BenchTokens.Surface),
-            ) { Text(stringResource(Res.string.rulings_distill), style = MonoType.value, color = BenchTokens.Surface) }
-            OutlinedButton(onClick = onReset, modifier = Modifier.heightIn(min = BenchTokens.MinTouch)) {
-                Text(stringResource(Res.string.rulings_reset), style = MonoType.value, color = BenchTokens.TextPrimary)
+            Text(
+                stringResource(Res.string.rulings_truth, truth.map { optionName(it) }.joinToString(", ")),
+                style = CounterproofTypography.uiBody,
+                color = CounterproofColors.textPrimary,
+            )
+            if (summary.judged > 0) {
+                Text(stringResource(Res.string.rulings_truth_matched, summary.matched, summary.judged), style = CounterproofTypography.uiCaption, color = CounterproofColors.solved)
             }
         }
+        TonalPillButton(stringResource(Res.string.rulings_reset), onClick = onReset, height = 40.dp, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
 @Preview
 @Composable
 private fun RulingDeckPreview() {
-    AppTheme(isDarkMode = true) {
-        Box(Modifier.fillMaxSize().background(BenchTokens.Surface).padding(12.dp)) {
+    CounterproofPreviewTheme {
+        Box(Modifier.fillMaxSize().background(CounterproofColors.bgRail).padding(16.dp)) {
             RulingDeck(
                 cards = listOf(RulingsPreviewCards.touching, RulingsPreviewCards.majorityWrong, RulingsPreviewCards.threeBlocks),
                 lanes = RulingsPreviewCards.lanes,
@@ -237,8 +232,8 @@ private fun RulingDeckPreview() {
 @Preview
 @Composable
 private fun RulingDeckCompletePreview() {
-    AppTheme(isDarkMode = true) {
-        Box(Modifier.fillMaxSize().background(BenchTokens.Surface).padding(12.dp)) {
+    CounterproofPreviewTheme {
+        Box(Modifier.fillMaxSize().background(CounterproofColors.bgRail).padding(16.dp)) {
             RulingDeck(
                 cards = emptyList(),
                 lanes = RulingsPreviewCards.lanes.map { it.copy(struck = it.index >= 2, truthCorrect = it.index < 2) },

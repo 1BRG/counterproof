@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableFloatState
@@ -30,11 +28,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.builder_reset_zoom
-import dev.counterproof.app.presentation.components.common.MonoText
-import dev.counterproof.app.presentation.theme.BenchTokens
-import dev.counterproof.app.presentation.theme.MonoType
+import dev.counterproof.app.presentation.theme.CounterproofTypography
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -137,11 +134,7 @@ internal suspend fun resetZoom(zoom: MutableFloatState, reduceMotion: Boolean) {
 /** The chip that puts the zoom back to 1. */
 @Composable
 internal fun ResetZoomChip(onClick: () -> Unit) {
-    AssistChip(
-        onClick = onClick,
-        label = { Text(stringResource(Res.string.builder_reset_zoom), style = MonoType.caption, color = BenchTokens.TextPrimary) },
-        colors = AssistChipDefaults.assistChipColors(containerColor = BenchTokens.Surface),
-    )
+    BuilderPill(stringResource(Res.string.builder_reset_zoom), onClick = onClick)
 }
 
 /**
@@ -154,7 +147,7 @@ internal fun ViewOnlySummary(description: String, state: String, summary: String
         modifier
             .fillMaxWidth()
             .heightIn(min = 96.dp)
-            .background(BenchTokens.SurfaceRaised, RoundedCornerShape(8.dp))
+            .background(CounterproofColors.bgElevated, RoundedCornerShape(12.dp))
             .padding(12.dp)
             .semantics {
                 contentDescription = description
@@ -162,7 +155,7 @@ internal fun ViewOnlySummary(description: String, state: String, summary: String
             },
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        MonoText(summary, style = MonoType.value.copy(color = BenchTokens.TextPrimary), maxLines = 2)
-        MonoText(banner, style = MonoType.caption, color = BenchTokens.TextMuted, maxLines = 1)
+        Text(summary, style = CounterproofTypography.codeInline, color = CounterproofColors.textPrimary, maxLines = 2)
+        Text(banner, style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary, maxLines = 1)
     }
 }

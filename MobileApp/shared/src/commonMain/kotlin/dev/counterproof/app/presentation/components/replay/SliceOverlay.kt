@@ -19,7 +19,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import dev.counterproof.app.designsystem.theme.AppTheme
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.slice_inputs
 import dev.counterproof.app.generated.resources.slice_no_inputs
@@ -30,6 +29,7 @@ import dev.counterproof.app.generated.resources.trace_cd_slice
 import dev.counterproof.app.presentation.components.common.MonoText
 import dev.counterproof.app.presentation.screens.replay.ReplayPreviewData
 import dev.counterproof.app.presentation.theme.BenchTokens
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import dev.counterproof.app.presentation.theme.MonoType
 import org.jetbrains.compose.resources.stringResource
 
@@ -51,7 +51,7 @@ fun SliceOverlay(
         if (!scrubbable) {
             MonoText(
                 stringResource(Res.string.slice_unscrubbable),
-                modifier = modifier.fillMaxWidth().semantics { contentDescription = "Slice unavailable" },
+                modifier = modifier.fillMaxWidth().semantics { contentDescription = "Root Cause unavailable" },
                 style = MonoType.caption,
             )
         }
@@ -74,7 +74,7 @@ fun SliceOverlay(
         modifier
             .fillMaxWidth()
             .semantics(mergeDescendants = false) {
-                contentDescription = "Slice"
+                contentDescription = "Root Cause"
                 stateDescription = "${if (slice.enabled) "on" else "off"} · $summary · $inputs"
             },
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -108,7 +108,7 @@ fun SliceOverlay(
 @Preview
 @Composable
 private fun SliceOverlayPreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         Column(Modifier.background(BenchTokens.Surface).padding(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SliceOverlay(ReplayPreviewData.trace.slice, scrubbable = true, onToggle = {})
             SliceOverlay(null, scrubbable = false, onToggle = {})

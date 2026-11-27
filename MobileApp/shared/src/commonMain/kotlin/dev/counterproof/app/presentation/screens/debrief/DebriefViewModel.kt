@@ -215,7 +215,7 @@ class DebriefViewModel(
                     _uiState.update { it.copy(sealing = false, capsuleId = sealed.capsule.id) }
                     _effects.trySend(DebriefEffect.OpenCapsule(sealed.capsule.id))
                 },
-                onFailure = { e -> _uiState.update { it.copy(sealing = false, message = "Could not seal: ${e.message ?: e::class.simpleName}") } },
+                onFailure = { e -> _uiState.update { it.copy(sealing = false, message = "Could not save the proof card: ${e.message ?: e::class.simpleName}") } },
             )
         }
     }

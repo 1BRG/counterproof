@@ -36,7 +36,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import dev.counterproof.app.designsystem.theme.AppTheme
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.keypad_cancel
 import dev.counterproof.app.generated.resources.keypad_clear
@@ -45,6 +44,7 @@ import dev.counterproof.app.generated.resources.keypad_range
 import dev.counterproof.app.generated.resources.keypad_title
 import dev.counterproof.app.presentation.components.common.MonoText
 import dev.counterproof.app.presentation.theme.BenchTokens
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import dev.counterproof.app.presentation.theme.MonoType
 import org.jetbrains.compose.resources.stringResource
 
@@ -182,7 +182,7 @@ fun NumericKeypadContent(
 @Preview
 @Composable
 private fun NumericKeypadPreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         NumericKeypadContent(title = "a[3]", initial = 9, lo = -1000, hi = 1000, onDone = {}, onDismiss = {})
     }
 }

@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -22,7 +23,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
-import dev.counterproof.app.designsystem.theme.AppTheme
 import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.screens.bench.BenchPreviewData
@@ -36,6 +36,7 @@ import dev.counterproof.app.presentation.screens.debrief.DebriefRulingUi
 import dev.counterproof.app.presentation.screens.debrief.DebriefScreen
 import dev.counterproof.app.presentation.screens.debrief.DebriefUiEvent
 import dev.counterproof.app.presentation.screens.debrief.DebriefUiState
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -45,7 +46,7 @@ class DebriefScreenUiTest {
     private fun ComposeUiTest.debrief(state: DebriefUiState = DebriefPreviewData.concluded, windowClass: AppWindowClass = AppWindowClass.Compact): MutableList<DebriefUiEvent> {
         val events = mutableListOf<DebriefUiEvent>()
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 DebriefScreen(uiState = state, onUiEvent = { events += it }, windowClass = windowClass)
             }
         }
@@ -55,7 +56,7 @@ class DebriefScreenUiTest {
     private fun ComposeUiTest.bench(state: BenchUiState, windowClass: AppWindowClass = AppWindowClass.Compact): MutableList<BenchUiEvent> {
         val events = mutableListOf<BenchUiEvent>()
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 BenchScreen(uiState = state, onUiEvent = { events += it }, windowClass = windowClass)
             }
         }
@@ -68,104 +69,119 @@ class DebriefScreenUiTest {
     )
 
     @Test
-    fun `the debrief shows every grade, efficiency and the rigor change`() = runComposeUiTest {
+    fun `results show the headline, stat pills, the counterexample and every try in plain words`() = runComposeUiTest {
         debrief()
 
-        onNodeWithContentDescription("Rigor change").assertIsDisplayed()
-        onNodeWithText("Rigor 1500? → 1562?").assertIsDisplayed()
-        onNodeWithText("+62 · Auditor").assertIsDisplayed()
-        onNodeWithText("Efficiency 83").assertIsDisplayed()
-        onNodeWithText("4 of 4 probes valid · par 6").assertIsDisplayed()
-        onNodeWithText("Your witness [0, 0] · 2 elements · minimal").assertIsDisplayed()
-        onNodeWithText("As small as the reference witness").performScrollTo().assertIsDisplayed()
-        onNodeWithText("Case Resilience 950 → 938").performScrollTo().assertIsDisplayed()
-        onNodeWithContentDescription("Probe 4").performScrollTo()
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Witness"))
-        onNodeWithContentDescription("Probe 3")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "NearMiss"))
-        onNodeWithText("100% · reducible by 78%").performScrollTo().assertIsDisplayed()
+        onNodeWithText("✓ Bug Found").assertIsDisplayed()
+        onNodeWithText("Bug found in 4 tries").assertIsDisplayed()
+        onNodeWithContentDescription("Rating change").assertIsDisplayed()
+        onNodeWithText("Rating 1500 → 1562").assertIsDisplayed()
+        onNodeWithText("+62").assertIsDisplayed()
+        onNodeWithText("Provisional").assertIsDisplayed()
+        onNodeWithText("83% efficiency").assertIsDisplayed()
+        onNodeWithText("Par 6 tries").assertIsDisplayed()
+        onNodeWithText("4 of 4 tries valid · par 6").assertIsDisplayed()
+        onNodeWithContentDescription("Counterexample").performScrollTo().assertIsDisplayed()
+        onNodeWithText("Matches optimal").assertIsDisplayed()
+        onNodeWithText("2 elements · minimal").assertIsDisplayed()
+        onNodeWithText("Puzzle difficulty 950 → 938").performScrollTo().assertIsDisplayed()
+        onNodeWithContentDescription("Try 4").performScrollTo()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Counterexample"))
+        onNodeWithContentDescription("Try 3")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Near Miss"))
+        onNodeWithText("100% close · shrinkable by 78%").performScrollTo().assertIsDisplayed()
+        // Never a bare `?` rating, never a raw enum grade.
+        for (raw in listOf("1562?", "1500?", "NearMiss", "MinimalWitness")) {
+            assertEquals(0, onAllNodesWithText(raw, substring = true).fetchSemanticsNodes().size, raw)
+        }
     }
 
     @Test
-    fun `seal, replay, next case and distill emit their events, bout needs an opponent`() = runComposeUiTest {
+    fun `one warm-white Next Puzzle over the earned tonal actions`() = runComposeUiTest {
         val events = debrief()
 
-        onNodeWithText("Seal").performScrollTo().performClick()
-        onNodeWithText("Open replay").performScrollTo().performClick()
-        onNodeWithText("Next case").performScrollTo().performClick()
-        onNodeWithText("Distill").performScrollTo().assertIsEnabled().performClick()
-        onNodeWithText("Bout").performScrollTo().assertIsNotEnabled()
+        onNodeWithText("Save Proof").performScrollTo().performClick()
+        onNodeWithText("Open Trace").performScrollTo().performClick()
+        onNodeWithText("Next Puzzle").performScrollTo().performClick()
+        onNodeWithText("Export Tests").performScrollTo().assertIsEnabled().performClick()
+        // No suggested bot: no race action.
+        onNodeWithText("Play a Bot").assertDoesNotExist()
 
         assertEquals(listOf(DebriefUiEvent.Seal, DebriefUiEvent.OpenReplay, DebriefUiEvent.NextCase, DebriefUiEvent.Distill), events)
     }
 
     @Test
-    fun `bout names the suggested prober and starts`() = runComposeUiTest {
+    fun `race a bot appears with a suggested bot and starts`() = runComposeUiTest {
         val events = debrief(DebriefPreviewData.concluded.copy(boutOpponentId = "gradient", boutOpponentName = "Gradient"))
 
-        onNodeWithText("Bout vs Gradient").performScrollTo().assertIsEnabled().performClick()
+        onNodeWithText("Play a Bot").performScrollTo().assertIsEnabled().performClick()
 
         assertEquals(listOf<DebriefUiEvent>(DebriefUiEvent.StartBout), events)
     }
 
     @Test
-    fun `an arbitrate debrief lists its rulings and shows matched truth only when revealed`() = runComposeUiTest {
+    fun `a compare and vote session lists its votes and shows matched answers only when revealed`() = runComposeUiTest {
         val rulings = listOf(
             DebriefRulingUi("r1", "[[0, 1], [1, 2]]", "0,1,2,4,5 | 3,6", "Kept block 1", guardTexts = listOf("Block 2 violates Idempotent"), struckLanes = listOf(3, 6)),
             DebriefRulingUi("r2", "[[0, 0]]", "0,1 | 2", "Both acceptable"),
         )
         var state by mutableStateOf(DebriefPreviewData.concluded.copy(claim = ClaimKind.ARBITRATE, rulings = rulings, caseClosed = false))
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 DebriefScreen(uiState = state, onUiEvent = {}, windowClass = AppWindowClass.Compact)
             }
         }
 
-        onNodeWithText("Rulings (2)").performScrollTo().assertIsDisplayed()
-        onNodeWithContentDescription("Ruling 1").performScrollTo()
+        onNodeWithText("VOTES (2)").performScrollTo().assertIsDisplayed()
+        onNodeWithContentDescription("Vote 1").performScrollTo()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Kept block 1"))
+        onNodeWithText("Kept block 1 · ruled out Option D, Option G", useUnmergedTree = true).assertExists()
         onNodeWithText("⚠ Block 2 violates Idempotent", useUnmergedTree = true).assertExists()
-        onNodeWithText("Whether each ruling matched the truth shows once the case is closed.").performScrollTo().assertIsDisplayed()
+        onNodeWithText("Whether each vote matched the answer key shows once the puzzle is solved.").performScrollTo().assertIsDisplayed()
 
         state = state.copy(caseClosed = true, rulings = rulings.mapIndexed { i, r -> if (i == 0) r.copy(matchedTruth = true) else r })
         waitForIdle()
-        onNodeWithContentDescription("Ruling 1").performScrollTo()
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Kept block 1 · Matched the truth"))
-        onNodeWithContentDescription("Ruling 2")
+        onNodeWithContentDescription("Vote 1").performScrollTo()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Kept block 1 · Matched the answer key"))
+        onNodeWithContentDescription("Vote 2")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Both acceptable"))
     }
 
     @Test
-    fun `a session closed without probes says rigor is unchanged and cannot be sealed`() = runComposeUiTest {
+    fun `a skipped session says rating is unchanged and offers no proof or trace`() = runComposeUiTest {
         debrief(DebriefPreviewData.abandoned)
 
-        onNodeWithText("Rigor unchanged: no probe was committed").assertIsDisplayed()
-        onNodeWithText("No Efficiency: the session ended without a probe").assertIsDisplayed()
-        onNodeWithText("Seal").performScrollTo().assertIsNotEnabled()
-        onNodeWithText("Open replay").performScrollTo().assertIsNotEnabled()
+        onNodeWithText("Session skipped").assertIsDisplayed()
+        onNodeWithText("Session summary").assertIsDisplayed()
+        onNodeWithText("Rating unchanged: no input was tried").assertIsDisplayed()
+        onNodeWithText("No efficiency: the session ended without an input").assertIsDisplayed()
+        onNodeWithText("Save Proof").assertDoesNotExist()
+        onNodeWithText("Open Trace").assertDoesNotExist()
+        onNodeWithText("Next Puzzle").performScrollTo().assertIsEnabled()
     }
 
     @Test
-    fun `the expanded debrief puts the summary beside the grades`() = runComposeUiTest {
+    fun `the expanded results put the summary beside the tries`() = runComposeUiTest {
         debrief(windowClass = AppWindowClass.Expanded)
 
-        onNodeWithText("Rigor 1500? → 1562?").assertIsDisplayed()
-        onNodeWithText("Grades").assertIsDisplayed()
-        onNodeWithContentDescription("Probe 1").assertIsDisplayed()
+        onNodeWithText("Rating 1500 → 1562").assertIsDisplayed()
+        onNodeWithText("TRIES").assertIsDisplayed()
+        onNodeWithContentDescription("Try 1").assertIsDisplayed()
     }
 
     @Test
     fun `loading shows the loading line`() = runComposeUiTest {
         debrief(DebriefPreviewData.loading)
-        onNodeWithText("Loading the debrief…").assertIsDisplayed()
+        onNodeWithText("Loading your results…").assertIsDisplayed()
     }
 
     @Test
     fun `the bench dock shows the concluded session and reopens its debrief`() = runComposeUiTest {
         val events = bench(concludedBench)
 
-        onNodeWithText("Efficiency 83 · Rigor 1500 → 1562 · Auditor").assertIsDisplayed()
-        onNodeWithText("Debrief").performClick()
+        // The concluded session's numbers sit beside "Bug found!" in the closeness status; the dock earns a tonal Results.
+        onNodeWithText("Efficiency 83 · Rating 1500 → 1562 · Auditor", substring = true).assertIsDisplayed()
+        onNodeWithText("Results").performClick()
 
         assertEquals(listOf<BenchUiEvent>(BenchUiEvent.OpenDebrief(AppWindowClass.Compact)), events)
     }
@@ -175,7 +191,7 @@ class DebriefScreenUiTest {
         val events = bench(BenchPreviewData.split)
         waitForIdle()
 
-        onNodeWithText("Seal").assertIsEnabled().performClick()
+        onNodeWithText("Save Proof").assertIsEnabled().performClick()
         onRoot().performKeyInput { pressKey(Key.S) }
 
         assertEquals(listOf<BenchUiEvent>(BenchUiEvent.SealPressed(AppWindowClass.Compact), BenchUiEvent.SealPressed(AppWindowClass.Compact)), events)
@@ -196,18 +212,18 @@ class DebriefScreenUiTest {
         var state by mutableStateOf(concludedBench.copy(inspector = InspectorTab.Debrief))
         val events = mutableListOf<BenchUiEvent>()
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 BenchScreen(uiState = state, onUiEvent = { events += it }, windowClass = AppWindowClass.Expanded)
             }
         }
 
-        // Without live panels (no Koin in a pure test) the Debrief tab shows the session's summary beside the dock's row.
-        assertEquals(2, onAllNodesWithContentDescription("Debrief summary").fetchSemanticsNodes().size)
+        // Without live panels (no Koin in a pure test) the drawer's Results tab shows the session's summary.
+        assertEquals(1, onAllNodesWithContentDescription("Results summary").fetchSemanticsNodes().size)
 
         state = concludedBench.copy(inspector = InspectorTab.Capsule)
         waitForIdle()
-        onNodeWithContentDescription("Capsule pending").assertIsDisplayed()
-        onNodeWithText("Import a capsule").performClick()
+        onNodeWithContentDescription("Proof pending").assertIsDisplayed()
+        onNodeWithText("Import a proof card").performClick()
         assertEquals(listOf<BenchUiEvent>(BenchUiEvent.ImportCapsule), events)
     }
 }

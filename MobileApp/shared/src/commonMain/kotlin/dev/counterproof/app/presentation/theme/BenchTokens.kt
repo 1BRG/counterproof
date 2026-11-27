@@ -2,25 +2,29 @@ package dev.counterproof.app.presentation.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import dev.counterproof.app.designsystem.theme.CounterproofColors
 
 /**
- * Colours and dimensions of the Bench (blueprint Section 7.1). The app is dark-only; the design system's dark colour
- * values are set to match these tokens.
+ * Colours and dimensions of the Bench (blueprint Section 7.1), bridged to the North Star [CounterproofColors] so every
+ * existing screen inherits the warm-charcoal ramp until Phases 2–4 rebuild it on the `studio` primitives.
+ * New code reads [CounterproofTokens] directly.
  */
 object BenchTokens {
-    val Surface = Color(0xFF0F1216)
-    val SurfaceRaised = Color(0xFF171B21)
-    val Grid = Color(0xFF262C35)
-    val TextPrimary = Color(0xFFE8ECF1)
-    val TextMuted = Color(0xFF8A94A3)
+    val Surface: Color = CounterproofColors.bgCanvas
+    val SurfaceRaised: Color = CounterproofColors.bgSurface
 
-    /** Splits only; never used for anything else. */
-    val Signal = Color(0xFFFF5A36)
+    /** Opaque hairlines, chart baselines and the legacy gauge track. */
+    val Grid: Color = CounterproofColors.closenessTrack
+    val TextPrimary: Color = CounterproofColors.textPrimary
+    val TextMuted: Color = CounterproofColors.textMuted
 
-    /** Out of Contract and distance to validity. */
-    val Contract = Color(0xFF9AA7FF)
-    val GaugeFill = Color(0xFFE8ECF1)
-    val GaugeTrack = Color(0xFF262C35)
+    /** Mismatches only; never used for anything else. */
+    val Signal: Color = CounterproofColors.closenessHot
+
+    /** Invalid input (outside the puzzle's rules) and distance to validity. */
+    val Contract: Color = CounterproofColors.closenessCold
+    val GaugeFill: Color = CounterproofColors.textPrimary
+    val GaugeTrack: Color = CounterproofColors.closenessTrack
 
     val LaneHeight = 28.dp
     val LaneGap = 6.dp
