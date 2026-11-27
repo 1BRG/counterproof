@@ -36,10 +36,10 @@ object CounterproofColors {
     val textPrimary = Color(0xFFF4F3EE)
 
     /** Required on [bgElevated] and on tinted fills. */
-    val textSecondary = Color(0xFFB2B1BC)
+    val textSecondary = Color(0xFFC2C1CC)
 
     /** Only on [bgCanvas], [bgSurface] or [bgRail]. */
-    val textMuted = Color(0xFF84838E)
+    val textMuted = Color(0xFF9A99A6)
 
     // ── The single primary CTA ──────────────────────────────────────────────────
     val ctaPrimaryFill = Color(0xFFF5F4EF)

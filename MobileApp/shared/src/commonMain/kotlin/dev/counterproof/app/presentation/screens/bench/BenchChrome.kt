@@ -78,7 +78,7 @@ import org.jetbrains.compose.resources.stringResource
 /** What floats over the Solve workspace. Drawn in the layout (not a window), so key handling and tests stay simple. */
 enum class BenchOverlay { None, Hint, Menu, QuickActions, Tries, Code }
 
-/** The bot a `Timed Race vs Bot` starts against (one of the four real `BotRoster` ids). */
+/** The bot a `Match vs Bot` starts against (one of the four real `BotRoster` ids). */
 const val DEFAULT_RACE_PROBER: String = "edgewalker"
 
 /**
@@ -95,6 +95,8 @@ internal class SolveChrome(
     val drawerOpen: Boolean,
     val toggleDrawer: () -> Unit,
     val showTrace: () -> Unit,
+    /** Another surface owns the single warm-white CTA (a settled match, the drawer's Results / Proof): the dock's is tonal. */
+    val demotePrimaryCta: Boolean = false,
 )
 
 // ── Top bars ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -128,18 +130,20 @@ internal fun DesktopHeader(chrome: SolveChrome, meta: String?, modifier: Modifie
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (chrome.desktopBack) BackButton(chrome)
-        Text(chrome.title, style = CounterproofTypography.titleDesktop, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        if (meta != null) {
-            Text(
-                meta,
-                style = CounterproofTypography.uiCaption,
-                color = CounterproofColors.textSecondary,
-                maxLines = 1,
-                modifier = Modifier.clip(CircleShape).background(CounterproofColors.bgElevated).padding(horizontal = 10.dp, vertical = 5.dp),
-            )
+        // Title and mode pill take all the free width (the title ellipsizes), so Hint, ⌘K and ⋯ stay flush right.
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (chrome.desktopBack) BackButton(chrome)
+            Text(chrome.title, style = CounterproofTypography.titleDesktop, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (meta != null) {
+                Text(
+                    meta,
+                    style = CounterproofTypography.uiCaption,
+                    color = CounterproofColors.textSecondary,
+                    maxLines = 1,
+                    modifier = Modifier.clip(CircleShape).background(CounterproofColors.bgElevated).padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+            }
         }
-        Spacer(Modifier.weight(1f))
         HintPill(onClick = { chrome.open(BenchOverlay.Hint) })
         val quick = stringResource(Res.string.solve_quick_actions)
         TonalPillButton(
@@ -314,7 +318,7 @@ private fun MenuItem(text: String, shortcut: String? = null, enabled: Boolean = 
     }
 }
 
-/** The `⋯` menu: Timed Race vs Bot, Ask Bug Hunter AI, View Version Ladder, Import Proof, Abandon Puzzle. */
+/** The `⋯` menu: Match vs Bot, Ask Bug Hunter AI, View Version Ladder, Import Proof, Abandon Puzzle. */
 @Composable
 private fun OverflowMenu(
     state: BenchUiState,

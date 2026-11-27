@@ -13,7 +13,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
 import dev.counterproof.app.data.telemetry.ThesisSummary
-import dev.counterproof.app.designsystem.theme.AppTheme
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.screens.importdata.CaseImportState
 import dev.counterproof.app.presentation.screens.importdata.ImportDataPreviewData
@@ -22,6 +21,7 @@ import dev.counterproof.app.presentation.screens.importdata.ImportDataTags
 import dev.counterproof.app.presentation.screens.importdata.ImportDataUiEvent
 import dev.counterproof.app.presentation.screens.importdata.ImportDataUiState
 import dev.counterproof.app.presentation.screens.importdata.SummaryState
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -31,7 +31,7 @@ class ImportDataScreenUiTest {
     private fun ComposeUiTest.screen(state: ImportDataUiState, windowClass: AppWindowClass = AppWindowClass.Expanded): MutableList<ImportDataUiEvent> {
         val events = mutableListOf<ImportDataUiEvent>()
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 ImportDataScreen(uiState = state, onUiEvent = { events += it }, windowClass = windowClass)
             }
         }

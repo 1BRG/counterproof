@@ -212,7 +212,7 @@ class RulingDeckUiTest {
     fun `a guard broken by the majority reads as such`() = runComposeUiTest {
         deck(RulingsPreviewCards.majorityWrong)
         onNodeWithContentDescription("Block 1").assert(
-            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "majority · Majority (5 lanes) violates Order-insensitive"),
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "majority · Majority (5 options) violates Order-insensitive"),
         )
         onNodeWithContentDescription("Block 2").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "suggested"))
     }

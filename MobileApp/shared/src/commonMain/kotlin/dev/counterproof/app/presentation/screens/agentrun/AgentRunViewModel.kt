@@ -412,10 +412,10 @@ class AgentRunViewModel(
         const val NO_RUN = "There is no agent run to show."
         const val STOPPED = "Stopped"
         const val NEEDS_PROVIDER = "Add an API key or an Ollama model in Settings to run the agent live."
-        const val NO_WITNESS = "This run has no witness to open."
-        const val NO_DETECTIVE_WITNESS = "The Detective needs a stored witness of this case to examine."
-        const val NO_EVIDENCE_WITNESS = "The witness this report examined is not stored on this device, so its steps cannot be opened."
-        const val FOUNDRY_NOT_HERE = "Start the Foundry from the Lab."
+        const val NO_WITNESS = "This run has no counterexample to open."
+        const val NO_DETECTIVE_WITNESS = "The Explainer AI needs a saved counterexample of this puzzle to examine."
+        const val NO_EVIDENCE_WITNESS = "The counterexample this explanation examined is not saved on this device, so its steps cannot be opened."
+        const val FOUNDRY_NOT_HERE = "Start the Puzzle Creator from the AI Lab."
 
         /** `adversary-longest-run-claude-sonnet-5-5`: the suggested recording file name (FileKit adds `.json`). */
         fun recordingFileName(header: AgentRunHeaderUi): String {

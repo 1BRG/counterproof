@@ -62,6 +62,7 @@ import dev.counterproof.app.presentation.components.studio.gutter
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
 import dev.counterproof.app.presentation.screens.bench.LaneUi
+import dev.counterproof.app.presentation.screens.bench.laneDisplayName
 import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import dev.counterproof.app.presentation.theme.CounterproofTypography
 import org.jetbrains.compose.resources.stringResource
@@ -94,7 +95,7 @@ fun SourcePane(
 ) {
     if (lane == null) return
     if (lane.lines.isEmpty()) {
-        val hidden = stringResource(Res.string.code_source_hidden, lane.label)
+        val hidden = stringResource(Res.string.code_source_hidden, laneDisplayName(lane))
         Box(modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
             Text(
                 stringResource(Res.string.hint_locked) + "  " + stringResource(Res.string.lane_sealed),
@@ -124,7 +125,7 @@ fun SourcePane(
         with(density) { measurer.measure(longest, codeStyle, softWrap = false, maxLines = 1).size.width.toDp() } + 8.dp
     }
     val sideways = rememberScrollState()
-    val description = stringResource(Res.string.code_source_description, lane.label)
+    val description = stringResource(Res.string.code_source_description, laneDisplayName(lane))
     val state = listOfNotNull(
         if (lane.struck) stringResource(Res.string.code_state_struck) else null,
         playheadLine?.let { stringResource(Res.string.code_state_playhead, it) },
@@ -144,7 +145,7 @@ fun SourcePane(
         if (lane.struck) {
             item(key = "struck") {
                 Text(
-                    stringResource(Res.string.lane_struck_banner, lane.label),
+                    stringResource(Res.string.lane_struck_banner, laneDisplayName(lane)),
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                     style = CounterproofTypography.uiCaption.copy(textDecoration = TextDecoration.LineThrough),
                     color = CounterproofColors.textMuted,

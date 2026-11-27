@@ -118,7 +118,8 @@ class DocketScreenUiTest {
         onNodeWithContentDescription("Puzzle preview").assertIsDisplayed()
         onNodeWithText("Return the length of the longest strictly increasing run.").assertIsDisplayed()
         onNodeWithText("Par 5 tries").assertIsDisplayed()
-        onNodeWithContentDescription("Code Expected").assert(state("Hidden until solved"))
+        // Longest increasing run is solved: its Expected code is unlocked (Visible, no lock).
+        onNodeWithContentDescription("Code Expected").assert(state("Visible"))
         onNodeWithContentDescription("Code Buggy Code").assert(state("Visible"))
 
         onNodeWithContentDescription("Puzzle Fewest coins").performScrollTo().performClick()
@@ -130,15 +131,15 @@ class DocketScreenUiTest {
     fun `the expanded preview offers the four local bots and races the picked one`() = runComposeUiTest {
         val events = docket(windowClass = AppWindowClass.Expanded)
 
-        onNodeWithText("Timed Race vs Bot").performScrollTo().assertIsDisplayed()
+        onNodeWithText("Match vs Bot").performScrollTo().assertIsDisplayed()
         for (bot in listOf("Scatter · 800", "Edgewalker · 1150", "Saboteur · 1300", "Gradient · 1500")) {
             onNodeWithText(bot).performScrollTo().assertIsDisplayed()
         }
         onNodeWithText("Edgewalker · 1150").assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
-        onNodeWithText("Race Edgewalker").performScrollTo().performClick()
+        onNodeWithText("Play Edgewalker").performScrollTo().performClick()
         onNodeWithText("Saboteur · 1300").performScrollTo().performClick()
         onNodeWithText("Saboteur · 1300").assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
-        onNodeWithText("Race Saboteur").performScrollTo().performClick()
+        onNodeWithText("Play Saboteur").performScrollTo().performClick()
 
         assertEquals(listOf("longest-run" to "edgewalker", "longest-run" to "saboteur"), races)
         assertTrue(events.isEmpty(), "racing a bot is not a docket event: $events")
@@ -151,8 +152,8 @@ class DocketScreenUiTest {
         docket(docket.copy(preview = docket.preview!!.copy(case = compare)), AppWindowClass.Expanded)
 
         onNodeWithText("Start Puzzle").performScrollTo().assertIsDisplayed()
-        onNodeWithText("Timed Race vs Bot").assertDoesNotExist()
-        onNodeWithText("Race Edgewalker").assertDoesNotExist()
+        onNodeWithText("Match vs Bot").assertDoesNotExist()
+        onNodeWithText("Play Edgewalker").assertDoesNotExist()
     }
 
     @Test

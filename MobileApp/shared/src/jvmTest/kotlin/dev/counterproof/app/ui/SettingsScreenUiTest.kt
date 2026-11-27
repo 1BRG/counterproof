@@ -18,7 +18,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
-import dev.counterproof.app.designsystem.theme.AppTheme
 import dev.counterproof.app.domain.model.AiProviderKind
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.screens.settings.ApiKeyUi
@@ -27,6 +26,7 @@ import dev.counterproof.app.presentation.screens.settings.SettingsScreen
 import dev.counterproof.app.presentation.screens.settings.SettingsTags
 import dev.counterproof.app.presentation.screens.settings.SettingsUiEvent
 import dev.counterproof.app.presentation.screens.settings.SettingsUiState
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -37,7 +37,7 @@ class SettingsScreenUiTest {
     private fun ComposeUiTest.settings(state: SettingsUiState, windowClass: AppWindowClass = AppWindowClass.Compact): MutableList<SettingsUiEvent> {
         val events = mutableListOf<SettingsUiEvent>()
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 SettingsScreen(uiState = state, onUiEvent = { events += it }, windowClass = windowClass)
             }
         }
@@ -75,7 +75,7 @@ class SettingsScreenUiTest {
         var desktop by mutableStateOf(false)
         val events = mutableListOf<SettingsUiEvent>()
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 SettingsScreen(
                     uiState = if (desktop) SettingsPreviewData.ollama else SettingsPreviewData.cloud,
                     onUiEvent = { events += it },
@@ -136,7 +136,7 @@ class SettingsScreenUiTest {
         var state by mutableStateOf(SettingsPreviewData.cloud)
         val events = mutableListOf<SettingsUiEvent>()
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 SettingsScreen(uiState = state, onUiEvent = { events += it }, windowClass = AppWindowClass.Medium)
             }
         }

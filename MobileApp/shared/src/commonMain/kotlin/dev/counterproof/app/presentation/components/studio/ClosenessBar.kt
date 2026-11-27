@@ -14,6 +14,8 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -100,6 +102,20 @@ fun ClosenessBar(
                 }
             },
     )
+}
+
+/**
+ * The closeness ramp's colour at [fraction] (cold indigo → warm amber → hot coral), or mint for a [hit]: the same
+ * spectrum as the bar, for small marks such as the Tries dots. Below a hit the colour never passes hot coral.
+ */
+fun closenessColor(fraction: Float, hit: Boolean = false): Color {
+    if (hit) return CounterproofColors.closenessHit
+    val f = fraction.coerceIn(0f, 1f)
+    return when {
+        f <= STOP_WARM -> lerp(CounterproofColors.closenessCold, CounterproofColors.closenessWarm, f / STOP_WARM)
+        f <= STOP_HOT -> lerp(CounterproofColors.closenessWarm, CounterproofColors.closenessHot, (f - STOP_WARM) / (STOP_HOT - STOP_WARM))
+        else -> CounterproofColors.closenessHot
+    }
 }
 
 @Preview

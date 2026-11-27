@@ -6,6 +6,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -37,8 +42,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
@@ -47,9 +59,11 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.engine.casefile.LaneRole
+import dev.counterproof.app.engine.debrief.AttemptGrade
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.bench_arbitrate_hint
 import dev.counterproof.app.generated.resources.bench_debrief_summary
@@ -65,6 +79,7 @@ import dev.counterproof.app.generated.resources.closeness_label
 import dev.counterproof.app.generated.resources.drawer_collapse
 import dev.counterproof.app.generated.resources.drawer_expand
 import dev.counterproof.app.generated.resources.drawer_proof
+import dev.counterproof.app.generated.resources.drawer_resize
 import dev.counterproof.app.generated.resources.drawer_toggle
 import dev.counterproof.app.generated.resources.hint_locked
 import dev.counterproof.app.generated.resources.history_chip
@@ -90,6 +105,7 @@ import dev.counterproof.app.generated.resources.solve_open_benchmark
 import dev.counterproof.app.generated.resources.solve_open_votes
 import dev.counterproof.app.generated.resources.solve_percent
 import dev.counterproof.app.generated.resources.solve_redo_glyph
+import dev.counterproof.app.generated.resources.solve_resize_columns
 import dev.counterproof.app.generated.resources.solve_results
 import dev.counterproof.app.generated.resources.solve_run_shortcut
 import dev.counterproof.app.generated.resources.solve_save_proof
@@ -121,6 +137,7 @@ import dev.counterproof.app.presentation.components.studio.OutputSide
 import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
 import dev.counterproof.app.presentation.components.studio.SyntaxCodeCard
 import dev.counterproof.app.presentation.components.studio.TonalPillButton
+import dev.counterproof.app.presentation.components.studio.closenessColor
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.theme.CounterproofTokens
 import dev.counterproof.app.presentation.theme.CounterproofTypography
@@ -378,8 +395,15 @@ private const val OUTPUT_CHARS = 28
 internal fun InputStage(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, radius: Dp, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier.clip(RoundedCornerShape(radius)).background(CounterproofColors.bgSurface)) {
         val pills = if (state.params.size > 1) 42.dp else 0.dp
-        val chrome = STAGE_PADDING * 2 + pills + STAGE_CONTROLS + if (state.reduction != null) THEATRE_HEADER else 0.dp
-        val canvas = if (maxHeight == Dp.Infinity) null else (maxHeight - chrome).coerceIn(MIN_CANVAS, MAX_CANVAS)
+        val reduction = state.reduction
+        val chrome = STAGE_PADDING * 2 + pills + STAGE_CONTROLS + when {
+            reduction == null -> 0.dp
+            reduction.done -> SUMMARY_HEADER
+            else -> THEATRE_HEADER
+        }
+        // The running theatre may go shorter than an editor: its bars must fit under its header on a phone stage.
+        val floor = if (reduction != null && !reduction.done) MIN_THEATRE_CANVAS else MIN_CANVAS
+        val canvas = if (maxHeight == Dp.Infinity) null else (maxHeight - chrome).coerceIn(floor, MAX_CANVAS)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(STAGE_PADDING)) {
             StructureBuilder(
                 params = state.params,
@@ -401,8 +425,10 @@ internal fun InputStage(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, 
 
 private val STAGE_PADDING = 16.dp
 private val STAGE_CONTROLS = 76.dp // the canvas editors' control row and the micro-cue
-private val THEATRE_HEADER = 84.dp
+private val THEATRE_HEADER = 116.dp // the theatre's padding, header row and counter row above its bars
+private val SUMMARY_HEADER = 54.dp
 private val MIN_CANVAS = 140.dp
+private val MIN_THEATRE_CANVAS = 72.dp
 private val MAX_CANVAS = 420.dp
 
 /** The borderless preset row of the selected input (36 dp, scrolling, never squeezed). */
@@ -416,7 +442,7 @@ internal fun PresetsRow(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, 
 
 /** Phone: the floating 64 dp thumb dock. */
 @Composable
-internal fun PhoneDock(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, onOpenTries: () -> Unit, modifier: Modifier = Modifier) {
+internal fun PhoneDock(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, onOpenTries: () -> Unit, modifier: Modifier = Modifier, demote: Boolean = false) {
     val cta = state.solveCta(phone = true)
     val contextual = contextualActions(state, cta)
     Row(
@@ -430,30 +456,41 @@ internal fun PhoneDock(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, o
             DockPill(if (contextual.isEmpty()) tries else "${state.history.size}", onClick = onOpenTries, description = tries)
         }
         contextual.forEach { action -> DockPill(stringResource(action.label), onClick = { action.run(onUiEvent, AppWindowClass.Compact) }) }
-        PrimaryCta(state, cta, onUiEvent, AppWindowClass.Compact, shortcut = false)
+        PrimaryCta(state, cta, onUiEvent, AppWindowClass.Compact, shortcut = false, demote = demote)
     }
 }
 
-/** Desktop and Medium: Undo, Redo, the numbered try dots, contextual tonal actions and the CTA (`Run ⌘↵`). */
+/**
+ * Desktop and Medium: Undo, Redo and the numbered try dots on the left; the contextual tonal actions and the CTA
+ * (`Run ⌘↵`) pinned to the right edge of the column. [demote] draws the CTA tonal (another surface owns the primary).
+ */
 @Composable
-internal fun DesktopDock(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, windowClass: AppWindowClass, onShowTrace: () -> Unit, modifier: Modifier = Modifier) {
+internal fun DesktopDock(
+    state: BenchUiState,
+    onUiEvent: (BenchUiEvent) -> Unit,
+    windowClass: AppWindowClass,
+    onShowTrace: () -> Unit,
+    modifier: Modifier = Modifier,
+    demote: Boolean = false,
+) {
     val cta = state.solveCta(phone = windowClass != AppWindowClass.Expanded)
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        RoundAction(stringResource(Res.string.solve_undo_glyph), stringResource(Res.string.run_bar_undo), enabled = state.canUndo) { onUiEvent(BenchUiEvent.Undo) }
-        RoundAction(stringResource(Res.string.solve_redo_glyph), stringResource(Res.string.run_bar_redo), enabled = state.canRedo) { onUiEvent(BenchUiEvent.Redo) }
-        Spacer(Modifier.width(8.dp))
-        if (state.history.isNotEmpty()) {
-            Text(stringResource(Res.string.solve_tries_label), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
-            // The dots take what they need first (up to most of the free width); the spacer gets the rest.
-            TryDots(state.history, onSelect = { onUiEvent(BenchUiEvent.HistorySelected(it)) }, modifier = Modifier.weight(4f, fill = false))
+        // The left group takes all the free width (the dots scroll inside it), so the actions always end flush right.
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RoundAction(stringResource(Res.string.solve_undo_glyph), stringResource(Res.string.run_bar_undo), enabled = state.canUndo) { onUiEvent(BenchUiEvent.Undo) }
+            RoundAction(stringResource(Res.string.solve_redo_glyph), stringResource(Res.string.run_bar_redo), enabled = state.canRedo) { onUiEvent(BenchUiEvent.Redo) }
+            if (state.history.isNotEmpty()) {
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(Res.string.solve_tries_label), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 1, softWrap = false)
+                TryDots(state.history, onSelect = { onUiEvent(BenchUiEvent.HistorySelected(it)) }, modifier = Modifier.weight(1f, fill = false))
+            }
         }
-        Spacer(Modifier.weight(1f))
         contextualActions(state, cta).forEach { action ->
             TonalPillButton(stringResource(action.label), onClick = {
                 if (action == ContextualAction.Trace) onShowTrace() else action.run(onUiEvent, windowClass)
             })
         }
-        PrimaryCta(state, cta, onUiEvent, windowClass, shortcut = windowClass == AppWindowClass.Expanded)
+        PrimaryCta(state, cta, onUiEvent, windowClass, shortcut = windowClass == AppWindowClass.Expanded, demote = demote)
     }
 }
 
@@ -475,9 +512,21 @@ internal fun contextualActions(state: BenchUiState, cta: SolveCta): List<Context
     else -> emptyList()
 }
 
-/** The single warm-white action, morphing Run → Shrink → Save Proof (or Open Votes / Open Benchmark). */
+/**
+ * The single warm-white action, morphing Run → Shrink → Save Proof (or Open Votes / Open Benchmark). [demote] draws it
+ * as a [TonalPillButton] when another surface on screen owns the one primary action (a settled match's `Done`, the
+ * drawer's `Next Puzzle` / `Save .cproof File`, Compare & Vote's `Export kotlin.test Suite`).
+ */
 @Composable
-internal fun PrimaryCta(state: BenchUiState, cta: SolveCta, onUiEvent: (BenchUiEvent) -> Unit, windowClass: AppWindowClass, shortcut: Boolean, modifier: Modifier = Modifier) {
+internal fun PrimaryCta(
+    state: BenchUiState,
+    cta: SolveCta,
+    onUiEvent: (BenchUiEvent) -> Unit,
+    windowClass: AppWindowClass,
+    shortcut: Boolean,
+    modifier: Modifier = Modifier,
+    demote: Boolean = false,
+) {
     val label = stringResource(
         when (cta) {
             SolveCta.Run -> Res.string.run_bar_run
@@ -495,24 +544,32 @@ internal fun PrimaryCta(state: BenchUiState, cta: SolveCta, onUiEvent: (BenchUiE
         SolveCta.SaveProof -> state.canSeal
         SolveCta.OpenVotes, SolveCta.OpenBenchmark -> true
     }
-    PrimaryPillButton(
-        text = label,
-        enabled = enabled,
-        shortcut = if (shortcut && cta == SolveCta.Run) stringResource(Res.string.solve_run_shortcut) else null,
-        modifier = modifier,
-        onClick = {
-            onUiEvent(
-                when (cta) {
-                    SolveCta.Run, SolveCta.Shrinking -> BenchUiEvent.RunPressed
-                    SolveCta.Shrink -> BenchUiEvent.ReducePressed
-                    SolveCta.SaveProof -> BenchUiEvent.SealPressed(windowClass)
-                    SolveCta.OpenVotes -> BenchUiEvent.OpenRulings(windowClass)
-                    SolveCta.OpenBenchmark -> BenchUiEvent.OpenTunnel(windowClass)
-                },
-            )
-        },
-    )
+    val onClick = {
+        onUiEvent(
+            when (cta) {
+                SolveCta.Run, SolveCta.Shrinking -> BenchUiEvent.RunPressed
+                SolveCta.Shrink -> BenchUiEvent.ReducePressed
+                SolveCta.SaveProof -> BenchUiEvent.SealPressed(windowClass)
+                SolveCta.OpenVotes -> BenchUiEvent.OpenRulings(windowClass)
+                SolveCta.OpenBenchmark -> BenchUiEvent.OpenTunnel(windowClass)
+            },
+        )
+    }
+    if (demote) {
+        TonalPillButton(text = label, onClick = onClick, enabled = enabled, modifier = modifier.testTag(SOLVE_CTA_TAG))
+    } else {
+        PrimaryPillButton(
+            text = label,
+            enabled = enabled,
+            shortcut = if (shortcut && cta == SolveCta.Run) stringResource(Res.string.solve_run_shortcut) else null,
+            modifier = modifier.testTag(SOLVE_CTA_TAG),
+            onClick = onClick,
+        )
+    }
 }
+
+/** Tags the Solve dock's CTA (primary or demoted) for the single-primary UI tests. */
+const val SOLVE_CTA_TAG = "solve_cta"
 
 /** A 44 dp circular tonal control (`↺`, `↻`, `⋯`). */
 @Composable
@@ -548,20 +605,29 @@ private fun DockPill(text: String, onClick: () -> Unit, description: String? = n
     }
 }
 
-/** Desktop: one numbered dot per try; the current one carries the 2 dp `buggyAccent` ring. */
+/**
+ * Desktop: one numbered dot per try, tinted along the closeness spectrum by how close it came (cold indigo → warm
+ * amber → hot coral, mint for a try that found the bug), so every past try reads at a glance. The current one sits
+ * on a stronger tint with a crisp 2 dp `textPrimary` ring.
+ */
 @Composable
 private fun TryDots(history: List<AttemptChipUi>, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         history.forEach { a ->
-            val label = stringResource(Res.string.history_chip, a.ordinal, gradeLabel(a.grade))
+            val label = stringResource(Res.string.history_chip, a.ordinal, gradeLabel(a.grade)) +
+                " · " + stringResource(Res.string.solve_percent, (a.proximity * 100).roundToInt())
+            val tint = tryTint(a)
             Box(
                 Modifier
                     .size(28.dp)
                     .clip(CircleShape)
-                    .background(if (a.isCurrent) CounterproofColors.bgHover else CounterproofColors.bgElevated)
-                    .then(if (a.isCurrent) Modifier.border(CounterproofTokens.SelectionRing, CounterproofColors.buggyAccent, CircleShape) else Modifier)
+                    .background(tint.copy(alpha = if (a.isCurrent) TRY_TINT_CURRENT else TRY_TINT).compositeOver(CounterproofColors.bgElevated))
+                    .then(if (a.isCurrent) Modifier.border(CounterproofTokens.SelectionRing, CounterproofColors.textPrimary, CircleShape) else Modifier)
                     .clickable(role = Role.Button) { onSelect(a.ordinal) }
-                    .semantics { contentDescription = label },
+                    .semantics {
+                        contentDescription = label
+                        selected = a.isCurrent
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 Text("${a.ordinal}", style = CounterproofTypography.codeInline, color = CounterproofColors.textPrimary)
@@ -569,6 +635,12 @@ private fun TryDots(history: List<AttemptChipUi>, onSelect: (Int) -> Unit, modif
         }
     }
 }
+
+/** A try's closeness colour: mint once it found the bug, else the ramp at its proximity. */
+internal fun tryTint(a: AttemptChipUi): Color = closenessColor(a.proximity, hit = a.grade == AttemptGrade.Witness || a.grade == AttemptGrade.MinimalWitness)
+
+private const val TRY_TINT = 0.22f
+private const val TRY_TINT_CURRENT = 0.42f
 
 /** The phone's attempt history (the Tries sheet): newest first, each row selects that try. */
 @Composable
@@ -642,6 +714,7 @@ internal fun TraceDrawer(
     slots: BenchInspectorSlots,
     modifier: Modifier = Modifier,
     bodyHeight: Dp = DRAWER_BODY,
+    onResize: ((delta: Dp) -> Unit)? = null,
 ) {
     val tab = drawerTab(state)
     val toggleDescription = stringResource(Res.string.drawer_toggle)
@@ -652,6 +725,7 @@ internal fun TraceDrawer(
         if (!open) onToggle()
     }
     Column(modifier.fillMaxWidth().background(CounterproofColors.bgRail).topDivider()) {
+        if (open && onResize != null) DrawerResizeHandle(onResize)
         Row(
             Modifier.fillMaxWidth().height(DRAWER_BAR).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -683,6 +757,63 @@ internal fun TraceDrawer(
 
 internal val DRAWER_BAR = 44.dp
 internal val DRAWER_BODY = 236.dp
+
+/** The open drawer's top edge: a slim grip that resizes the drawer body by dragging (up grows it). */
+@Composable
+private fun DrawerResizeHandle(onResize: (delta: Dp) -> Unit) {
+    val density = LocalDensity.current
+    val description = stringResource(Res.string.drawer_resize)
+    val state = rememberDraggableState { px -> onResize(with(density) { px.toDp() }) }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(10.dp)
+            .draggable(state, Orientation.Vertical)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.width(36.dp).height(4.dp).clip(CircleShape).background(CounterproofColors.bgHover))
+    }
+}
+
+/**
+ * Two Desktop columns split at [share] of the width, with an invisible 12 dp drag handle over the boundary that moves
+ * it between 32% and 68%. The share lives in the caller's saveable state, so it survives recomposition.
+ */
+@Composable
+internal fun ResizableColumns(
+    share: MutableFloatState,
+    modifier: Modifier = Modifier,
+    left: @Composable () -> Unit,
+    right: @Composable () -> Unit,
+) {
+    val description = stringResource(Res.string.solve_resize_columns)
+    BoxWithConstraints(modifier) {
+        val widthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val handlePx = with(LocalDensity.current) { COLUMN_HANDLE.toPx() }
+        val drag = rememberDraggableState { px -> share.floatValue = (share.floatValue + px / widthPx).coerceIn(MIN_COLUMN_SHARE, MAX_COLUMN_SHARE) }
+        val current = share.floatValue.coerceIn(MIN_COLUMN_SHARE, MAX_COLUMN_SHARE)
+        Row(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(current).fillMaxHeight()) { left() }
+            Box(Modifier.weight(1f - current).fillMaxHeight()) { right() }
+        }
+        Box(
+            Modifier
+                .offset { IntOffset((widthPx * current - handlePx / 2f).roundToInt(), 0) }
+                .width(COLUMN_HANDLE)
+                .fillMaxHeight()
+                .draggable(drag, Orientation.Horizontal)
+                .semantics {
+                    contentDescription = description
+                    progressBarRangeInfo = ProgressBarRangeInfo(current, MIN_COLUMN_SHARE..MAX_COLUMN_SHARE)
+                },
+        )
+    }
+}
+
+private val COLUMN_HANDLE = 12.dp
+private const val MIN_COLUMN_SHARE = 0.32f
+private const val MAX_COLUMN_SHARE = 0.68f
 
 @Composable
 private fun DrawerTab(text: String, selected: Boolean, onClick: () -> Unit) {

@@ -141,13 +141,13 @@ class AgentTranscriptFormatterTest {
     fun `a google rpc 429 dump becomes a calm rate-limit notice`() {
         val error = f.formatError(AgentRunPreviewData.RATE_LIMIT_JSON)
         assertEquals(AgentErrorKind.RateLimit, error.kind)
-        assertEquals("Rate limit handled", error.headline)
-        assertEquals("API paused briefly — retrying automatically after 10s", error.summary)
+        assertEquals("API rate limit reached", error.headline)
+        assertEquals("Provider asked to wait 10s — tap Run Live to retry.", error.summary)
         assertEquals(AgentRunPreviewData.RATE_LIMIT_JSON, error.details)
 
         val retryIn = f.formatError("HTTP 429 Too Many Requests: Please retry in 9.2s.")
-        assertEquals("API paused briefly — retrying automatically after 10s", retryIn.summary)
-        assertEquals("API paused briefly — retrying automatically", f.formatError("RESOURCE_EXHAUSTED: quota").summary)
+        assertEquals("Provider asked to wait 10s — tap Run Live to retry.", retryIn.summary)
+        assertEquals("Provider asked to wait — tap Run Live to retry.", f.formatError("RESOURCE_EXHAUSTED: quota").summary)
     }
 
     @Test

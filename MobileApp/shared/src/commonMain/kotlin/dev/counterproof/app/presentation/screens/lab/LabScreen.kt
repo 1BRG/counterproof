@@ -64,6 +64,7 @@ import dev.counterproof.app.generated.resources.lab_bundled_empty
 import dev.counterproof.app.generated.resources.lab_bundled_title
 import dev.counterproof.app.generated.resources.lab_case_label
 import dev.counterproof.app.generated.resources.lab_case_none
+import dev.counterproof.app.generated.resources.lab_configure
 import dev.counterproof.app.generated.resources.lab_deidentify_on
 import dev.counterproof.app.generated.resources.lab_foundry_description
 import dev.counterproof.app.generated.resources.lab_foundry_title
@@ -240,8 +241,8 @@ private fun LabHeader(state: LabUiState, compact: Boolean, onUiEvent: (LabUiEven
 
 /**
  * The quiet provider status: a `bgSurface` pill with a mint dot and `Google · gemini-3.8-flash`, or a muted
- * `Offline Replay Only` (tappable to open Settings), plus a `Code redacted` pill whenever a configured provider
- * receives de-identified code.
+ * `Offline Replay Only · Configure ›` on a lifted `bgElevated` pill that opens Settings (unmistakably a button), plus a
+ * `Code redacted` pill whenever a configured provider receives de-identified code.
  */
 @Composable
 private fun ProviderStatus(state: LabUiState, onUiEvent: (LabUiEvent) -> Unit) {
@@ -252,7 +253,7 @@ private fun ProviderStatus(state: LabUiState, onUiEvent: (LabUiEvent) -> Unit) {
             Modifier
                 .heightIn(min = 36.dp)
                 .clip(CircleShape)
-                .background(CounterproofColors.bgSurface)
+                .background(if (provider.configured) CounterproofColors.bgSurface else CounterproofColors.bgElevated)
                 .then(
                     if (provider.configured) {
                         Modifier
@@ -276,6 +277,10 @@ private fun ProviderStatus(state: LabUiState, onUiEvent: (LabUiEvent) -> Unit) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (!provider.configured) {
+                Text("·", style = CounterproofTypography.uiBody, color = CounterproofColors.textSecondary)
+                Text(stringResource(Res.string.lab_configure), style = CounterproofTypography.uiLabel, color = CounterproofColors.textPrimary, maxLines = 1)
+            }
         }
         if (provider.configured && provider.deidentify) MetaPill(stringResource(Res.string.lab_deidentify_on))
     }

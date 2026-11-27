@@ -1,30 +1,38 @@
 package dev.counterproof.app.presentation.screens.bench
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import dev.counterproof.app.presentation.components.studio.SpecCard
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 
 /**
- * The three Solve layouts (North Star Phase 2):
- * - [BenchCompact] (phone, safe at 360 × 780, no outer scroll): top bar, the pinned spec, the version strip on Version
- *   History puzzles, the elastic 4-line code window, closeness with the outputs, the flexing input stage, presets and
- *   the floating thumb dock. Code, closeness, input and dock stay on one screen: nothing hides behind a tab.
+ * The three Solve layouts (North Star Phases 2 and 5):
+ * - [BenchCompact] (phone, safe at 360 × 780, no outer scroll): top bar, the pinned spec (collapsed to three lines), the
+ *   version strip on Version History puzzles, the elastic 4-line code window, closeness with the outputs, the flexing
+ *   input stage, presets and the floating thumb dock. Code, closeness, input and dock stay on one screen.
  * - [BenchMedium]: two columns (spec + code | input, closeness and dock) over the collapsible Trace drawer.
  * - [BenchExpanded] (1440 × 900): the header, then for Find the Bug and Version History a 46 / 54 stage (spec, switcher
  *   and code | input, presets, closeness and dock) over the collapsible bottom Trace drawer (`⌘J`); for Compare & Vote
- *   and Stress Test a left stage beside a `bgRail` side panel hosting the live Votes or Benchmark.
+ *   and Stress Test a left stage beside a `bgRail` side panel hosting the live Votes or Benchmark. The column divider
+ *   drags (32–68% of the width) and the open drawer resizes from its top edge (160 dp up to 480 dp or 55% of the height).
  *
- * [DockHeader] content (the Bout's opponent strip) is mounted above the input stage.
+ * [DockHeader] content (the match opponent strip) is mounted above the input stage. [SolveChrome.demotePrimaryCta]
+ * turns the dock's warm-white CTA tonal when another surface owns the single primary action.
  */
 @Composable
 internal fun BenchCompact(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, chrome: SolveChrome, modifier: Modifier = Modifier, dockHeader: DockHeader? = null) {
@@ -38,7 +46,7 @@ internal fun BenchCompact(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit
         dockHeader?.invoke()
         InputStage(state, onUiEvent, radius = 20.dp, modifier = Modifier.weight(1f).fillMaxWidth())
         PresetsRow(state, onUiEvent)
-        PhoneDock(state, onUiEvent, onOpenTries = { chrome.open(BenchOverlay.Tries) }, modifier = Modifier.padding(bottom = 8.dp))
+        PhoneDock(state, onUiEvent, onOpenTries = { chrome.open(BenchOverlay.Tries) }, modifier = Modifier.padding(bottom = 8.dp), demote = chrome.demotePrimaryCta)
     }
 }
 
@@ -60,14 +68,14 @@ internal fun BenchMedium(
                 SpecCard(case.statement, compact = true, showOverline = true)
                 if (state.isLineage) VersionStrip(state, onUiEvent)
                 ImplementationPills(state, onUiEvent)
-                CodePanel(state, onUiEvent, Modifier.weight(1f).fillMaxWidth())
+                CodePanel(state, onUiEvent, Modifier.weight(1f).fillMaxWidth().heightIn(min = CODE_MIN_HEIGHT))
             }
             Column(Modifier.weight(0.56f).fillMaxHeight().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 dockHeader?.invoke()
                 InputStage(state, onUiEvent, radius = CARD_RADIUS, modifier = Modifier.weight(1f).fillMaxWidth())
                 PresetsRow(state, onUiEvent)
                 ClosenessStrip(state, detailed = false, showOutputs = panelMode)
-                DesktopDock(state, onUiEvent, AppWindowClass.Medium, onShowTrace = chrome.showTrace)
+                DesktopDock(state, onUiEvent, AppWindowClass.Medium, onShowTrace = chrome.showTrace, demote = chrome.demotePrimaryCta)
             }
         }
         if (!panelMode) TraceDrawer(state, onUiEvent, open = chrome.drawerOpen, onToggle = chrome.toggleDrawer, slots = slots, bodyHeight = 220.dp)
@@ -85,48 +93,80 @@ internal fun BenchExpanded(
     dockHeader: DockHeader? = null,
 ) {
     val case = state.case ?: return
-    Column(modifier.fillMaxSize()) {
-        DesktopHeader(chrome, meta)
-        if (state.isArbitrate || state.isStress) {
-            Row(Modifier.weight(1f).fillMaxWidth()) {
-                Column(Modifier.weight(0.56f).fillMaxHeight().endDivider()) {
-                    Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SpecCard(case.statement, compact = false, showOverline = true)
-                        ImplementationPills(state, onUiEvent)
-                        CodePanel(state, onUiEvent, Modifier.weight(1f).fillMaxWidth())
-                        dockHeader?.invoke()
-                        InputStage(state, onUiEvent, radius = CARD_RADIUS, modifier = Modifier.fillMaxWidth().height(if (chrome.drawerOpen) 180.dp else 240.dp))
-                        PresetsRow(state, onUiEvent)
-                        DesktopDock(state, onUiEvent, AppWindowClass.Expanded, onShowTrace = chrome.showTrace)
-                    }
-                    TraceDrawer(state, onUiEvent, open = chrome.drawerOpen, onToggle = chrome.toggleDrawer, slots = slots, bodyHeight = 220.dp)
-                }
-                SidePanel(state, onUiEvent, slots, Modifier.weight(0.44f).fillMaxHeight())
+    val panelMode = state.isArbitrate || state.isStress
+    val leftShare = rememberSaveable(panelMode) { mutableFloatStateOf(if (panelMode) 0.56f else 0.46f) }
+    val drawerBody = rememberSaveable { mutableFloatStateOf(DRAWER_BODY_DEFAULT.value) }
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val drawerMax = min(DRAWER_BODY_MAX, maxHeight * DRAWER_MAX_FRACTION).coerceAtLeast(DRAWER_BODY_MIN)
+        val bodyHeight = drawerBody.floatValue.dp.coerceIn(DRAWER_BODY_MIN, drawerMax)
+        // Dragging the top edge up grows the drawer.
+        val resizeDrawer: (Dp) -> Unit = { delta -> drawerBody.floatValue = (bodyHeight - delta).coerceIn(DRAWER_BODY_MIN, drawerMax).value }
+        Column(Modifier.fillMaxSize()) {
+            DesktopHeader(chrome, meta)
+            if (panelMode) {
+                // The Benchmark owns patterns and the CTA: the left stage keeps only spec, code and input.
+                val benchmarkActive = state.isStress && slots.tunnel != null
+                ResizableColumns(
+                    share = leftShare,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    left = {
+                        Column(Modifier.fillMaxSize().endDivider()) {
+                            Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                SpecCard(case.statement, compact = false, showOverline = true)
+                                ImplementationPills(state, onUiEvent)
+                                CodePanel(state, onUiEvent, Modifier.weight(1f).fillMaxWidth().heightIn(min = CODE_MIN_HEIGHT))
+                                dockHeader?.invoke()
+                                InputStage(state, onUiEvent, radius = CARD_RADIUS, modifier = Modifier.fillMaxWidth().height(if (chrome.drawerOpen) 180.dp else 240.dp))
+                                if (!benchmarkActive) {
+                                    PresetsRow(state, onUiEvent)
+                                    // Compare & Vote: the side panel's Export is the warm-white CTA; Run stays tonal here.
+                                    DesktopDock(state, onUiEvent, AppWindowClass.Expanded, onShowTrace = chrome.showTrace, demote = chrome.demotePrimaryCta || state.isArbitrate)
+                                }
+                            }
+                            TraceDrawer(state, onUiEvent, open = chrome.drawerOpen, onToggle = chrome.toggleDrawer, slots = slots, bodyHeight = bodyHeight, onResize = resizeDrawer)
+                        }
+                    },
+                    right = { SidePanel(state, onUiEvent, slots, Modifier.fillMaxSize()) },
+                )
+            } else {
+                ResizableColumns(
+                    share = leftShare,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    left = {
+                        Column(Modifier.fillMaxSize().endDivider().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SpecCard(case.statement, compact = false, showOverline = true)
+                            if (state.isLineage) VersionStrip(state, onUiEvent)
+                            ImplementationPills(state, onUiEvent)
+                            CodePanel(state, onUiEvent, Modifier.weight(1f).fillMaxWidth().heightIn(min = CODE_MIN_HEIGHT))
+                        }
+                    },
+                    right = {
+                        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            dockHeader?.invoke()
+                            InputStage(state, onUiEvent, radius = CARD_RADIUS, modifier = Modifier.weight(1f).fillMaxWidth())
+                            PresetsRow(state, onUiEvent)
+                            ClosenessStrip(state, detailed = true, showOutputs = false)
+                            DesktopDock(state, onUiEvent, AppWindowClass.Expanded, onShowTrace = chrome.showTrace, demote = chrome.demotePrimaryCta)
+                        }
+                    },
+                )
+                TraceDrawer(state, onUiEvent, open = chrome.drawerOpen, onToggle = chrome.toggleDrawer, slots = slots, bodyHeight = bodyHeight, onResize = resizeDrawer)
             }
-        } else {
-            Row(Modifier.weight(1f).fillMaxWidth()) {
-                Column(Modifier.weight(0.46f).fillMaxHeight().endDivider().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SpecCard(case.statement, compact = false, showOverline = true)
-                    if (state.isLineage) VersionStrip(state, onUiEvent)
-                    ImplementationPills(state, onUiEvent)
-                    CodePanel(state, onUiEvent, Modifier.weight(1f).fillMaxWidth())
-                }
-                Column(Modifier.weight(0.54f).fillMaxHeight().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    dockHeader?.invoke()
-                    InputStage(state, onUiEvent, radius = CARD_RADIUS, modifier = Modifier.weight(1f).fillMaxWidth())
-                    PresetsRow(state, onUiEvent)
-                    ClosenessStrip(state, detailed = true, showOutputs = false)
-                    DesktopDock(state, onUiEvent, AppWindowClass.Expanded, onShowTrace = chrome.showTrace)
-                }
-            }
-            TraceDrawer(state, onUiEvent, open = chrome.drawerOpen, onToggle = chrome.toggleDrawer, slots = slots)
         }
     }
 }
 
 private val CARD_RADIUS = 14.dp
 
-/** Content mounted above the input stage (the Bout's opponent strip). */
+/** The Desktop code card never shrinks below a readable height, however long the spec or tall the drawer. */
+private val CODE_MIN_HEIGHT = 140.dp
+
+private val DRAWER_BODY_DEFAULT = 260.dp
+private val DRAWER_BODY_MIN = 160.dp
+private val DRAWER_BODY_MAX = 480.dp
+private const val DRAWER_MAX_FRACTION = 0.55f
+
+/** Content mounted above the input stage (the match opponent strip). */
 typealias DockHeader = @Composable () -> Unit
 
 /**

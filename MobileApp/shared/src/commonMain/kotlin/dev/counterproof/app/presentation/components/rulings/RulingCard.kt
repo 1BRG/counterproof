@@ -245,7 +245,7 @@ fun RulingCard(
             }
             .testTag(RULING_CARD_TAG)
             .semantics {
-                contentDescription = "Ruling card"
+                contentDescription = "Vote card"
                 stateDescription = stateText
             }
             .then(

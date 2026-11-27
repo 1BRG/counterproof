@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -36,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.domain.model.BoutWinner
 import dev.counterproof.app.generated.resources.Res
+import dev.counterproof.app.generated.resources.bout_bot_tries
 import dev.counterproof.app.generated.resources.bout_done
 import dev.counterproof.app.generated.resources.bout_forfeit
 import dev.counterproof.app.generated.resources.bout_latest_move
@@ -49,9 +51,11 @@ import dev.counterproof.app.generated.resources.bout_status_exhausted
 import dev.counterproof.app.generated.resources.bout_status_probing
 import dev.counterproof.app.generated.resources.bout_status_split
 import dev.counterproof.app.generated.resources.bout_title
-import dev.counterproof.app.generated.resources.bout_tries_of
+import dev.counterproof.app.generated.resources.bout_turn
 import dev.counterproof.app.generated.resources.bout_won_bot
 import dev.counterproof.app.generated.resources.bout_won_you
+import dev.counterproof.app.generated.resources.bout_your_turn
+import dev.counterproof.app.generated.resources.bout_your_turn_first
 import dev.counterproof.app.generated.resources.solve_back
 import dev.counterproof.app.presentation.components.studio.AccentCard
 import dev.counterproof.app.presentation.components.studio.ClosenessBar
@@ -92,7 +96,7 @@ fun BoutScreen(
 }
 
 /**
- * Pure overload for `@Preview` and headless UI tests: the Solve workspace (`BenchScreen`) with the Timed Race HUD
+ * Pure overload for `@Preview` and headless UI tests: the Solve workspace (`BenchScreen`) with the Match vs Bot HUD
  * ([OpponentStrip]) above the tries (blueprint Section 7.1).
  */
 @Composable
@@ -126,13 +130,16 @@ fun BoutScreen(
         title = stringResource(Res.string.bout_title, opponent.displayName) + " · " + case.title,
         onBack = { onUiEvent(BoutUiEvent.Back) },
         dockHeader = { OpponentStrip(uiState, opponent, onUiEvent) },
+        // Settled: the result card's Done is the one warm-white CTA.
+        demotePrimaryCta = uiState.result != null,
     )
 }
 
 /**
- * The Timed Race HUD: the bot's name and rating, `4 / 10 tries` and a tonal Forfeit; a bounded [ClosenessBar] of its
- * best revealed try; `Latest move: …`. Once settled, the result card with an inset bar (mint when you win, coral when
- * the bot wins, amber on a draw), the serif headline, tries and the rating change, `View Results` and `Done`.
+ * The Match vs Bot HUD (turn-based): the bot's name and rating, `Turn N · M tries` and a tonal Forfeit; a bounded
+ * [ClosenessBar] of its best revealed try; `Latest move: …` after each bot turn (`Your turn · …` before its first).
+ * Once settled, the result card with an inset bar (mint when you win, coral when the bot wins, amber on a draw), the
+ * serif headline, tries and the rating change, `View Results` and `Done`.
  */
 @Composable
 fun OpponentStrip(uiState: BoutUiState, opponent: BoutOpponentUi, onUiEvent: (BoutUiEvent) -> Unit, modifier: Modifier = Modifier) {
@@ -145,6 +152,7 @@ fun OpponentStrip(uiState: BoutUiState, opponent: BoutOpponentUi, onUiEvent: (Bo
     )
     val percent = "${(opponent.bestProximity * 100).roundToInt()}%"
     val revealed = stringResource(Res.string.bout_revealed, opponent.revealedProbes, percent)
+    val turn = stringResource(Res.string.bout_turn, uiState.turn)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(
             Modifier
@@ -160,7 +168,7 @@ fun OpponentStrip(uiState: BoutUiState, opponent: BoutOpponentUi, onUiEvent: (Bo
                         .weight(1f)
                         .semantics(mergeDescendants = true) {
                             contentDescription = "Opponent"
-                            stateDescription = "${opponent.displayName} $status · $revealed"
+                            stateDescription = "${opponent.displayName} $status · $turn · $revealed"
                             liveRegion = LiveRegionMode.Polite
                         },
                     verticalAlignment = Alignment.CenterVertically,
@@ -170,7 +178,7 @@ fun OpponentStrip(uiState: BoutUiState, opponent: BoutOpponentUi, onUiEvent: (Bo
                     Text(opponent.rigor.toString(), style = CounterproofTypography.uiBody, color = CounterproofColors.textSecondary, maxLines = 1)
                     Spacer(Modifier.weight(1f))
                     Text(
-                        stringResource(Res.string.bout_tries_of, opponent.revealedProbes, opponent.totalProbes),
+                        "$turn · " + stringResource(Res.string.bout_bot_tries, opponent.revealedProbes),
                         style = CounterproofTypography.uiCaption,
                         color = CounterproofColors.textSecondary,
                         maxLines = 1,
@@ -189,9 +197,10 @@ fun OpponentStrip(uiState: BoutUiState, opponent: BoutOpponentUi, onUiEvent: (Bo
             val caption = listOfNotNull(
                 opponent.lastNote?.let { stringResource(Res.string.bout_latest_move, it) },
                 status.takeIf { opponent.split || opponent.done },
+                stringResource(if (opponent.lastNote == null) Res.string.bout_your_turn_first else Res.string.bout_your_turn).takeIf { uiState.yourTurn },
             ).joinToString(" · ")
             if (caption.isNotEmpty()) {
-                Text(caption, style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 1)
+                Text(caption, style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         uiState.result?.let { ResultCard(it, opponent, uiState.canOpenDebrief, onUiEvent) }
@@ -217,7 +226,7 @@ private fun ResultCard(result: BoutResultUi, opponent: BoutOpponentUi, canOpenDe
     val delta = if (before != null && after != null) after - before else null
     AccentCard(
         modifier = Modifier.semantics(mergeDescendants = true) {
-            contentDescription = "Bout result"
+            contentDescription = "Match result"
             stateDescription = listOfNotNull(headline, probes, rating).joinToString(" · ")
             liveRegion = LiveRegionMode.Polite
         },

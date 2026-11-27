@@ -48,7 +48,7 @@ class WindTunnelPlotUiTest {
             }
         }
         waitForIdle()
-        onNodeWithContentDescription("Wind tunnel plot").assert(plotState("2 series · Sorted ↑ n^2, Random n log n · over budget at n = 64"))
+        onNodeWithContentDescription("Benchmark plot").assert(plotState("2 series · Sorted ↑ n^2, Random n log n · over budget at n = 64"))
         onNodeWithText("Sorted ↑ · n^2").assertExists()
         onNodeWithText("Random · n log n").assertExists()
         onNodeWithContentDescription("Guide lines through Sorted ↑").assert(plotState("selected"))
@@ -77,7 +77,7 @@ class WindTunnelPlotUiTest {
         onNodeWithContentDescription("Series Random").performClick()
         waitForIdle()
         onNodeWithContentDescription("Series Random").assert(plotState("hidden"))
-        onNodeWithContentDescription("Wind tunnel plot").assert(plotState("1 series · Sorted ↑ n^2 · over budget at n = 64"))
+        onNodeWithContentDescription("Benchmark plot").assert(plotState("1 series · Sorted ↑ n^2 · over budget at n = 64"))
 
         onNodeWithContentDescription("Series Sorted ↑").performClick()
         waitForIdle()
@@ -88,7 +88,7 @@ class WindTunnelPlotUiTest {
         waitForIdle()
         assertEquals("0:random", selected)
         onNodeWithContentDescription("Guide lines through Random").assert(plotState("selected"))
-        onNodeWithContentDescription("Wind tunnel plot").assert(plotState("1 series · Random n log n · within budget"))
+        onNodeWithContentDescription("Benchmark plot").assert(plotState("1 series · Random n log n · within budget"))
     }
 
     @Test
@@ -149,7 +149,7 @@ class WindTunnelPlotUiTest {
         }
         waitForIdle()
         // S03: bamboo hits the stack limit at 2,048 (a hollow marker at the top edge), balanced stays linear.
-        onNodeWithContentDescription("Wind tunnel plot").assert(plotState("2 series · Bamboo at least n, Balanced n · over budget at n = 2048"))
+        onNodeWithContentDescription("Benchmark plot").assert(plotState("2 series · Bamboo at least n, Balanced n · over budget at n = 2048"))
         onNodeWithText("Bamboo · at least n").assertExists()
 
         // A sweep streaming in: the fit animates over 250 ms as points arrive.
@@ -160,13 +160,13 @@ class WindTunnelPlotUiTest {
             mainClock.advanceTimeBy(100)
             waitForIdle()
         }
-        onNodeWithContentDescription("Wind tunnel plot").assert(plotState("1 series · Sorted ↑ n^2 · over budget at n = 64"))
+        onNodeWithContentDescription("Benchmark plot").assert(plotState("1 series · Sorted ↑ n^2 · over budget at n = 64"))
 
         // Nothing swept yet.
         reduceMotion = true
         series = emptyList()
         waitForIdle()
-        onNodeWithContentDescription("Wind tunnel plot").assert(plotState("No sweeps yet"))
+        onNodeWithContentDescription("Benchmark plot").assert(plotState("No sweeps yet"))
         onNodeWithText("Run a sweep to plot steps against n").assertExists()
     }
 
@@ -183,9 +183,9 @@ class WindTunnelPlotUiTest {
             }
         }
         waitForIdle()
-        onNodeWithContentDescription("Wind tunnel plot").assert(plotState("2 series · Bamboo at least n, Balanced n · over budget at n = 2048"))
+        onNodeWithContentDescription("Benchmark plot").assert(plotState("2 series · Bamboo at least n, Balanced n · over budget at n = 2048"))
         height = 0.dp
         waitForIdle()
-        onNodeWithContentDescription("Wind tunnel plot").assertExists()
+        onNodeWithContentDescription("Benchmark plot").assertExists()
     }
 }

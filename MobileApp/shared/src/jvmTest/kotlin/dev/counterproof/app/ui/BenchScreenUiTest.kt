@@ -290,7 +290,7 @@ class BenchScreenUiTest {
         val host = bench(BenchPreviewData.split.copy(lastSessionId = "s1", lastCapsuleId = "c1"), AppWindowClass.Expanded)
 
         onNodeWithText("Buggy Code").assertIsDisplayed()
-        onNodeWithContentDescription("Suspect source").assertExists()
+        onNodeWithContentDescription("Buggy Code source").assertExists()
         onNodeWithContentDescription("Closeness").assertIsDisplayed()
         onNodeWithText("Find the Bug · Difficulty 950").assertIsDisplayed()
         onNodeWithContentDescription("Execution trace").assertIsDisplayed()
@@ -393,7 +393,7 @@ class BenchScreenUiTest {
         onNodeWithContentDescription("What if seen").assertExists()
         onNodeWithContentDescription("What if g").assertDoesNotExist()
         onNodeWithContentDescription("What if a").assertDoesNotExist()
-        onNodeWithContentDescription("Suspect g = Graph(n=3, m=1)").assertIsDisplayed()
+        onNodeWithContentDescription("Buggy Code g = Graph(n=3, m=1)").assertIsDisplayed()
 
         // A Boolean flips at once; an Int opens the keypad.
         onNodeWithContentDescription("What if seen").performClick()
@@ -514,7 +514,7 @@ class BenchScreenUiTest {
         val ifRow = onNodeWithText("if (a[i] >= a[i - 1]) {", substring = true, useUnmergedTree = true).getUnclippedBoundsInRoot()
         val five = onNodeWithText("5", useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertTrue(five.top < ifRow.bottom && ifRow.top < five.bottom, "gutter 5 sits on the `if` row")
-        onNodeWithContentDescription("Suspect source")
+        onNodeWithContentDescription("Buggy Code source")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "line 5 · Root Cause 2 lines"))
     }
 
@@ -559,7 +559,7 @@ class BenchScreenUiTest {
         }
         val row = onNodeWithText(target, useUnmergedTree = true)
         val rowBox = row.getUnclippedBoundsInRoot()
-        val source = onNodeWithContentDescription("Suspect source")
+        val source = onNodeWithContentDescription("Buggy Code source")
         val sourceBox = source.getUnclippedBoundsInRoot()
         // `target` is the longest line, so the row's text is as wide as it (plus the 8 dp end margin).
         val charW = (rowBox.width - 8.dp) / target.length

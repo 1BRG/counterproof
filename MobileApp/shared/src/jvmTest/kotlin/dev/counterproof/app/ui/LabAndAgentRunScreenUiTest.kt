@@ -264,7 +264,7 @@ class LabAndAgentRunScreenUiTest {
     fun `a Foundry run shows its variants card with expandable sources`() = runComposeUiTest {
         agentRun(AgentRunPreviewData.foundryRun, AppWindowClass.Expanded)
 
-        onNodeWithContentDescription("Agent run status").assert(state("Saved run · Saved"))
+        onNodeWithContentDescription("Agent run status").assert(state("Saved run · Generated"))
         onNodeWithTag(AgentRunTags.VARIANTS).performScrollTo().assert(state("Puzzle Creator options · 3"))
         onNodeWithContentDescription("Generated option Sort + merge").performScrollTo().assert(state("Option A · code hidden"))
         assertTrue(onAllNodesWithText("sortedByStart(intervals)", substring = true).fetchSemanticsNodes().isEmpty())
@@ -301,7 +301,7 @@ class LabAndAgentRunScreenUiTest {
 
         onNodeWithContentDescription("Agent run error")
             .assertIsDisplayed()
-            .assert(state("Rate limit handled · API paused briefly — retrying automatically after 10s"))
+            .assert(state("API rate limit reached · Provider asked to wait 10s — tap Run Live to retry."))
         assertEquals(0, onAllNodesWithText("RESOURCE_EXHAUSTED", substring = true).fetchSemanticsNodes().size)
         onNodeWithTag(AgentRunTags.ERROR_DETAILS).assert(hasText("Details ▾")).performClick()
         onNodeWithText("RESOURCE_EXHAUSTED", substring = true).assertIsDisplayed()

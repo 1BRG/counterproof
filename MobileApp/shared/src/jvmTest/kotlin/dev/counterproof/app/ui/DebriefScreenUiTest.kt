@@ -105,7 +105,7 @@ class DebriefScreenUiTest {
         onNodeWithText("Next Puzzle").performScrollTo().performClick()
         onNodeWithText("Export Tests").performScrollTo().assertIsEnabled().performClick()
         // No suggested bot: no race action.
-        onNodeWithText("Race a Bot").assertDoesNotExist()
+        onNodeWithText("Play a Bot").assertDoesNotExist()
 
         assertEquals(listOf(DebriefUiEvent.Seal, DebriefUiEvent.OpenReplay, DebriefUiEvent.NextCase, DebriefUiEvent.Distill), events)
     }
@@ -114,7 +114,7 @@ class DebriefScreenUiTest {
     fun `race a bot appears with a suggested bot and starts`() = runComposeUiTest {
         val events = debrief(DebriefPreviewData.concluded.copy(boutOpponentId = "gradient", boutOpponentName = "Gradient"))
 
-        onNodeWithText("Race a Bot").performScrollTo().assertIsEnabled().performClick()
+        onNodeWithText("Play a Bot").performScrollTo().assertIsEnabled().performClick()
 
         assertEquals(listOf<DebriefUiEvent>(DebriefUiEvent.StartBout), events)
     }

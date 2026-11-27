@@ -174,7 +174,7 @@ object AgentRunPreviewData {
         variants = FoundryPreviewData.variants.map { AgentSubmittedVariant(it.lane, it.label, it.source, it.rationale) },
     )
 
-    /** A raw Google RPC 429 dump as a live Gemini run recorded it: the screen shows a calm "Rate limit handled" notice. */
+    /** A raw Google RPC 429 dump as a live Gemini run recorded it: the screen shows a calm "API rate limit reached" notice. */
     const val RATE_LIMIT_JSON: String = "{\"error\":{\"code\":429,\"message\":\"Resource has been exhausted (e.g. check quota).\",\"status\":\"RESOURCE_EXHAUSTED\"," +
         "\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"10s\"}]}}"
 

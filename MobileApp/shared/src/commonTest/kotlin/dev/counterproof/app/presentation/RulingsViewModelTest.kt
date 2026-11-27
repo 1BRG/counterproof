@@ -469,7 +469,7 @@ class RulingsViewModelTest {
 
         assertEquals(4, card.classId)
         assertTrue(card.swipeable)
-        assertEquals("Majority (3 lanes) violates Order-insensitive", card.blocks[0].badge)
+        assertEquals("Majority (3 options) violates Order-insensitive", card.blocks[0].badge)
         assertNull(card.blocks[1].badge)
         assertEquals(1, card.preselected)
         assertEquals(probe.values.single(), card.params.single().value)

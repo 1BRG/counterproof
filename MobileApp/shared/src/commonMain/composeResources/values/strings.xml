@@ -212,7 +212,7 @@
     <string name="lab_agent_foundry">Puzzle Creator</string>
     <string name="lab_outcome_witness">Bug Found</string>
     <string name="lab_outcome_report">Report</string>
-    <string name="lab_outcome_variants">Saved</string>
+    <string name="lab_outcome_variants">Generated</string>
     <string name="lab_outcome_failed">Failed</string>
     <string name="lab_outcome_budget">Budget spent</string>
 
@@ -336,8 +336,8 @@
     <string name="debrief_next_case">Next Puzzle</string>
     <string name="debrief_distill">Export Tests</string>
     <string name="debrief_ask_detective">Explain with AI</string>
-    <string name="debrief_bout">Timed Race</string>
-    <string name="debrief_bout_vs">Timed Race vs %1$s</string>
+    <string name="debrief_bout">Match vs Bot</string>
+    <string name="debrief_bout_vs">Play %1$s</string>
     <string name="bench_open_debrief">Results</string>
     <string name="bench_debrief_summary">Efficiency %1$s · Rating %2$s</string>
     <string name="bench_inspector_debrief_pending">Find the bug and your results appear here.</string>
@@ -432,7 +432,7 @@
     <string name="tunnel_run_sweep">Run Sweep</string>
     <string name="tunnel_stop">Stop</string>
     <string name="tunnel_saboteur">Auto-Hunt</string>
-    <string name="tunnel_saboteur_race">racing patterns</string>
+    <string name="tunnel_saboteur_race">trying patterns</string>
     <string name="tunnel_saboteur_climb">climbing steps</string>
     <string name="tunnel_saboteur_report">wrapping up</string>
     <string name="tunnel_saboteur_stopped">stopped</string>
@@ -459,17 +459,17 @@
     <string name="bench_open_lineage">Open Version History</string>
     <string name="bench_lineage_hint">Tell each version apart from the next: Version History shows every pair.</string>
     <string name="bench_lineage_pair">Pair %1$s</string>
-    <string name="bout_title">Timed Race · %1$s</string>
+    <string name="bout_title">Match vs %1$s</string>
     <string name="bout_loading">The bot is warming up…</string>
     <string name="bout_opponent">%1$s · Rating %2$d</string>
     <string name="bout_revealed">%1$d tries · best %2$s</string>
-    <string name="bout_status_probing">trying inputs</string>
+    <string name="bout_status_probing">waiting for your move</string>
     <string name="bout_status_split">found the bug</string>
     <string name="bout_status_exhausted">out of ideas</string>
     <string name="bout_forfeit">Forfeit</string>
     <string name="bout_result_human">You found the bug first</string>
     <string name="bout_result_prober">%1$s found the bug first</string>
-    <string name="bout_result_draw">Race ended in a draw</string>
+    <string name="bout_result_draw">Match ended in a draw</string>
     <string name="bout_result_probes">You %1$d tries · %2$s %3$d tries</string>
     <string name="bout_result_rigor">Rating %1$d → %2$d</string>
     <string name="bout_open_debrief">View Results</string>
@@ -729,7 +729,7 @@
     <string name="solve_back">Back</string>
     <string name="solve_undo_glyph">↺</string>
     <string name="solve_redo_glyph">↻</string>
-    <string name="menu_race">Timed Race vs Bot</string>
+    <string name="menu_race">Match vs Bot</string>
     <string name="menu_ask_ai">Ask Bug Hunter AI</string>
     <string name="menu_version_ladder">View Version Ladder</string>
     <string name="menu_import_proof">Import Proof</string>
@@ -809,7 +809,7 @@
     <string name="watch_state">step %1$d · line %2$d</string>
     <string name="timeline_description">Trace timeline</string>
     <string name="timeline_state">Step %1$d of %2$d</string>
-    <!-- North Star (Phase 3): Puzzles, Compare & Vote, Export Tests, Stress Test, Timed Race, Version History -->
+    <!-- North Star (Phase 3): Puzzles, Compare & Vote, Export Tests, Stress Test, Match vs Bot, Version History -->
     <string name="option_letter">Option %1$s</string>
     <string name="docket_solved_count">%1$d of %2$d solved</string>
     <string name="docket_mode_all">All</string>
@@ -830,8 +830,8 @@
     <string name="docket_code_state_hidden">Hidden until solved</string>
     <string name="docket_code_state_visible">Visible</string>
     <string name="docket_start_puzzle">Start Puzzle</string>
-    <string name="docket_race_hint">Pick a local bot to race against the clock</string>
-    <string name="docket_race_bot">Race %1$s</string>
+    <string name="docket_race_hint">Take turns testing inputs against a local bot</string>
+    <string name="docket_race_bot">Play %1$s</string>
     <string name="ruling_input">Input</string>
     <string name="ruling_prompt">Which output matches the spec?</string>
     <string name="ruling_pick">Pick %1$s</string>
@@ -911,7 +911,7 @@
     <string name="debrief_matches_optimal">Matches optimal</string>
     <string name="debrief_smaller_than_reference">Smaller than reference</string>
     <string name="debrief_try_close">%1$d% close</string>
-    <string name="debrief_race_bot">Race a Bot</string>
+    <string name="debrief_race_bot">Play a Bot</string>
     <string name="debrief_ruled_out">ruled out %1$s</string>
     <string name="lab_agent_short_adversary">Bug Hunter</string>
     <string name="lab_agent_short_detective">Explainer</string>
@@ -940,4 +940,15 @@
     <string name="import_badge_failed">Failed</string>
     <string name="import_case_line_ok">Line %1$d · %2$s · %3$s</string>
     <string name="import_case_line_rejected">Line %1$d · rejected%2$s: %3$s</string>
+    <!-- North Star (Phase 5): turn-based Match vs Bot, live polish -->
+    <string name="bout_turn">Turn %1$d</string>
+    <string name="bout_bot_tries">%1$d tries</string>
+    <string name="bout_your_turn">Your turn: press Run to answer</string>
+    <string name="bout_your_turn_first">Your turn: build an input, then press Run</string>
+    <string name="spec_show_more">Show more</string>
+    <string name="spec_show_less">Show less</string>
+    <string name="drawer_resize">Resize Trace drawer</string>
+    <string name="solve_resize_columns">Resize columns</string>
+    <string name="rulings_all_agreed">All %1$d options agreed on every tested input — no behavioral differences found</string>
+    <string name="lab_configure">Configure ›</string>
 </resources>

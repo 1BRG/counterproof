@@ -246,7 +246,7 @@ class FoundryViewModel(
                         activeNode = StrategyGraphNodes.FINISH,
                         visitedNodes = it.visitedNodes + StrategyGraphNodes.FINISH,
                         runId = event.runId,
-                        message = if (outcome == AgentOutcome.VARIANTS) "${it.variants.size} variants ready" else "The Foundry stopped: ${outcome.name.lowercase()}",
+                        message = if (outcome == AgentOutcome.VARIANTS) "${it.variants.size} options ready" else "The Puzzle Creator stopped: ${outcome.name.lowercase()}",
                     )
                 }
             }

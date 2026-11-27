@@ -138,7 +138,7 @@ import dev.counterproof.app.util.StoreDevice
 import dev.counterproof.app.util.StoreScreenshot
 import org.jetbrains.compose.resources.stringResource
 
-/** One of the four local deterministic bots a Timed Race can be run against. */
+/** One of the four local deterministic bots a Match vs Bot can be played against. */
 data class RaceBotUi(val id: String, val name: String, val rating: Int)
 
 /** The bundled bot roster, weakest first (ids and ratings mirror `engine/bots`). */
@@ -153,7 +153,7 @@ object RaceBots {
 
 /**
  * The Puzzles tab: collects [DocketEffect.ShowBench] (a puzzle was opened) and calls [onShowBench]. [onStartBotRace]
- * starts a Timed Race against a local bot from the Desktop preview pane.
+ * starts a Match vs Bot against a local bot from the Desktop preview pane.
  */
 @Composable
 fun DocketScreen(
@@ -183,7 +183,7 @@ fun DocketScreen(
 /**
  * Pure overload for `@Preview`, store screenshots and headless UI tests: the North Star Puzzles library. Compact is
  * the header, Daily Puzzle, the compact filter bar and a single-column list; Medium the same over a two-column grid;
- * Expanded the catalog (~62%) beside a persistent preview pane (~38%) with `Start Puzzle` and the Timed Race bots.
+ * Expanded the catalog (~62%) beside a persistent preview pane (~38%) with `Start Puzzle` and the Match vs Bot picker.
  * Off Expanded a tap opens the puzzle; on Expanded it previews it.
  */
 @Composable
@@ -524,7 +524,7 @@ private fun EmptyNote(uiState: DocketUiState, onUiEvent: (DocketUiEvent) -> Unit
     }
 }
 
-/** The Expanded preview pane: mode, title, stat pills, spec, included code, `Start Puzzle` and the Timed Race bots. */
+/** The Expanded preview pane: mode, title, stat pills, spec, included code, `Start Puzzle` and the Match vs Bot picker. */
 @Composable
 private fun PreviewPane(
     preview: DocketPreviewUi?,
@@ -567,7 +567,7 @@ private fun PreviewPane(
                 Spacer(Modifier.height(4.dp))
                 Overline(stringResource(Res.string.docket_code_included))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    preview.lanes.forEachIndexed { i, lane -> CodeRow(i, lane, case.claim) }
+                    preview.lanes.forEachIndexed { i, lane -> CodeRow(i, lane, case.claim, solved = case.closed) }
                 }
             }
         }
@@ -582,14 +582,18 @@ private fun PreviewPane(
     }
 }
 
-/** One included piece of code: a coloured dot, its name, and whether it is visible, hidden until solved or ruled out. */
+/**
+ * One included piece of code: a coloured dot, its name, and whether it is visible, hidden until solved or ruled out.
+ * A [solved] puzzle has unlocked its hidden code (Expected), so it reads Visible with no lock.
+ */
 @Composable
-private fun CodeRow(index: Int, lane: DocketLaneUi, claim: ClaimKind) {
+private fun CodeRow(index: Int, lane: DocketLaneUi, claim: ClaimKind, solved: Boolean) {
     val name = codeName(index, lane, claim)
-    val shown = if (lane.sealed) stringResource(Res.string.solve_option_hidden, name) else name
+    val locked = lane.sealed && !solved
+    val shown = if (locked) stringResource(Res.string.solve_option_hidden, name) else name
     val state = when {
         lane.struck -> stringResource(Res.string.docket_lane_struck)
-        lane.sealed -> stringResource(Res.string.docket_code_state_hidden)
+        locked -> stringResource(Res.string.docket_code_state_hidden)
         else -> stringResource(Res.string.docket_code_state_visible)
     }
     Row(
@@ -624,7 +628,7 @@ private fun CodeRow(index: Int, lane: DocketLaneUi, claim: ClaimKind) {
     }
 }
 
-/** `Timed Race vs Bot`: the four local bots as a 2×2 grid of pills and `Race <bot>`. */
+/** `Match vs Bot`: the four local bots as a 2×2 grid of pills and a tonal `Play <bot>` (turn-based). */
 @Composable
 private fun RaceSection(caseId: String, onStartBotRace: (caseId: String, proberId: String) -> Unit) {
     var selectedId by rememberSaveable { mutableStateOf(DEFAULT_RACE_PROBER) }

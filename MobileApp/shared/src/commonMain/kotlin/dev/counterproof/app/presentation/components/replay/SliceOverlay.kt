@@ -51,7 +51,7 @@ fun SliceOverlay(
         if (!scrubbable) {
             MonoText(
                 stringResource(Res.string.slice_unscrubbable),
-                modifier = modifier.fillMaxWidth().semantics { contentDescription = "Slice unavailable" },
+                modifier = modifier.fillMaxWidth().semantics { contentDescription = "Root Cause unavailable" },
                 style = MonoType.caption,
             )
         }
@@ -74,7 +74,7 @@ fun SliceOverlay(
         modifier
             .fillMaxWidth()
             .semantics(mergeDescendants = false) {
-                contentDescription = "Slice"
+                contentDescription = "Root Cause"
                 stateDescription = "${if (slice.enabled) "on" else "off"} · $summary · $inputs"
             },
         verticalArrangement = Arrangement.spacedBy(4.dp),

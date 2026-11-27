@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -49,6 +50,7 @@ import dev.counterproof.app.engine.fuzz.StopReason
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.auto_check
 import dev.counterproof.app.generated.resources.mode_compare
+import dev.counterproof.app.generated.resources.rulings_all_agreed
 import dev.counterproof.app.generated.resources.rulings_all_cases_count
 import dev.counterproof.app.generated.resources.rulings_autocheck_all
 import dev.counterproof.app.generated.resources.rulings_autocheck_strike
@@ -287,7 +289,11 @@ private fun FuzzCard(state: RulingsUiState, onUiEvent: (RulingsUiEvent) -> Unit)
         f.executions > 0 -> stringResource(Res.string.rulings_fuzz_paused)
         else -> stringResource(Res.string.rulings_fuzz_ready)
     }
-    val sub = stringResource(Res.string.rulings_fuzz_runs, KotlinTestEmitter.formatCount(f.executions), state.openCount)
+    val sub = if (allAgreed(state)) {
+        stringResource(Res.string.rulings_all_agreed, state.lanes.size)
+    } else {
+        stringResource(Res.string.rulings_fuzz_runs, KotlinTestEmitter.formatCount(f.executions), state.openCount)
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -304,7 +310,7 @@ private fun FuzzCard(state: RulingsUiState, onUiEvent: (RulingsUiEvent) -> Unit)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(head, style = CounterproofTypography.uiLabel, color = CounterproofColors.textPrimary, maxLines = 1)
-            Text(sub, style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 1)
+            Text(sub, style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         TonalPillButton(
             stringResource(if (f.running) Res.string.rulings_fuzz_pause_short else Res.string.rulings_fuzz_start_short),
@@ -313,6 +319,12 @@ private fun FuzzCard(state: RulingsUiState, onUiEvent: (RulingsUiEvent) -> Unit)
             height = 34.dp,
         )
     }
+}
+
+/** The search finished without a single disagreement: every option behaved the same on every input it tried. */
+private fun allAgreed(state: RulingsUiState): Boolean {
+    val f = state.fuzz
+    return !f.running && f.finished != null && f.finished != StopReason.Cancelled && f.executions > 0 && state.classes.isEmpty()
 }
 
 /** `Still in` and `Ruled out` options as borderless chips (wide layouts). */
@@ -403,6 +415,7 @@ private fun Deck(state: RulingsUiState, onUiEvent: (RulingsUiEvent) -> Unit, mod
         reduceMotion = state.reduceMotion,
         enabled = !state.deciding,
         rejections = state.rejections,
+        idleNote = if (allAgreed(state)) stringResource(Res.string.rulings_all_agreed, state.lanes.size) else null,
     )
 }
 

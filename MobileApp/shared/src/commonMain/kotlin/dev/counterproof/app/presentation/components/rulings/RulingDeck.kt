@@ -100,6 +100,7 @@ fun RulingDeck(
     enabled: Boolean = true,
     rejections: Int = 0,
     autoFocus: Boolean = true,
+    idleNote: String? = null,
 ) {
     val front = cards.firstOrNull()
     val decide by rememberUpdatedState(onDecide)
@@ -112,9 +113,9 @@ fun RulingDeck(
         modifier
             .testTag(RULING_DECK_TAG)
             .semantics {
-                contentDescription = "Ruling deck"
+                contentDescription = "Vote deck"
                 stateDescription = when {
-                    summary != null -> "Arbitration complete"
+                    summary != null -> "Voting complete"
                     front == null -> if (fuzzing) "Fuzzing" else "Paused"
                     else -> "${cards.size} open " + if (cards.size == 1) "class" else "classes"
                 }
@@ -134,7 +135,7 @@ fun RulingDeck(
         when {
             summary != null -> CompleteCard(summary, lanes, onReset)
 
-            front == null -> Waiting(fuzzing, onToggleFuzz)
+            front == null -> Waiting(fuzzing, onToggleFuzz, idleNote)
 
             else -> Box(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
                 // The stacked deck: one bgSelected peek strip, 92% wide, 6 dp below the front card.
@@ -165,7 +166,7 @@ fun RulingDeck(
 }
 
 @Composable
-private fun Waiting(fuzzing: Boolean, onToggleFuzz: () -> Unit) {
+private fun Waiting(fuzzing: Boolean, onToggleFuzz: () -> Unit, note: String?) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -177,7 +178,7 @@ private fun Waiting(fuzzing: Boolean, onToggleFuzz: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
     ) {
         Text(
-            stringResource(if (fuzzing) Res.string.rulings_waiting else Res.string.rulings_paused),
+            note ?: stringResource(if (fuzzing) Res.string.rulings_waiting else Res.string.rulings_paused),
             style = CounterproofTypography.uiBody,
             color = CounterproofColors.textSecondary,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -190,7 +191,7 @@ private fun Waiting(fuzzing: Boolean, onToggleFuzz: () -> Unit) {
 @Composable
 private fun CompleteCard(summary: ArbitrationSummaryUi, lanes: List<RulingLaneUi>, onReset: () -> Unit) {
     AccentCard(
-        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "Arbitration complete" },
+        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "Voting complete" },
         accent = CounterproofColors.solved,
         contentPadding = PaddingValues(start = 14.dp, top = 16.dp, end = 18.dp, bottom = 18.dp),
     ) {

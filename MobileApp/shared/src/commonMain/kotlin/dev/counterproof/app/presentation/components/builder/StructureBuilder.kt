@@ -73,7 +73,8 @@ fun valueText(value: ProbeValue): String = ProbeCodec.render(ProbeCodec.encode(v
  * has more than one input (`• a = [4, 8, 15]`, `k = 3`), one editor chosen by [ParamType], the input presets
  * ([BrushStrip], unless the screen shows them itself: [showBrushes] false), and a one-line micro-cue (`Drag bars to
  * resize · Tap value to type`) that stays until the first edit in that kind of builder. With [reduction] set the builder
- * is read-only and plays the shrink in a [ReductionTheatre].
+ * is read-only and plays the shrink in a [ReductionTheatre]; once the shrink is done a compact [ReductionSummary] sits
+ * over the editable builder instead.
  *
  * Arrays use [ArrayBarsEditor], scalars [ScalarStepper] (and a segmented `false | true` toggle), interval lists
  * [IntervalsEditor], strings [StringCellsEditor], trees [TreeCanvasEditor] and graphs [GraphCanvasEditor] (view-only
@@ -104,10 +105,12 @@ fun StructureBuilder(
     val kind = cueKind(param.type)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (params.size > 1) ParamPills(params, index, onSelect)
-        if (reduction != null) {
+        if (reduction != null && !reduction.done) {
             ReductionTheatre(reduction, param, index, reduceMotion = reduceMotion, height = canvasHeight ?: 220.dp)
             return@Column
         }
+        // Finished: a one-line summary over the live builder, so the minimal input can be edited straight away.
+        if (reduction != null) ReductionSummary(reduction, param, index)
         // One editor instance per parameter: two parameters of one type share a call site, and an editor's gesture
         // handlers, open keypad and drag state must not carry over (with the old bounds) to the next tab.
         key(index) {

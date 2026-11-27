@@ -33,12 +33,12 @@ data class AnswerBlockUi(
     val majority: Boolean,
     val violations: List<String> = emptyList(),
 ) {
-    /** "Majority (5 lanes) violates Order-insensitive" / "Violates Idempotent"; null for a clean block. */
+    /** "Majority (5 options) violates Order-insensitive" / "Violates Idempotent"; null for a clean block. */
     val badge: String?
         get() = if (violations.isEmpty()) {
             null
         } else if (majority) {
-            "Majority (${lanes.size} lanes) violates ${violations.joinToString(", ")}"
+            "Majority (${lanes.size} options) violates ${violations.joinToString(", ")}"
         } else {
             "Violates ${violations.joinToString(", ")}"
         }

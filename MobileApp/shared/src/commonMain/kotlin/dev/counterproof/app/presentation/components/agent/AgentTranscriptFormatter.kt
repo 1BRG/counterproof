@@ -20,7 +20,7 @@ data class FormattedToolCallUi(
 /** The kind of failure [AgentTranscriptFormatter.formatError] recognised. */
 enum class AgentErrorKind { RateLimit, Auth, Network, Generic }
 
-/** A calm error notice: [headline] (`Rate limit handled`), one-line [summary], and the raw text behind `Details ▾`. */
+/** A calm error notice: [headline] (`API rate limit reached`), one-line [summary], and the raw text behind `Details ▾`. */
 data class FormattedErrorUi(
     val kind: AgentErrorKind,
     val headline: String,
@@ -335,12 +335,13 @@ object AgentTranscriptFormatter {
             "rate limit" in lower || "rate-limit" in lower || "quota" in lower || "too many requests" in lower
         if (rateLimited) {
             val seconds = (retryDelay.find(text) ?: retryIn.find(text))?.groupValues?.get(1)?.toDoubleOrNull()?.let { kotlin.math.ceil(it).toInt() }
+            // The run halts on a 429 (AgentRunner does not retry): say so, and how to try again.
             val summary = if (seconds != null) {
-                "API paused briefly — retrying automatically after ${seconds}s"
+                "Provider asked to wait ${seconds}s — tap Run Live to retry."
             } else {
-                "API paused briefly — retrying automatically"
+                "Provider asked to wait — tap Run Live to retry."
             }
-            return FormattedErrorUi(AgentErrorKind.RateLimit, "Rate limit handled", summary, text)
+            return FormattedErrorUi(AgentErrorKind.RateLimit, "API rate limit reached", summary, text)
         }
         val auth = "401" in text || "403" in text || "unauthenticated" in lower || "permission_denied" in lower ||
             "api key" in lower || "api_key" in lower || "invalid key" in lower || "unauthorized" in lower

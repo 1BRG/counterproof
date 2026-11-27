@@ -758,7 +758,7 @@ class BenchViewModel(
                         _effects.trySend(BenchEffect.OpenCapsule(id))
                     }
                 },
-                onFailure = { e -> _effects.trySend(BenchEffect.Message("Could not seal the witness: ${e.message}")) },
+                onFailure = { e -> _effects.trySend(BenchEffect.Message("Could not save the proof card: ${e.message}")) },
             )
         }
     }

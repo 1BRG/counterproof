@@ -14,7 +14,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
-import dev.counterproof.app.designsystem.theme.AppTheme
 import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.engine.casefile.LaneRole
 import dev.counterproof.app.presentation.navigation.AppWindowClass
@@ -31,6 +30,7 @@ import dev.counterproof.app.presentation.screens.lineage.LineagePreviewData
 import dev.counterproof.app.presentation.screens.lineage.LineageScreen
 import dev.counterproof.app.presentation.screens.lineage.LineageUiEvent
 import dev.counterproof.app.presentation.screens.lineage.LineageUiState
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -41,7 +41,7 @@ class BoutLineageScreenUiTest {
     private fun ComposeUiTest.bout(state: BoutUiState, windowClass: AppWindowClass = AppWindowClass.Compact): MutableList<BoutUiEvent> {
         val events = mutableListOf<BoutUiEvent>()
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 BoutScreen(uiState = state, onUiEvent = { events += it }, windowClass = windowClass)
             }
         }
@@ -51,7 +51,7 @@ class BoutLineageScreenUiTest {
     private fun ComposeUiTest.lineage(state: LineageUiState): MutableList<LineageUiEvent> {
         val events = mutableListOf<LineageUiEvent>()
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 LineageScreen(uiState = state, onUiEvent = { events += it }, windowClass = AppWindowClass.Compact)
             }
         }
@@ -61,7 +61,7 @@ class BoutLineageScreenUiTest {
     private fun ComposeUiTest.bench(state: BenchUiState): MutableList<BenchUiEvent> {
         val events = mutableListOf<BenchUiEvent>()
         setContent {
-            AppTheme(isDarkMode = true) {
+            CounterproofPreviewTheme {
                 BenchScreen(uiState = state, onUiEvent = { events += it }, windowClass = AppWindowClass.Compact)
             }
         }
@@ -69,15 +69,15 @@ class BoutLineageScreenUiTest {
     }
 
     @Test
-    fun `a live bout shows the opponent strip over the bench and forfeits`() = runComposeUiTest {
+    fun `a live match shows the turn-based opponent strip over the bench and forfeits`() = runComposeUiTest {
         val events = bout(BoutPreviewData.live)
 
         onNodeWithContentDescription("Opponent")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Gradient trying inputs · 7 tries · best 72%"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Gradient waiting for your move · Turn 3 · 2 tries · best 72%"))
         onNodeWithText("Gradient").assertIsDisplayed()
         onNodeWithText("1500").assertIsDisplayed()
-        onNodeWithText("7 / 19 tries").assertIsDisplayed()
-        onNodeWithText("Latest move: climb a[1] +1").assertIsDisplayed()
+        onNodeWithText("Turn 3 · 2 tries").assertIsDisplayed()
+        onNodeWithText("Latest move: climb a[1] +1 · Your turn: press Run to answer").assertIsDisplayed()
         onNodeWithContentDescription("Opponent proximity").assertIsDisplayed()
         onNodeWithText("Forfeit").performClick()
         // The person's Bench still works underneath: a Run is a wrapped Bench event.
@@ -88,11 +88,11 @@ class BoutLineageScreenUiTest {
     }
 
     @Test
-    fun `a settled race shows the result card with view results and done`() = runComposeUiTest {
+    fun `a settled match shows the result card with view results and done`() = runComposeUiTest {
         val events = bout(BoutPreviewData.won)
 
-        onNodeWithContentDescription("Bout result")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "You won in 3 tries · You 3 tries · Gradient 7 tries · Rating 1500 → 1611"))
+        onNodeWithContentDescription("Match result")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "You won in 4 tries · You 4 tries · Gradient 3 tries · Rating 1500 → 1611"))
         onNodeWithText("Forfeit").assertDoesNotExist()
         onNodeWithText("View Results").performClick()
         onNodeWithText("Done").performClick()
@@ -104,7 +104,7 @@ class BoutLineageScreenUiTest {
     fun `a lost bout on expanded names the prober and has no debrief without a session`() = runComposeUiTest {
         bout(BoutPreviewData.lost.copy(sessionId = null), AppWindowClass.Expanded)
 
-        onNodeWithText("Gradient won in 19 tries").assertIsDisplayed()
+        onNodeWithText("Gradient won in 2 tries").assertIsDisplayed()
         // The Inspector has a "Results" tab too: the result's button is the one with the Button role.
         onNode(hasText("View Results") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)).assertIsNotEnabled()
     }

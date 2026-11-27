@@ -193,11 +193,13 @@ fun BenchScreen(
  * `⌘K` opens the quick actions, Esc closes whatever floats).
  *
  * The phone top bar's `←` calls [onBack] when given (the Bout) and [onNavigateToPuzzles] otherwise; with no puzzle open
- * the screen offers `Browse Puzzles`. The `⋯` menu offers `Timed Race vs Bot` ([onStartRace]) and `Ask Bug Hunter AI`
+ * the screen offers `Browse Puzzles`. The `⋯` menu offers `Match vs Bot` ([onStartRace]) and `Ask Bug Hunter AI`
  * ([onAskBugHunter]) when the shell wires them.
  *
- * The Bout reuses it as its content: [title] replaces the puzzle title, [onBack] leaves the Bout, and [dockHeader]
- * (the opponent strip) is mounted above the input stage.
+ * The match vs a bot reuses it as its content: [title] replaces the puzzle title, [onBack] leaves the match, and
+ * [dockHeader] (the opponent strip) is mounted above the input stage. [demotePrimaryCta] draws the dock's CTA tonal
+ * when the caller shows the screen's one warm-white action elsewhere (the settled match's `Done`); the dock demotes
+ * itself the same way while the Desktop drawer shows Results or Proof.
  */
 @Composable
 fun BenchScreen(
@@ -212,6 +214,7 @@ fun BenchScreen(
     onNavigateToPuzzles: () -> Unit = {},
     onStartRace: ((caseId: String, proberId: String) -> Unit)? = null,
     onAskBugHunter: ((caseId: String) -> Unit)? = null,
+    demotePrimaryCta: Boolean = false,
 ) {
     val case = uiState.case
     if (case == null) {
@@ -244,6 +247,9 @@ fun BenchScreen(
             drawerOpen = true
             onUiEvent(BenchUiEvent.InspectorSelected(InspectorTab.Trace))
         },
+        // One warm-white CTA per viewport: the caller's (a settled match's Done), or the open drawer's Results / Proof
+        // (`Next Puzzle`, `Save .cproof File`) outrank the dock's.
+        demotePrimaryCta = demotePrimaryCta || (windowClass != AppWindowClass.Compact && drawerOpen && drawerTab(uiState) != InspectorTab.Trace),
     )
     val meta = stringResource(Res.string.solve_meta, stringResource(modeName(case.claim)), case.resilience)
 

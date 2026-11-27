@@ -31,6 +31,8 @@ import dev.counterproof.app.generated.resources.hover_hint
 import dev.counterproof.app.generated.resources.hover_sealed
 import dev.counterproof.app.generated.resources.hover_unset
 import dev.counterproof.app.generated.resources.hover_writes
+import dev.counterproof.app.generated.resources.solve_buggy_code
+import dev.counterproof.app.generated.resources.solve_expected
 import dev.counterproof.app.presentation.components.replay.HoverUi
 import dev.counterproof.app.presentation.components.replay.HoverValueUi
 import dev.counterproof.app.presentation.components.replay.StepList
@@ -72,12 +74,21 @@ fun HoverInspectBar(hover: HoverUi?, modifier: Modifier = Modifier, onClear: (()
     val unset = stringResource(Res.string.hover_unset)
     val hint = stringResource(Res.string.hover_hint)
     val clearLabel = stringResource(Res.string.hover_clear)
+    val buggyLabel = stringResource(Res.string.solve_buggy_code)
+    val expectedLabel = stringResource(Res.string.solve_expected)
+
+    // The engine's lane labels read as the plain names, mapped at render time only.
+    fun plain(label: String) = when (label) {
+        "Suspect" -> buggyLabel
+        "Reference" -> expectedLabel
+        else -> label
+    }
     val text = if (hover == null) {
         hint
     } else {
         val writes = stringResource(Res.string.hover_writes, hover.writeSteps.size)
         val values = hover.values.joinToString(" · ") { v ->
-            "${v.label} ${when {
+            "${plain(v.label)} ${when {
                 v.sealed -> sealed
                 v.value == null -> unset
                 else -> v.value

@@ -152,7 +152,7 @@ fun WindTunnelPlot(
                     .matchParentSize()
                     .testTag(WIND_TUNNEL_PLOT_TAG)
                     .semantics {
-                        contentDescription = "Wind tunnel plot"
+                        contentDescription = "Benchmark plot"
                         stateDescription = description
                     }
                     .pointerInput(geometry) {

@@ -21,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,6 +55,7 @@ fun PrimaryPillButton(
             .clip(CircleShape)
             .background(fill)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { primaryCta = true }
             .padding(horizontal = 22.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -132,3 +135,12 @@ private fun PillButtonsPreview() {
         }
     }
 }
+
+/**
+ * Marks a [PrimaryPillButton] in the semantics tree, so headless tests can assert a viewport holds exactly one
+ * warm-white CTA (`onAllNodes(SemanticsMatcher.keyIsDefined(PrimaryCtaKey))`).
+ */
+val PrimaryCtaKey = SemanticsPropertyKey<Boolean>("PrimaryCta")
+
+/** See [PrimaryCtaKey]. */
+var SemanticsPropertyReceiver.primaryCta by PrimaryCtaKey

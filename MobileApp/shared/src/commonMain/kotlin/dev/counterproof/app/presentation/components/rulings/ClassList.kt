@@ -75,7 +75,7 @@ private fun ClassRow(row: ClassRowUi, front: Boolean, onOpenClass: (Int) -> Unit
             .then(if (row.canOpen) Modifier.clickable(onClickLabel = "Vote on this disagreement") { row.classId?.let(onOpenClass) } else Modifier)
             .padding(horizontal = 14.dp, vertical = 10.dp)
             .semantics(mergeDescendants = true) {
-                contentDescription = if (row.classId != null) "Class ${row.classId}" else "Ruling ${row.rowKey}"
+                contentDescription = if (row.classId != null) "Class ${row.classId}" else "Vote ${row.rowKey}"
                 stateDescription = listOfNotNull(row.statusText, row.decisionText, truth).joinToString(" · ")
             },
         verticalArrangement = Arrangement.spacedBy(4.dp),

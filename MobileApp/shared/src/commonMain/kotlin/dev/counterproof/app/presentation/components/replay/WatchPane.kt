@@ -35,6 +35,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.generated.resources.Res
+import dev.counterproof.app.generated.resources.solve_buggy_code
+import dev.counterproof.app.generated.resources.solve_expected
 import dev.counterproof.app.generated.resources.watch_at_line
 import dev.counterproof.app.generated.resources.watch_cd_differs
 import dev.counterproof.app.generated.resources.watch_cd_written
@@ -174,7 +176,7 @@ private fun LaneWatch(lane: WatchLaneUi, showHeader: Boolean, hover: HoverUi?, o
         if (showHeader || lane.callStack.size > 1) {
             val stack = if (lane.callStack.size > 1) " · ${lane.callStack.joinToString(" › ")}" else ""
             Text(
-                stringResource(Res.string.watch_header, lane.label, lane.step, lane.functionName.ifEmpty { "—" }, lane.line) + stack,
+                stringResource(Res.string.watch_header, watchLaneLabel(lane.label), lane.step, lane.functionName.ifEmpty { "—" }, lane.line) + stack,
                 style = CounterproofTypography.uiCaption,
                 color = CounterproofColors.textSecondary,
                 maxLines = 2,
@@ -213,7 +215,7 @@ private fun VariablePill(lane: WatchLaneUi, v: WatchVarUi, hovered: Boolean, onA
         if (v.written) stringResource(Res.string.watch_cd_written) else null,
         if (v.differs) stringResource(Res.string.watch_cd_differs) else null,
     )
-    val description = (listOf(stringResource(Res.string.watch_var_cd, lane.label, v.name, v.value)) + flags).joinToString(", ")
+    val description = (listOf(stringResource(Res.string.watch_var_cd, watchLaneLabel(lane.label), v.name, v.value)) + flags).joinToString(", ")
     Row(
         Modifier
             .height(CounterproofTokens.PillHeightCompact)
@@ -280,4 +282,15 @@ private fun WatchPanePreview() {
     CounterproofPreviewTheme {
         WatchPane(trace.watch, trace.hover, trace.fork, null, onAction = {}, modifier = Modifier.background(CounterproofColors.bgRail).padding(12.dp))
     }
+}
+
+/**
+ * The plain display name of a trace label, mapped only at render time (as `ExecutionLanes` does): the engine's
+ * `Suspect` reads `Buggy Code` and `Reference` reads `Expected`; the trace models keep their raw labels.
+ */
+@Composable
+internal fun watchLaneLabel(label: String): String = when (label) {
+    "Suspect" -> stringResource(Res.string.solve_buggy_code)
+    "Reference" -> stringResource(Res.string.solve_expected)
+    else -> label
 }

@@ -54,6 +54,55 @@ import kotlin.math.abs
 import kotlin.math.max
 
 /**
+ * A finished Auto-Shrink, compact: one `bgRail` row with `Auto-Shrink`, the Newsreader `9 → 2 elements`, the minimal
+ * literal and the mint `✓ Minimal` badge, so the builder below takes the room back and editing resumes. Keeps the
+ * theatre's semantics ("Shrink progress", state "drop-chunks · 9 to 2 elements").
+ */
+@Composable
+fun ReductionSummary(reduction: ReductionUi, param: ParamUi, paramIndex: Int, modifier: Modifier = Modifier) {
+    val caption = stringResource(Res.string.reduction_caption, reduction.pass.ifEmpty { "…" }, reduction.fromElements, reduction.toElements)
+    val description = stringResource(Res.string.reduction_description)
+    val current = reduction.probe.values.getOrNull(paramIndex)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(CounterproofColors.bgRail)
+            .semantics(mergeDescendants = true) {
+                contentDescription = description
+                stateDescription = caption
+            }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(stringResource(Res.string.reduction_title), style = CounterproofTypography.uiLabel, color = CounterproofColors.textSecondary)
+        Text(
+            "${reduction.fromElements} → ${reduction.toElements}",
+            style = CounterproofTypography.displayHero.copy(fontSize = 20.sp, lineHeight = 24.sp),
+            maxLines = 1,
+        )
+        Text(
+            current?.let { valueText(it) } ?: param.name,
+            style = CounterproofTypography.codeInline,
+            color = CounterproofColors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (reduction.minimal) {
+            Text(
+                stringResource(Res.string.reduction_minimal_badge),
+                style = CounterproofTypography.uiLabel,
+                color = CounterproofColors.solved,
+                maxLines = 1,
+                modifier = Modifier.clip(CircleShape).background(CounterproofColors.solvedTint).padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
+/**
  * Auto-Shrink: plays the shrinker's frames on a matte `bgRail` inset panel (blueprint Section 7.2). The header reads
  * `Auto-Shrink`, the active pass and, once done and 1-minimal, a crisp mint `✓ Minimal` badge; below it a Newsreader
  * `9 → 2 elements` counter beside the JetBrains Mono literal of the current frame. Between two frames the bars tween to

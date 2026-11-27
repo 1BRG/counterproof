@@ -2,12 +2,15 @@ package dev.counterproof.app.presentation.components.builder
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -36,8 +39,12 @@ fun BrushStrip(
 ) {
     if (brushes.isEmpty()) return
     val title = stringResource(Res.string.builder_brushes)
+    // A new set of presets (another input selected) starts flush left: no scroll offset carried over clips its first chip.
+    val listState = remember(brushes.map { it.id }) { LazyListState() }
     LazyRow(
         modifier.fillMaxWidth().height(CounterproofTokens.PillHeight).semantics { contentDescription = title },
+        state = listState,
+        contentPadding = PaddingValues(0.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

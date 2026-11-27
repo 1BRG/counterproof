@@ -198,7 +198,7 @@ private fun MatrixPane(state: DistillUiState, onUiEvent: (DistillUiEvent) -> Uni
             style = CounterproofTypography.uiCaption,
             color = CounterproofColors.solved,
             modifier = Modifier.semantics {
-                contentDescription = "Distill message"
+                contentDescription = "Export message"
                 liveRegion = LiveRegionMode.Polite
             },
         )
