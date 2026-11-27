@@ -20,6 +20,11 @@ compose.desktop {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "dev.counterproof.app"
             packageVersion = "1.0.0"
+
+            // Fault-Line C · Coral Edition, rendered from the locked Figma master.
+            windows { iconFile.set(project.file("packaging/counterproof_icon.ico")) }
+            macOS { iconFile.set(project.file("packaging/counterproof_icon.icns")) }
+            linux { iconFile.set(project.file("packaging/counterproof_icon.png")) }
         }
     }
 }

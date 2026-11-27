@@ -6,6 +6,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.FrameWindowScope
@@ -30,13 +33,16 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.skia.Image
 import org.koin.mp.KoinPlatform
 import java.awt.Dimension
 import java.awt.FileDialog
+import java.awt.Frame
 import java.io.File
 import java.io.IOException
 
 private const val APP_TITLE = "Counterproof"
+private const val APP_ICON_RESOURCE = "counterproof_icon.png"
 
 /** A capsule file is small; anything larger is refused unread. */
 private const val MAX_CAPSULE_BYTES = 512L * 1024
@@ -47,6 +53,8 @@ fun main() {
     // Once, outside composition: startKoin is not idempotent, and the window title recomposes this application.
     AppInitializer.initialize {}
 
+    val appIcon = loadAppIcon()
+
     application {
         // Blueprint Section 1.3: default 1440 by 900, minimum 1024 by 700, the title shows the open case.
         // Opens maximized; un-maximizing restores the 1440 × 900 Desktop frame (never below 1024 × 700).
@@ -56,12 +64,30 @@ fun main() {
             onCloseRequest = ::exitApplication,
             title = title,
             state = windowState,
+            icon = appIcon,
         ) {
-            LaunchedEffect(Unit) { window.minimumSize = Dimension(1024, 700) }
+            LaunchedEffect(Unit) {
+                window.minimumSize = Dimension(1024, 700)
+                // Setting minimumSize can make Windows AWT drop the initial maximize; re-assert it once on frame 1.
+                window.extendedState = window.extendedState or Frame.MAXIMIZED_BOTH
+            }
             FileMenu()
-            App()
+            App(showLaunchAnimation = true)
         }
     }
+}
+
+/**
+ * The Fault-Line C · Coral Edition window and taskbar icon (512 px, rendered from the locked Figma master). Null, so
+ * the platform default shows, if the resource is missing or unreadable.
+ */
+private fun loadAppIcon(): Painter? = try {
+    Thread.currentThread().contextClassLoader?.getResourceAsStream(APP_ICON_RESOURCE)
+        ?.use { BitmapPainter(Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap()) }
+} catch (e: IOException) {
+    null
+} catch (e: IllegalArgumentException) {
+    null
 }
 
 /** "Counterproof — <case title>" while a case is open on the Bench, "Counterproof" otherwise. */

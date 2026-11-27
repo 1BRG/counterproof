@@ -632,6 +632,12 @@
     <string name="nav_monogram">Counterproof</string>
     <string name="nav_back_to_puzzles">Back to Puzzles</string>
 
+    <!-- Brand: launch animation (V2 pacing, Ending B) -->
+    <string name="launch_wordmark">Counterproof</string>
+    <string name="launch_tagline">Find where code parts ways.</string>
+    <string name="launch_overlay_description">Counterproof is starting</string>
+    <string name="launch_skip">Skip intro</string>
+
     <!-- North Star (Phase 1): modes and filter pills -->
     <string name="mode_find_bug">Find the Bug</string>
     <string name="mode_compare">Compare &amp; Vote</string>

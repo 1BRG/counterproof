@@ -1,5 +1,5 @@
 <resources>
-    <color name="ic_launcher_background">#F9F7FF</color>
     <color name="primary">#7F5FFF</color>
-    <color name="windowBackgroundColor">#F9F7FF</color>
+    <!-- Warm obsidian: the cold-start window and the system splash match the Compose launch overlay (no white flash). -->
+    <color name="windowBackgroundColor">#121215</color>
 </resources>
