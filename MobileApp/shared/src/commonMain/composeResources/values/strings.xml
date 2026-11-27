@@ -858,7 +858,7 @@
     <string name="tunnel_autohunt_hint">Auto-hunt worst input</string>
     <string name="tunnel_badge">Stress Test · Budget %1$s</string>
     <string name="tunnel_plot_overline">Steps vs input size (log–log)</string>
-    <string name="tunnel_budget_legend">Budget</string>
+    <string name="tunnel_budget_legend">Budget %1$s</string>
     <string name="tunnel_budget_broken">✓ Budget Broken</string>
     <string name="tunnel_exceeded_at">Exceeded budget at n = %1$d</string>
     <string name="tunnel_took_steps">%1$s took %2$s steps (limit %3$s)</string>

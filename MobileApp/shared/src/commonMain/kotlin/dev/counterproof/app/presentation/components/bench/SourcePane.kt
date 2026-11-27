@@ -112,7 +112,12 @@ fun SourcePane(
         if (follow == null || follow - 1 !in lane.lines.indices) return@LaunchedEffect
         val visible = listState.layoutInfo.visibleItemsInfo
         val shown = visible.size > 2 && follow - 1 in (visible.first().index + 1) until visible.last().index
-        if (!shown) listState.animateScrollToItem((follow - 3).coerceAtLeast(0))
+        // An early focus line in code that fits (or all but fits) the viewport keeps the top in view: scrolling to
+        // `follow - 3` would push lines 1–2 (the signature) off the top for no gain. Before the first layout the
+        // viewport is unknown, so an early line also anchors at the top.
+        val fits = visible.isEmpty() || lane.lines.size <= visible.size + NEARLY_FITS_SLACK
+        val target = if (follow <= TOP_ANCHOR_LINE && fits) 0 else (follow - 3).coerceAtLeast(0)
+        if (!shown) listState.animateScrollToItem(target)
     }
     val hover by rememberUpdatedState(onHoverVar)
     val compact = LocalAppWindowClass.current == AppWindowClass.Compact
@@ -212,6 +217,8 @@ fun SourcePane(
 }
 
 private const val HEAT_HIGH = 0.85f
+private const val TOP_ANCHOR_LINE = 6
+private const val NEARLY_FITS_SLACK = 2
 
 @Composable
 private fun SourceLine(line: String, style: TextStyle, hoveredVar: String?, onHover: ((String?) -> Unit)?, modifier: Modifier = Modifier) {

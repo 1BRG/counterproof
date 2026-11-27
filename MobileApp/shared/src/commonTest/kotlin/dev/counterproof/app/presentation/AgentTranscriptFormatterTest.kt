@@ -36,6 +36,24 @@ class AgentTranscriptFormatterTest {
         assertEquals("plain text", f.formatProse("  plain   text "))
     }
 
+    /**
+     * Guard for the real-Android crash: ART compiles `Regex` with ICU, which throws `PatternSyntaxException` on a bare
+     * literal `}` (the JVM accepts it, so only a device caught it). Touching the formatter object initialises every
+     * cached pattern; each input below then drives the brace-, bracket- and LaTeX-command patterns through a match.
+     */
+    @Test
+    fun `latex commands and every formatter regex run without a pattern syntax error`() {
+        assertEquals("size of left", f.formatProse("size of \$\\text{left}\$"))
+        assertEquals("a ≤ b", f.formatProse("\$\\mathrm{a} \\leq \\mathbf{b}\$"))
+        assertEquals("f(n) = n", f.formatProse("\\[\\operatorname{f}(n) = \\mathit{n}\\]"))
+        assertEquals("set a, b", f.formatProse("set \$\\{a, b\\}\$"))
+        assertEquals("x{y}", f.formatProse("x{y}"))
+        assertEquals("No arguments", f.formatToolCall("mystery_tool", "{}", null).argsSummary)
+        val fallback = f.formatToolCall("mystery_tool", """{"alpha":"{beta}","gamma":[1,2]}""", """{"ok":"[}"}""")
+        assertFalse(fallback.argsSummary.contains('{') || fallback.argsSummary.contains('}'), fallback.argsSummary)
+        assertTrue(f.formatError("""{"error":{"code":429,"details":[{"retryDelay":"7s"}]}}""").headline.isNotEmpty())
+    }
+
     // endregion
 
     // region Tool calls

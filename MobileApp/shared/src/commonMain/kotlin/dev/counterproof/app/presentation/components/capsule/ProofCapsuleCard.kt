@@ -68,6 +68,8 @@ import dev.counterproof.app.presentation.components.studio.Overline
 import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
 import dev.counterproof.app.presentation.components.studio.SyntaxCodeCard
 import dev.counterproof.app.presentation.components.studio.TonalPillButton
+import dev.counterproof.app.presentation.navigation.AppWindowClass
+import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
 import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import dev.counterproof.app.presentation.theme.CounterproofTypography
 import org.jetbrains.compose.resources.stringResource
@@ -79,7 +81,8 @@ object ProofCardTags {
 }
 
 /**
- * The Proof Card (blueprint Section 7.2, North Star Frame 10): a centred 112 dp [SealGlyph] plate, the mint
+ * The Proof Card (blueprint Section 7.2, North Star Frame 10): a centred 112 dp [SealGlyph] plate (92 dp with tighter
+ * vertical gaps on Compact, so the summary and the primary action stay in the first phone viewport), the mint
  * `✓ Verified Offline on This Device` badge (coral `Mismatch` when it did not reproduce), the serif title and the mono
  * `cproof · 9C41-F0AA-12BE-77D3` hash; an inset `bgRail` summary (origin, steps, this device, other platform); the
  * code versions with `Show code` / `Hide code`; one warm-white `Save .cproof File` and the tonal Share Token,
@@ -96,16 +99,17 @@ fun ProofCapsuleCard(
     modifier: Modifier = Modifier,
     onImportAnother: (() -> Unit)? = null,
 ) {
+    val compact = LocalAppWindowClass.current == AppWindowClass.Compact
     Column(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(CounterproofColors.bgSurface)
-            .padding(horizontal = 24.dp, vertical = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+            .padding(horizontal = 24.dp, vertical = if (compact) 22.dp else 28.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 11.dp else 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        SealGlyph(card.glyph, card.verify, size = 112.dp)
+        SealGlyph(card.glyph, card.verify, size = if (compact) 92.dp else 112.dp)
         VerifyBadge(card.verify)
         Text(
             card.title,

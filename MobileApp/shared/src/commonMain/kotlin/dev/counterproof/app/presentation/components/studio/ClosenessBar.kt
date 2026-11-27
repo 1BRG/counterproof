@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -25,17 +24,28 @@ import androidx.compose.ui.tooling.preview.Preview
 import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.presentation.theme.CounterproofTokens
 
-/** Where the four ramp colours sit along the full track (cold → warm → hot → hit). */
-private const val STOP_WARM = 0.55f
-private const val STOP_HOT = 0.8f
+/*
+ * The temperature bands of the fill (whole-bar colour by closeness): cool blue up to 45%, warm amber 45%–85%, hot coral
+ * 85%–99%, mint only at 100%. Each change of band blends over a short 10-point window centred on its boundary, so the
+ * colour shifts smoothly as the fraction animates instead of snapping.
+ */
+private const val COOL_END = 0.40f
+private const val WARM_START = 0.50f
+private const val WARM_END = 0.80f
+private const val HOT_START = 0.90f
+private const val HIT_AT = 0.999f
+
+/** How far the invalid-input fill is pulled from amber toward the track: a calm, muted warning, not progress. */
+private const val INVALID_MUTE = 0.55f
 
 /**
- * Closeness: the only gradient in the app. A crisp 8 dp rounded track ([CounterproofColors.closenessTrack]) with the
- * 4-stop ramp laid across the **full** track width and revealed up to [fraction], so 62% shows blue through amber and
- * only a full bar reaches green. No blur, no halo, no shadow.
+ * Closeness as a temperature: a crisp 8 dp rounded track ([CounterproofColors.closenessTrack]) filled up to [fraction]
+ * in one solid colour that warms with it ([closenessColor]: cool blue → warm amber → hot coral, and mint only for a
+ * full bar, i.e. the bug is found). An invalid input ([valid] `false`) instead fills the whole track with a calm muted
+ * amber, so it never reads as closeness progress. No blur, no halo, no shadow.
  *
  * [fraction] animates with a spring; the animated value is read only in the draw phase, so the bar redraws without
- * recomposing. The brush is built once per size in [drawWithCache]; the draw lambda allocates nothing.
+ * recomposing. Colours are value classes resolved in the draw phase; the draw lambda allocates nothing.
  */
 @Composable
 fun ClosenessBar(
@@ -44,6 +54,7 @@ fun ClosenessBar(
     modifier: Modifier = Modifier,
     stateDescription: String? = null,
     animate: Boolean = true,
+    valid: Boolean = true,
 ) {
     val target = fraction.coerceIn(0f, 1f)
     val animated: State<Float> = animateFloatAsState(
@@ -57,12 +68,14 @@ fun ClosenessBar(
         modifier = modifier,
         stateDescription = stateDescription,
         semanticsFraction = target,
+        valid = valid,
     )
 }
 
 /**
  * The draw-phase overload for callers that drive [fraction] themselves (for example from a playhead). [semanticsFraction]
- * is what accessibility and tests read, since [fraction] is not observed outside the draw phase.
+ * is what accessibility and tests read, since [fraction] is not observed outside the draw phase. [valid] `false` draws
+ * the muted invalid-input fill instead of the temperature fill.
  */
 @Composable
 fun ClosenessBar(
@@ -71,6 +84,7 @@ fun ClosenessBar(
     semanticsFraction: Float,
     modifier: Modifier = Modifier,
     stateDescription: String? = null,
+    valid: Boolean = true,
 ) {
     Spacer(
         modifier = modifier
@@ -82,22 +96,19 @@ fun ClosenessBar(
                 if (stateDescription != null) this.stateDescription = stateDescription
             }
             .drawWithCache {
-                val ramp = Brush.horizontalGradient(
-                    0f to CounterproofColors.closenessCold,
-                    STOP_WARM to CounterproofColors.closenessWarm,
-                    STOP_HOT to CounterproofColors.closenessHot,
-                    1f to CounterproofColors.closenessHit,
-                    startX = 0f,
-                    endX = size.width,
-                )
                 val radius = CornerRadius(size.height / 2f, size.height / 2f)
+                val invalidFill = lerp(CounterproofColors.closenessWarm, CounterproofColors.closenessTrack, INVALID_MUTE)
                 onDrawBehind {
                     drawRoundRect(color = CounterproofColors.closenessTrack, cornerRadius = radius)
+                    if (!valid) {
+                        drawRoundRect(color = invalidFill, cornerRadius = radius)
+                        return@onDrawBehind
+                    }
                     val f = fraction().coerceIn(0f, 1f)
                     if (f > 0f) {
                         // Never narrower than the pill's own height, so a small fill stays a clean rounded cap.
                         val width = (size.width * f).coerceAtLeast(size.height)
-                        drawRoundRect(brush = ramp, size = Size(width, size.height), cornerRadius = radius)
+                        drawRoundRect(color = closenessColor(f), size = Size(width, size.height), cornerRadius = radius)
                     }
                 }
             },
@@ -105,15 +116,17 @@ fun ClosenessBar(
 }
 
 /**
- * The closeness ramp's colour at [fraction] (cold indigo → warm amber → hot coral), or mint for a [hit]: the same
- * spectrum as the bar, for small marks such as the Tries dots. Below a hit the colour never passes hot coral.
+ * The closeness temperature at [fraction]: cool blue (0%–45%) → warm amber (45%–85%) → hot coral (85%–99%), and mint
+ * only at 100% or for a [hit]. The same colour the bar fills with, for small marks such as the Tries dots.
  */
 fun closenessColor(fraction: Float, hit: Boolean = false): Color {
-    if (hit) return CounterproofColors.closenessHit
     val f = fraction.coerceIn(0f, 1f)
+    if (hit || f >= HIT_AT) return CounterproofColors.closenessHit
     return when {
-        f <= STOP_WARM -> lerp(CounterproofColors.closenessCold, CounterproofColors.closenessWarm, f / STOP_WARM)
-        f <= STOP_HOT -> lerp(CounterproofColors.closenessWarm, CounterproofColors.closenessHot, (f - STOP_WARM) / (STOP_HOT - STOP_WARM))
+        f <= COOL_END -> CounterproofColors.closenessCold
+        f < WARM_START -> lerp(CounterproofColors.closenessCold, CounterproofColors.closenessWarm, (f - COOL_END) / (WARM_START - COOL_END))
+        f <= WARM_END -> CounterproofColors.closenessWarm
+        f < HOT_START -> lerp(CounterproofColors.closenessWarm, CounterproofColors.closenessHot, (f - WARM_END) / (HOT_START - WARM_END))
         else -> CounterproofColors.closenessHot
     }
 }
@@ -126,5 +139,7 @@ private fun ClosenessBarPreview() {
         ClosenessBar(fraction = 0.62f, contentDescription = "Closeness", stateDescription = "62% close", animate = false)
         ClosenessBar(fraction = 0.2f, contentDescription = "Closeness", animate = false)
         ClosenessBar(fraction = 0f, contentDescription = "Closeness", animate = false)
+        ClosenessBar(fraction = 0.9f, contentDescription = "Closeness", animate = false)
+        ClosenessBar(fraction = 0.3f, contentDescription = "Closeness", stateDescription = "Invalid input", animate = false, valid = false)
     }
 }

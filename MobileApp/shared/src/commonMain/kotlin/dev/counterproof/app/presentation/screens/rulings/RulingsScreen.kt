@@ -157,7 +157,10 @@ fun RulingsScreen(
         badge = if (uiState.caseTitle.isNotEmpty()) stringResource(Res.string.mode_compare) else null,
     ) {
         val pad = if (windowClass == AppWindowClass.Compact) 16.dp else 24.dp
-        RulingsContent(uiState, onUiEvent, windowClass, Modifier.weight(1f).fillMaxWidth().padding(start = pad, end = pad, top = 8.dp, bottom = 16.dp))
+        // The vote card sizes its input canvas by window class: previews and screenshots pass it explicitly.
+        CompositionLocalProvider(LocalAppWindowClass provides windowClass) {
+            RulingsContent(uiState, onUiEvent, windowClass, Modifier.weight(1f).fillMaxWidth().padding(start = pad, end = pad, top = 8.dp, bottom = 16.dp))
+        }
     }
 }
 

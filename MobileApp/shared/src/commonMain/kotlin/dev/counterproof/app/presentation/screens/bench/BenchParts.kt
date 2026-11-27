@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -64,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.engine.casefile.LaneRole
 import dev.counterproof.app.engine.debrief.AttemptGrade
+import dev.counterproof.app.engine.proximity.TargetKind
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.bench_arbitrate_hint
 import dev.counterproof.app.generated.resources.bench_debrief_summary
@@ -167,8 +169,9 @@ internal fun ImplementationPills(state: BenchUiState, onUiEvent: (BenchUiEvent) 
     }
 }
 
+/** One tonal implementation pill: `bgHover` with a blue dot when selected, `bgElevated` otherwise (Solve, Replay). */
 @Composable
-private fun ImplementationPill(text: String, selected: Boolean, hidden: Boolean, struck: Boolean, onClick: () -> Unit) {
+internal fun ImplementationPill(text: String, selected: Boolean, hidden: Boolean, struck: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .height(30.dp)
@@ -223,20 +226,28 @@ internal fun VersionStrip(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit
 // ── Code ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * Phone: the elastic 4-line code window, auto-centred on the playhead / checkpoint / mismatch line, with the
- * implementation pills and `Expand ⤢` in its header. A hidden Expected shows only that it is hidden.
+ * Phone: a fixed-height code window ([windowHeight], [CODE_WINDOW_HEIGHT] by default) holding every line of the
+ * selected implementation. It scrolls vertically and, whenever the playhead / checkpoint / mismatch line changes,
+ * auto-scrolls so that line sits with [CODE_CONTEXT_LINES] whole lines of context above it (never a half-cut top line).
+ * The sideways-scrolling implementation pills and a pinned `Expand ⤢` sit in its header. A hidden Expected shows only
+ * that it is hidden.
  */
 @Composable
-internal fun CompactCodeCard(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, onExpand: () -> Unit, modifier: Modifier = Modifier) {
-    val lane = state.lanes.getOrNull(state.selectedLane)
+internal fun CompactCodeCard(
+    state: BenchUiState,
+    onUiEvent: (BenchUiEvent) -> Unit,
+    onExpand: () -> Unit,
+    modifier: Modifier = Modifier,
+    windowHeight: Dp = CODE_WINDOW_HEIGHT,
+) {
     val focus = state.codeFocusLine()
-    val window = codeWindow(lane?.lines?.size ?: 0, focus)
-    val lines = state.codeLines(window)
-    val description = stringResource(Res.string.solve_code_window, focus ?: window.first.coerceAtLeast(1))
+    val lines = state.codeLines()
+    val description = stringResource(Res.string.solve_code_window, focus ?: 1)
     val expand = stringResource(Res.string.solve_expand)
     val header: @Composable ColumnScope.() -> Unit = {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             ImplementationPills(state, onUiEvent, Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
             Text(
                 "$expand ⤢",
                 style = CounterproofTypography.uiCaption,
@@ -248,25 +259,50 @@ internal fun CompactCodeCard(state: BenchUiState, onUiEvent: (BenchUiEvent) -> U
             )
         }
     }
-    if (lines.isEmpty()) {
-        Column(
-            modifier.fillMaxWidth().clip(RoundedCornerShape(CounterproofTokens.CardRadius)).background(CounterproofColors.bgSurface).padding(vertical = 10.dp),
-        ) {
-            Column(Modifier.padding(horizontal = 10.dp).padding(bottom = 8.dp), content = header)
-            Box(Modifier.fillMaxWidth().height(CODE_WINDOW_HEIGHT), contentAlignment = Alignment.Center) {
+    Column(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(CounterproofTokens.CardRadius)).background(CounterproofColors.bgSurface).padding(top = 10.dp),
+    ) {
+        Column(Modifier.padding(horizontal = 10.dp).padding(bottom = 6.dp), content = header)
+        if (lines.isEmpty()) {
+            Box(Modifier.fillMaxWidth().height(windowHeight), contentAlignment = Alignment.Center) {
                 Text(
                     stringResource(Res.string.hint_locked) + "  " + stringResource(Res.string.lane_sealed),
                     style = CounterproofTypography.uiBody,
                     color = CounterproofColors.textMuted,
                 )
             }
+        } else {
+            val scroll = rememberScrollState()
+            val density = LocalDensity.current
+            val lineHeight = CounterproofTypography.codeBodyPhone.lineHeight
+            // Snap to a whole line: the first shown line is [CODE_CONTEXT_LINES] above the focus line, its top a hair below
+            // the window's top edge. Inside the card's own 10 dp top padding, line n starts at 10 dp + (n - 1) rows; an
+            // early focus line keeps the top (and that padding) in view, and the scroll state clamps the far end.
+            LaunchedEffect(focus, state.selectedLane) {
+                val line = focus ?: return@LaunchedEffect
+                val first = line - CODE_CONTEXT_LINES
+                val target = if (first <= 1) {
+                    0
+                } else {
+                    with(density) { (CODE_CARD_INSET.toPx() + (first - 1) * lineHeight.toPx() - CODE_TOP_GAP.toPx()).roundToInt() }
+                }
+                if (state.reduceMotion) scroll.scrollTo(target) else scroll.animateScrollTo(target)
+            }
+            Box(Modifier.fillMaxWidth().height(windowHeight).verticalScroll(scroll)) {
+                SyntaxCodeCard(lines = lines, contentDescription = description, compact = true)
+            }
         }
-    } else {
-        SyntaxCodeCard(lines = lines, contentDescription = description, modifier = modifier, compact = true, header = header)
     }
 }
 
-private val CODE_WINDOW_HEIGHT = 76.dp
+/** The phone code window's height where the column has room; short viewports shrink it toward [CODE_WINDOW_MIN]. */
+internal val CODE_WINDOW_HEIGHT = 116.dp
+
+/** The shortest phone code window (four lines), for short viewports such as the 698 dp store-screenshot phone. */
+internal val CODE_WINDOW_MIN = 76.dp
+private val CODE_CARD_INSET = 10.dp // SyntaxCodeCard's own vertical padding above the first line
+private val CODE_TOP_GAP = 4.dp
+private const val CODE_CONTEXT_LINES = 2
 
 /**
  * The full code surface (Desktop column, phone Expand sheet): the scrolling [SourcePane] in the syntax colours with
@@ -340,6 +376,8 @@ internal fun ClosenessStrip(state: BenchUiState, detailed: Boolean, showOutputs:
             contentDescription = stringResource(Res.string.closeness_label),
             semanticsFraction = target,
             stateDescription = status.text,
+            // An input that breaks the contract shows the muted warning fill, never closeness progress.
+            valid = state.ghost != null || (state.contractMessage == null && state.gauge.targetKind != TargetKind.Contract),
         )
         if (showOutputs && state.outputs.isNotEmpty()) OutputsRow(state, Modifier.padding(top = 2.dp))
     }
@@ -396,7 +434,7 @@ internal fun InputStage(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, 
     BoxWithConstraints(modifier.clip(RoundedCornerShape(radius)).background(CounterproofColors.bgSurface)) {
         val pills = if (state.params.size > 1) 42.dp else 0.dp
         val reduction = state.reduction
-        val chrome = STAGE_PADDING * 2 + pills + STAGE_CONTROLS + when {
+        val chrome = STAGE_PADDING * 2 + pills + STAGE_CONTROLS + CUE_BREATHING + when {
             reduction == null -> 0.dp
             reduction.done -> SUMMARY_HEADER
             else -> THEATRE_HEADER
@@ -419,12 +457,15 @@ internal fun InputStage(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, 
                 showBrushes = false,
                 canvasHeight = canvas,
             )
+            // Breathing room under the builder's micro-cue (`Drag bars to resize · Tap value to type`).
+            Spacer(Modifier.height(CUE_BREATHING))
         }
     }
 }
 
 private val STAGE_PADDING = 16.dp
 private val STAGE_CONTROLS = 76.dp // the canvas editors' control row and the micro-cue
+private val CUE_BREATHING = 8.dp
 private val THEATRE_HEADER = 116.dp // the theatre's padding, header row and counter row above its bars
 private val SUMMARY_HEADER = 54.dp
 private val MIN_CANVAS = 140.dp

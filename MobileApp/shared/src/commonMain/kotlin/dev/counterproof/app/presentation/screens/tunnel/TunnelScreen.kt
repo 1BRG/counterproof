@@ -421,9 +421,15 @@ private fun PlotCard(state: TunnelUiState, onUiEvent: (TunnelUiEvent) -> Unit, p
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Overline(stringResource(Res.string.tunnel_plot_overline), modifier = Modifier.weight(1f))
-            if (state.budget != null) {
+            state.budget?.let { budget ->
+                // The budget's only label (the plot no longer writes one over its curves): `╌ Budget 64·n log n`.
                 Text("╌ ", style = CounterproofTypography.uiLabel, color = CounterproofColors.closenessHot)
-                Text(stringResource(Res.string.tunnel_budget_legend), style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary)
+                Text(
+                    stringResource(Res.string.tunnel_budget_legend, budget.label),
+                    style = CounterproofTypography.uiCaption,
+                    color = CounterproofColors.textSecondary,
+                    maxLines = 1,
+                )
             }
         }
         WindTunnelPlot(

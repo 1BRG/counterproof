@@ -43,8 +43,11 @@ object AgentTranscriptFormatter {
     private val displayMath = Regex("""\$\$(.+?)\$\$""", RegexOption.DOT_MATCHES_ALL)
     private val inlineMath = Regex("""\$(?!\s)([^$\n]+?)(?<!\s)\$""")
     private val parenMath = Regex("""\\\((.+?)\\\)""", RegexOption.DOT_MATCHES_ALL)
-    private val bracketMath = Regex("""\\\[(.+?)\\]""", RegexOption.DOT_MATCHES_ALL)
-    private val textCommand = Regex("""\\(?:text|mathrm|mathit|mathbf|operatorname)\{([^{}]*)}""")
+
+    // Every literal `{`, `}`, `[` and `]` is escaped: Android's ICU regex engine rejects a bare `}` (PatternSyntaxException)
+    // where the JVM's java.util.regex quietly treats it as a literal.
+    private val bracketMath = Regex("""\\\[(.+?)\\\]""", RegexOption.DOT_MATCHES_ALL)
+    private val textCommand = Regex("""\\(?:text|mathrm|mathit|mathbf|operatorname)\{([^\{\}]*)\}""")
     private val spacedMinus = Regex("""(?<=\s)-(?=\s)""")
     private val tokens: List<Pair<Regex, String>> = listOf(
         "neq" to "≠", "ne" to "≠", "leq" to "≤", "le" to "≤", "geq" to "≥", "ge" to "≥", "times" to "×", "cdot" to "·",
@@ -303,7 +306,7 @@ object AgentTranscriptFormatter {
     private fun fallback(text: String): String {
         if (text.isBlank() || text == "{}") return "No arguments"
         val stripped = text.trim()
-            .replace(Regex("""[{}"]"""), "")
+            .replace(Regex("""[\{\}"]"""), "")
             .replace(Regex("""\s*:\s*"""), ": ")
             .replace(Regex(""",\s*"""), " · ")
             .trim()

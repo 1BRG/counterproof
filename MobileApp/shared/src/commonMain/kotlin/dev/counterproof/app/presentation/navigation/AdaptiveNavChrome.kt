@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -28,6 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -91,7 +92,8 @@ object NavChromeTags {
  *
  * - **Compact (phone):** a 64 dp `bgRail` bottom bar with a 1 dp `borderDivider` top edge and the four tabs.
  *   [hideBottomBar] removes it (pushed full-screen routes, and from Phase 2 an open puzzle on Solve, whose `←` returns
- *   to Puzzles). [showPhoneSettingsAction] adds the top-right ⚙ button on top-level Progress and AI Lab.
+ *   to Puzzles). [showPhoneSettingsAction] offers the ⚙ Settings button to top-level Progress and AI Lab through
+ *   [LocalPhoneSettingsAction]; their headers place it with [PhoneSettingsAction].
  * - **Medium / Expanded:** a 64 dp `bgRail` left rail with a 1 dp `borderDivider` right edge: the `C` monogram, the
  *   four tabs, and ⚙ Settings pinned at the bottom (its one permanent home on Desktop).
  *
@@ -117,9 +119,10 @@ fun AdaptiveNavChrome(
                     .weight(1f)
                     .let { if (!hideBottomBar) it.consumeWindowInsets(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)) else it },
             ) {
-                content()
-                if (showPhoneSettingsAction) {
-                    PhoneSettingsAction(onClick = onOpenSettings, modifier = Modifier.align(Alignment.TopEnd))
+                // The ⚙ is not floated over the screen: top-level Progress and AI Lab place [PhoneSettingsAction] in
+                // their own header row, below the status bar.
+                CompositionLocalProvider(LocalPhoneSettingsAction provides if (showPhoneSettingsAction) onOpenSettings else null) {
+                    content()
                 }
             }
             if (!hideBottomBar) {
@@ -255,13 +258,22 @@ private fun PhoneBottomBar(
     }
 }
 
+/**
+ * The phone chrome's Settings action, offered to the current top-level screen (`null` when it has none: off Compact,
+ * on Solve / Puzzles, or on a pushed route). Read by [PhoneSettingsAction].
+ */
+val LocalPhoneSettingsAction = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/**
+ * The phone ⚙ Settings button for a top-level header row (Progress beside `+ Import Proof`, AI Lab beside its title).
+ * Renders nothing unless the chrome offers [LocalPhoneSettingsAction].
+ */
 @Composable
-private fun PhoneSettingsAction(onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun PhoneSettingsAction(modifier: Modifier = Modifier) {
+    val onClick = LocalPhoneSettingsAction.current ?: return
     val settings = stringResource(Res.string.nav_settings)
     Box(
         modifier = modifier
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(top = 8.dp, end = 12.dp)
             .size(CounterproofTokens.MinTouch)
             .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
@@ -327,7 +339,7 @@ private fun AdaptiveNavChromeCompactPreview() {
             onOpenSettings = {},
             showPhoneSettingsAction = true,
         ) {
-            Box(Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize()) { PhoneSettingsAction(Modifier.align(Alignment.TopEnd)) }
         }
     }
 }

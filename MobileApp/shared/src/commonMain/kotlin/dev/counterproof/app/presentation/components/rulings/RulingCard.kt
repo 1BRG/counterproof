@@ -3,6 +3,7 @@ package dev.counterproof.app.presentation.components.rulings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,7 +40,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -78,6 +83,8 @@ import dev.counterproof.app.presentation.components.builder.StructureBuilder
 import dev.counterproof.app.presentation.components.common.textEntry
 import dev.counterproof.app.presentation.components.studio.MetaPill
 import dev.counterproof.app.presentation.components.studio.StatusDot
+import dev.counterproof.app.presentation.navigation.AppWindowClass
+import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
 import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import dev.counterproof.app.presentation.theme.CounterproofTokens
 import dev.counterproof.app.presentation.theme.CounterproofTypography
@@ -230,6 +237,7 @@ fun RulingCard(
     val decide by rememberUpdatedState(onDecide)
     val flingPx = with(LocalDensity.current) { RulingSwipe.FLING_DP_PER_SECOND.dp.toPx() }
     val choose: (ArbitrateDecision) -> Unit = { d -> if (enabled) swipe.commit(d) { decide(it) } }
+    val scroll = rememberScrollState()
     val stateText = buildList {
         add("${card.blocks.size} blocks")
         card.preselected?.let { add("suggested block ${it + 1}") }
@@ -281,9 +289,13 @@ fun RulingCard(
                 }
                 .clip(RoundedCornerShape(16.dp))
                 .background(CounterproofColors.bgSurface)
-                .padding(20.dp)
-                .then(if (card.swipeable) Modifier else Modifier.verticalScroll(rememberScrollState())),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .scrollFadeBottom(scroll)
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+                // Whatever the viewport, the option blocks, badges and the `Both valid · Neither valid · Expected…`
+                // footer are reachable: the card scrolls inside its slot instead of clipping, and a soft fade along
+                // the bottom edge says there is more below.
+                .verticalScroll(scroll),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -324,11 +336,33 @@ fun RulingCard(
     }
 }
 
-/** The disagreement input drawn read-only in its own builder (bars, intervals, a tree or graph), clipped to 168 dp. */
+/**
+ * A 28 dp `bgSurface` fade over the bottom edge while [scroll] can still move forward (read in the draw phase only;
+ * the brush is cached per size, so drawing allocates nothing).
+ */
+private fun Modifier.scrollFadeBottom(scroll: ScrollState): Modifier = drawWithCache {
+    val fade = 28.dp.toPx().coerceAtMost(size.height)
+    val brush = Brush.verticalGradient(
+        0f to Color.Transparent,
+        1f to CounterproofColors.bgSurface,
+        startY = size.height - fade,
+        endY = size.height,
+    )
+    onDrawWithContent {
+        drawContent()
+        if (scroll.canScrollForward) drawRect(brush, topLeft = Offset(0f, size.height - fade), size = Size(size.width, fade))
+    }
+}
+
+/**
+ * The disagreement input drawn read-only in its own builder (bars, intervals, a tree or graph) on a compact canvas
+ * (104 dp on phone, 120 dp wider), clipped to 168 dp, so the answer blocks below it stay in view.
+ */
 @Composable
 private fun Representative(card: RulingCardUi) {
     if (card.params.isEmpty()) return
     var selected by remember(card.classId) { mutableIntStateOf(0) }
+    val canvasHeight = if (LocalAppWindowClass.current == AppWindowClass.Compact) 104.dp else 120.dp
     Box(Modifier.fillMaxWidth().heightIn(max = 168.dp).clipToBounds()) {
         StructureBuilder(
             params = card.params,
@@ -339,6 +373,7 @@ private fun Representative(card: RulingCardUi) {
             onBrush = { _, _ -> },
             enabled = false,
             showBrushes = false,
+            canvasHeight = canvasHeight,
         )
     }
 }

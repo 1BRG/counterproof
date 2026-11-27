@@ -7,17 +7,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -73,6 +79,8 @@ import dev.counterproof.app.presentation.components.studio.TonalPillButton
 import dev.counterproof.app.presentation.components.studio.dividerBottom
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
+import dev.counterproof.app.presentation.navigation.LocalPhoneSettingsAction
+import dev.counterproof.app.presentation.navigation.PhoneSettingsAction
 import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import dev.counterproof.app.presentation.theme.CounterproofTypography
 import dev.counterproof.app.root.AppGlobalUiState
@@ -138,7 +146,8 @@ fun LedgerScreen(
     modifier: Modifier = Modifier,
 ) {
     val compact = windowClass == AppWindowClass.Compact
-    Column(modifier.fillMaxSize().background(CounterproofColors.bgCanvas)) {
+    // Top-level tab: the screen owns the status-bar inset (the chrome only consumes the navigation bar on Compact).
+    Column(modifier.fillMaxSize().background(CounterproofColors.bgCanvas).windowInsetsPadding(WindowInsets.safeDrawing)) {
         ProgressHeader(compact, onImport = { onUiEvent(LedgerUiEvent.ImportCapsule) })
         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
             Column(
@@ -168,13 +177,23 @@ fun LedgerScreen(
 
 @Composable
 private fun ProgressHeader(compact: Boolean, onImport: () -> Unit) {
+    val phoneSettings = compact && LocalPhoneSettingsAction.current != null
     Row(
         Modifier
             .fillMaxWidth()
             .height(56.dp)
             .dividerBottom()
-            // The phone chrome's ⚙ sits over the top-right corner on Progress.
-            .padding(start = if (compact) 16.dp else 28.dp, end = if (compact) 60.dp else 28.dp),
+            // On phone the chrome's ⚙ closes the row (a 44 dp touch target whose icon lines up with the 16 dp margin).
+            .padding(
+                start = if (compact) 16.dp else 28.dp,
+                end = if (phoneSettings) {
+                    4.dp
+                } else if (compact) {
+                    16.dp
+                } else {
+                    28.dp
+                },
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -185,6 +204,10 @@ private fun ProgressHeader(compact: Boolean, onImport: () -> Unit) {
             modifier = Modifier.weight(1f),
         )
         TonalPillButton(stringResource(Res.string.ledger_import_proof), onImport, height = 36.dp)
+        if (phoneSettings) {
+            Spacer(Modifier.width(4.dp))
+            PhoneSettingsAction()
+        }
     }
 }
 
@@ -419,7 +442,9 @@ private fun rowModifier(onClick: () -> Unit): Modifier = Modifier
 @Composable
 private fun LedgerScreenCompactPreview() {
     CounterproofPreviewTheme {
-        LedgerScreen(uiState = LedgerPreviewData.ledger, onUiEvent = {}, windowClass = AppWindowClass.Compact)
+        CompositionLocalProvider(LocalPhoneSettingsAction provides {}) {
+            LedgerScreen(uiState = LedgerPreviewData.ledger, onUiEvent = {}, windowClass = AppWindowClass.Compact)
+        }
     }
 }
 
@@ -444,6 +469,8 @@ private fun LedgerScreenExpandedPreview() {
 @Composable
 private fun LedgerStoreScreenshot_Phone_en() {
     CounterproofPreviewTheme {
-        LedgerScreen(uiState = LedgerPreviewData.ledger, onUiEvent = {}, windowClass = AppWindowClass.Compact)
+        CompositionLocalProvider(LocalPhoneSettingsAction provides {}) {
+            LedgerScreen(uiState = LedgerPreviewData.ledger, onUiEvent = {}, windowClass = AppWindowClass.Compact)
+        }
     }
 }

@@ -157,6 +157,8 @@ object BenchPreviewData {
         busy = BenchBusy.Reducing,
         gauge = split.gauge,
         split = split.split,
+        // A mid-shrink input still splits the code: Buggy and Expected disagree (2 vs 1), as on the split preview.
+        outputs = listOf(OutputChipUi(0, "2", isTrap = false, block = 0), OutputChipUi(1, "1", isTrap = false, block = 1)),
         history = split.history.dropLast(1) + AttemptChipUi(4, AttemptGrade.Witness, 1f, isCurrent = true),
         reduction = ReductionUi(
             probe = Probe(ints(3, 3, 9, 4)),

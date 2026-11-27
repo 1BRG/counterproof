@@ -11,13 +11,16 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +29,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -96,6 +100,8 @@ import dev.counterproof.app.presentation.components.studio.TonalPillButton
 import dev.counterproof.app.presentation.components.studio.dividerBottom
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
+import dev.counterproof.app.presentation.navigation.LocalPhoneSettingsAction
+import dev.counterproof.app.presentation.navigation.PhoneSettingsAction
 import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import dev.counterproof.app.presentation.theme.CounterproofTypography
 import dev.counterproof.app.root.AppGlobalUiState
@@ -179,7 +185,8 @@ fun LabScreen(
     modifier: Modifier = Modifier,
 ) {
     val compact = windowClass == AppWindowClass.Compact
-    Column(modifier.fillMaxSize().background(CounterproofColors.bgCanvas)) {
+    // Top-level tab: the screen owns the status-bar inset (the chrome only consumes the navigation bar on Compact).
+    Column(modifier.fillMaxSize().background(CounterproofColors.bgCanvas).windowInsetsPadding(WindowInsets.safeDrawing)) {
         LabHeader(uiState, compact, onUiEvent)
         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
             Column(
@@ -218,13 +225,23 @@ fun LabScreen(
 
 @Composable
 private fun LabHeader(state: LabUiState, compact: Boolean, onUiEvent: (LabUiEvent) -> Unit) {
+    val phoneSettings = compact && LocalPhoneSettingsAction.current != null
     Row(
         Modifier
             .fillMaxWidth()
             .height(56.dp)
             .dividerBottom()
-            // The phone chrome's ⚙ sits over the top-right corner on AI Lab.
-            .padding(start = if (compact) 16.dp else 28.dp, end = if (compact) 60.dp else 28.dp),
+            // On phone the chrome's ⚙ closes the row (a 44 dp touch target whose icon lines up with the 16 dp margin).
+            .padding(
+                start = if (compact) 16.dp else 28.dp,
+                end = if (phoneSettings) {
+                    4.dp
+                } else if (compact) {
+                    16.dp
+                } else {
+                    28.dp
+                },
+            ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -236,6 +253,7 @@ private fun LabHeader(state: LabUiState, compact: Boolean, onUiEvent: (LabUiEven
             modifier = Modifier.weight(1f),
         )
         if (!compact) ProviderStatus(state, onUiEvent)
+        if (phoneSettings) PhoneSettingsAction()
     }
 }
 
@@ -521,7 +539,9 @@ internal fun outcomeLabel(outcome: AgentOutcome): String = stringResource(
 @Composable
 private fun LabScreenCompactPreview() {
     CounterproofPreviewTheme {
-        LabScreen(uiState = LabPreviewData.replayOnly, onUiEvent = {}, windowClass = AppWindowClass.Compact)
+        CompositionLocalProvider(LocalPhoneSettingsAction provides {}) {
+            LabScreen(uiState = LabPreviewData.replayOnly, onUiEvent = {}, windowClass = AppWindowClass.Compact)
+        }
     }
 }
 

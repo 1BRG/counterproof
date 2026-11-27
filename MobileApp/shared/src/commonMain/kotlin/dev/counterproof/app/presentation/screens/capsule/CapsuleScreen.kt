@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -190,14 +191,17 @@ fun CapsuleScreen(
         windowClass = windowClass,
         modifier = modifier,
     ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            val compact = windowClass == AppWindowClass.Compact
-            val width = if (compact) Modifier.fillMaxWidth() else Modifier.widthIn(max = 560.dp)
-            CapsuleContent(
-                uiState,
-                onUiEvent,
-                width.fillMaxSize().padding(horizontal = if (compact) 16.dp else 28.dp),
-            )
+        // The Proof Card sizes its glyph plate by window class: previews and screenshots pass it explicitly.
+        CompositionLocalProvider(LocalAppWindowClass provides windowClass) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                val compact = windowClass == AppWindowClass.Compact
+                val width = if (compact) Modifier.fillMaxWidth() else Modifier.widthIn(max = 560.dp)
+                CapsuleContent(
+                    uiState,
+                    onUiEvent,
+                    width.fillMaxSize().padding(horizontal = if (compact) 16.dp else 28.dp),
+                )
+            }
         }
     }
 }

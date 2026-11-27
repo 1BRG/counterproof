@@ -37,18 +37,26 @@ import dev.counterproof.app.presentation.navigation.AppWindowClass
 @Composable
 internal fun BenchCompact(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, chrome: SolveChrome, modifier: Modifier = Modifier, dockHeader: DockHeader? = null) {
     val case = state.case ?: return
-    Column(modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PhoneTopBar(chrome)
-        SpecCard(case.statement, compact = true, showOverline = false)
-        if (state.isLineage) VersionStrip(state, onUiEvent)
-        CompactCodeCard(state, onUiEvent, onExpand = { chrome.open(BenchOverlay.Code) })
-        ClosenessStrip(state, detailed = false, showOutputs = true)
-        dockHeader?.invoke()
-        InputStage(state, onUiEvent, radius = 20.dp, modifier = Modifier.weight(1f).fillMaxWidth())
-        PresetsRow(state, onUiEvent)
-        PhoneDock(state, onUiEvent, onOpenTries = { chrome.open(BenchOverlay.Tries) }, modifier = Modifier.padding(bottom = 8.dp), demote = chrome.demotePrimaryCta)
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        // The scrollable code window is 116 dp where the column has room (most phones) and gives the input stage back up
+        // to 40 dp on short viewports (it never goes below four lines), so code, closeness, input and dock stay on screen.
+        val codeHeight = (maxHeight - COMPACT_CODE_ROOM).coerceIn(CODE_WINDOW_MIN, CODE_WINDOW_HEIGHT)
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PhoneTopBar(chrome)
+            SpecCard(case.statement, compact = true, showOverline = false)
+            if (state.isLineage) VersionStrip(state, onUiEvent)
+            CompactCodeCard(state, onUiEvent, onExpand = { chrome.open(BenchOverlay.Code) }, windowHeight = codeHeight)
+            ClosenessStrip(state, detailed = false, showOutputs = true)
+            dockHeader?.invoke()
+            InputStage(state, onUiEvent, radius = 20.dp, modifier = Modifier.weight(1f).fillMaxWidth())
+            PresetsRow(state, onUiEvent)
+            PhoneDock(state, onUiEvent, onOpenTries = { chrome.open(BenchOverlay.Tries) }, modifier = Modifier.padding(bottom = 8.dp), demote = chrome.demotePrimaryCta)
+        }
     }
 }
+
+/** The phone column height, beyond the code window, that keeps the input stage roomy: 116 dp of code from ~740 dp up. */
+private val COMPACT_CODE_ROOM = 624.dp
 
 @Composable
 internal fun BenchMedium(

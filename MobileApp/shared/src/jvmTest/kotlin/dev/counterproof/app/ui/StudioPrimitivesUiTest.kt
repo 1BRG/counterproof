@@ -37,6 +37,7 @@ import dev.counterproof.app.presentation.components.studio.SyntaxCodeCard
 import dev.counterproof.app.presentation.navigation.AdaptiveNavChrome
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.navigation.NavChromeTags
+import dev.counterproof.app.presentation.navigation.PhoneSettingsAction
 import dev.counterproof.app.presentation.navigation.TopLevelNavItems
 import dev.counterproof.app.presentation.theme.CounterproofTheme
 import dev.counterproof.app.presentation.theme.CounterproofTypography
@@ -137,7 +138,7 @@ class StudioPrimitivesUiTest {
                     onOpenSettings = { settings++ },
                     hideBottomBar = hide,
                     showPhoneSettingsAction = true,
-                ) { Box(Modifier.fillMaxSize()) }
+                ) { Box(Modifier.fillMaxSize()) { PhoneSettingsAction() } }
             }
         }
         onNodeWithTag(NavChromeTags.BOTTOM_BAR).assertIsDisplayed()

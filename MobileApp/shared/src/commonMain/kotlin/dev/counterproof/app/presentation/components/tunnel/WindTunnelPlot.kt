@@ -448,9 +448,7 @@ private fun CacheDrawScope.buildPlot(
     // Budget line and the tinted region above it.
     val budgetLine = Path()
     val budgetFill = Path()
-    var budgetLabel: TextLayoutResult? = null
-    var budgetLabelX = 0f
-    var budgetLabelY = 0f
+    // No in-plot label: it collided with the curves. The chart card's header legend names the budget instead.
     if (budget != null) {
         for (i in 0 until samples) {
             val y = py(TunnelPlotMath.yOf(budget.at(TunnelPlotMath.nAt(sampleX[i]))))
@@ -465,11 +463,6 @@ private fun CacheDrawScope.buildPlot(
         budgetFill.lineTo(right, top - 1f)
         budgetFill.lineTo(left, top - 1f)
         budgetFill.close()
-        val label = measurer("budget ${budget.label}", false)
-        budgetLabel = label
-        val endY = pyClamped(TunnelPlotMath.yOf(budget.at(TunnelPlotMath.nAt(xr[1]))))
-        budgetLabelX = right - label.size.width - 4.dp.toPx()
-        budgetLabelY = TunnelPlotMath.clampLabel(endY + 3.dp.toPx(), top, bottom - label.size.height)
     }
 
     // Guides through the selected series' first untrapped point.
@@ -593,7 +586,6 @@ private fun CacheDrawScope.buildPlot(
                 }
             }
         }
-        budgetLabel?.let { drawText(it, topLeft = Offset(budgetLabelX, budgetLabelY)) }
         for (g in guideLabels.indices) drawText(guideLabels[g], topLeft = Offset(guideLabelX[g], guideLabelY[g]))
 
         // Points.

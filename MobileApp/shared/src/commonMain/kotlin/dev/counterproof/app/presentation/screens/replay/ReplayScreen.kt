@@ -47,14 +47,16 @@ import dev.counterproof.app.presentation.components.common.BenchKeyAction
 import dev.counterproof.app.presentation.components.common.benchKeyMap
 import dev.counterproof.app.presentation.components.replay.TraceAction
 import dev.counterproof.app.presentation.components.replay.TraceInspector
+import dev.counterproof.app.presentation.components.replay.TraceLaneUi
 import dev.counterproof.app.presentation.components.replay.TraceTimelineFor
 import dev.counterproof.app.presentation.components.replay.traceActionFor
-import dev.counterproof.app.presentation.components.studio.FilterPill
 import dev.counterproof.app.presentation.components.studio.StudioPushedScaffold
 import dev.counterproof.app.presentation.components.studio.TonalPillButton
 import dev.counterproof.app.presentation.components.studio.dividerTop
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
+import dev.counterproof.app.presentation.screens.bench.ImplementationPill
+import dev.counterproof.app.presentation.screens.bench.isHidden
 import dev.counterproof.app.presentation.screens.bench.laneDisplayName
 import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import dev.counterproof.app.presentation.theme.CounterproofTypography
@@ -155,13 +157,16 @@ fun ReplayScreen(
             }
         },
     ) {
+        // The trace tracks carry the same `Buggy Code` / `Expected` names as the switcher.
+        val names = uiState.lanes.associate { it.index to laneDisplayName(it) }
+        val laneLabel: (TraceLaneUi) -> String = { names[it.index] ?: it.label }
         when (windowClass) {
             AppWindowClass.Compact -> Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 ReplayHeader(uiState)
-                TraceInspector(trace, onAction)
+                TraceInspector(trace, onAction, laneLabel = laneLabel)
                 LaneChips(uiState, onUiEvent)
                 ReplaySource(uiState, onUiEvent, Modifier.fillMaxWidth().height(320.dp))
             }
@@ -177,10 +182,11 @@ fun ReplayScreen(
                         ReplaySource(uiState, onUiEvent, Modifier.weight(1f).fillMaxWidth())
                     }
                     Column(Modifier.weight(0.58f).fillMaxHeight().verticalScroll(rememberScrollState())) {
-                        TraceInspector(trace, onAction, showTimeline = false)
+                        TraceInspector(trace, onAction, showTimeline = false, laneLabel = laneLabel)
                     }
                 }
-                TraceTimelineFor(trace, onAction, Modifier.dividerTop().padding(top = 8.dp, bottom = 8.dp))
+                // The inspector's Slice overlay already offers `Root Cause`; the docked timeline does not repeat it.
+                TraceTimelineFor(trace, onAction, Modifier.dividerTop().padding(top = 8.dp, bottom = 8.dp), showSliceToggle = false)
             }
         }
     }
@@ -210,14 +216,17 @@ private fun ReplayHeader(state: ReplayUiState) {
     }
 }
 
+/** The `Buggy Code` / `Expected` switcher in the Solve screen's tonal dot-pill style (never a warm-white pill). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LaneChips(state: ReplayUiState, onUiEvent: (ReplayUiEvent) -> Unit) {
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         state.lanes.forEach { lane ->
-            FilterPill(
+            ImplementationPill(
                 text = laneDisplayName(lane),
                 selected = lane.index == state.selectedLane,
+                hidden = lane.isHidden,
+                struck = lane.struck,
                 onClick = { onUiEvent(ReplayUiEvent.SelectLane(lane.index)) },
             )
         }
