@@ -12,14 +12,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
@@ -36,30 +33,31 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.counterproof.app.designsystem.components.ScreenWithToolbar
-import dev.counterproof.app.designsystem.generated.resources.UiRes
-import dev.counterproof.app.designsystem.generated.resources.ic_back
+import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.replay_ask_detective
 import dev.counterproof.app.generated.resources.replay_loading
 import dev.counterproof.app.generated.resources.replay_title
 import dev.counterproof.app.generated.resources.replay_witness
 import dev.counterproof.app.generated.resources.replay_witness_minimal
+import dev.counterproof.app.generated.resources.solve_back
 import dev.counterproof.app.presentation.components.bench.SourcePane
+import dev.counterproof.app.presentation.components.capsule.ProofText
 import dev.counterproof.app.presentation.components.common.BenchKeyAction
-import dev.counterproof.app.presentation.components.common.MonoText
-import dev.counterproof.app.presentation.components.common.PlaceholderPane
 import dev.counterproof.app.presentation.components.common.benchKeyMap
 import dev.counterproof.app.presentation.components.replay.TraceAction
 import dev.counterproof.app.presentation.components.replay.TraceInspector
 import dev.counterproof.app.presentation.components.replay.TraceTimelineFor
 import dev.counterproof.app.presentation.components.replay.traceActionFor
+import dev.counterproof.app.presentation.components.studio.FilterPill
+import dev.counterproof.app.presentation.components.studio.StudioPushedScaffold
+import dev.counterproof.app.presentation.components.studio.TonalPillButton
+import dev.counterproof.app.presentation.components.studio.dividerTop
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
-import dev.counterproof.app.presentation.theme.BenchTokens
+import dev.counterproof.app.presentation.screens.bench.laneDisplayName
 import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
-import dev.counterproof.app.presentation.theme.LaneColors
-import dev.counterproof.app.presentation.theme.MonoType
+import dev.counterproof.app.presentation.theme.CounterproofTypography
 import dev.counterproof.app.util.StoreDevice
 import dev.counterproof.app.util.StoreScreenshot
 import org.jetbrains.compose.resources.stringResource
@@ -70,8 +68,8 @@ object ReplayTags {
 }
 
 /**
- * The pushed Replay route. [onAskDetective] starts the Detective on this witness (the Agent run route); without it the
- * Ask Detective button is not shown.
+ * The pushed Replay route. [onAskDetective] starts the Explainer AI on this counterexample (the Agent run route);
+ * without it the Ask Explainer AI button is not shown.
  */
 @Composable
 fun ReplayScreen(
@@ -103,9 +101,10 @@ fun ReplayScreen(
 }
 
 /**
- * Pure overload for `@Preview`, store screenshots and headless UI tests. Compact stacks the lanes, timeline, Slice,
- * Watch and source in one scrolling column; Medium and Expanded put the source beside the inspector and dock the
- * timeline across the bottom. The keyboard map scrubs, steps, plays, jumps to the split and toggles the Slice.
+ * Pure overload for `@Preview`, store screenshots and headless UI tests: the North Star pushed scaffold (`←` · title ·
+ * tonal `Ask Explainer AI`) over the trace. Compact stacks the lanes, timeline, Root Cause, Variables and source in one
+ * scrolling column; Medium and Expanded put the source beside the inspector and dock the timeline across the bottom.
+ * The keyboard map scrubs, steps, plays, jumps to the mismatch and toggles the Root Cause.
  */
 @Composable
 fun ReplayScreen(
@@ -116,48 +115,64 @@ fun ReplayScreen(
     showAskDetective: Boolean = true,
 ) {
     val trace = uiState.trace
+    val title = uiState.title.ifEmpty { stringResource(Res.string.replay_title) }
+    val backLabel = stringResource(Res.string.solve_back)
     if (trace == null) {
-        PlaceholderPane(
-            modifier = modifier,
-            title = stringResource(Res.string.replay_title),
-            heading = uiState.error ?: stringResource(Res.string.replay_loading),
-            description = "",
-        )
+        StudioPushedScaffold(title = title, onBack = { onUiEvent(ReplayUiEvent.Back) }, backLabel = backLabel, windowClass = windowClass, modifier = modifier) {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    uiState.error ?: stringResource(Res.string.replay_loading),
+                    style = CounterproofTypography.uiBody,
+                    color = if (uiState.error != null) CounterproofColors.error else CounterproofColors.textSecondary,
+                )
+            }
+        }
         return
     }
     val state by rememberUpdatedState(uiState)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val onAction: (TraceAction) -> Unit = { onUiEvent(ReplayUiEvent.of(it)) }
+    val compact = windowClass == AppWindowClass.Compact
 
-    ScreenWithToolbar(
+    StudioPushedScaffold(
+        title = title,
+        onBack = { onUiEvent(ReplayUiEvent.Back) },
+        backLabel = backLabel,
+        windowClass = windowClass,
         modifier = modifier
             .focusRequester(focus)
             .focusable()
             .benchKeyMap { key -> handleKey(key, state, onUiEvent) },
-        title = uiState.title.ifEmpty { stringResource(Res.string.replay_title) },
-        includeBottomInsets = true,
-        navigationIcon = UiRes.drawable.ic_back,
-        onNavigationIconClick = { onUiEvent(ReplayUiEvent.Back) },
+        trailing = {
+            if (showAskDetective && uiState.canAskDetective) {
+                TonalPillButton(
+                    stringResource(Res.string.replay_ask_detective),
+                    { onUiEvent(ReplayUiEvent.AskDetective) },
+                    Modifier.testTag(ReplayTags.ASK_DETECTIVE),
+                    height = if (compact) 36.dp else 40.dp,
+                )
+            }
+        },
     ) {
         when (windowClass) {
             AppWindowClass.Compact -> Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                ReplayHeader(uiState, onUiEvent, showAskDetective)
+                ReplayHeader(uiState)
                 TraceInspector(trace, onAction)
                 LaneChips(uiState, onUiEvent)
                 ReplaySource(uiState, onUiEvent, Modifier.fillMaxWidth().height(320.dp))
             }
 
             AppWindowClass.Medium, AppWindowClass.Expanded -> Column(
-                Modifier.fillMaxSize().padding(horizontal = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(top = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                ReplayHeader(uiState, onUiEvent, showAskDetective)
-                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(Modifier.weight(0.42f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ReplayHeader(uiState)
+                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column(Modifier.weight(0.42f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         LaneChips(uiState, onUiEvent)
                         ReplaySource(uiState, onUiEvent, Modifier.weight(1f).fillMaxWidth())
                     }
@@ -165,8 +180,7 @@ fun ReplayScreen(
                         TraceInspector(trace, onAction, showTimeline = false)
                     }
                 }
-                HorizontalDivider(color = BenchTokens.Grid)
-                TraceTimelineFor(trace, onAction, Modifier.padding(bottom = 4.dp))
+                TraceTimelineFor(trace, onAction, Modifier.dividerTop().padding(top = 8.dp, bottom = 8.dp))
             }
         }
     }
@@ -183,36 +197,28 @@ private fun handleKey(key: BenchKeyAction, state: ReplayUiState, onUiEvent: (Rep
 }
 
 @Composable
-private fun ReplayHeader(state: ReplayUiState, onUiEvent: (ReplayUiEvent) -> Unit, showAskDetective: Boolean) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = "Replay header" }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            val witness = stringResource(Res.string.replay_witness, state.witnessText) + if (state.minimal) " · " + stringResource(Res.string.replay_witness_minimal) else ""
-            MonoText(witness, style = MonoType.value.copy(color = BenchTokens.TextPrimary), maxLines = 1)
-            val detail = listOfNotNull(state.splitText, state.trace?.split?.flag).joinToString(" · ")
-            if (detail.isNotEmpty()) MonoText(detail, style = MonoType.caption, maxLines = 2)
-            if (state.statement.isNotEmpty()) Text(state.statement, style = MonoType.caption, maxLines = 2)
-        }
-        if (showAskDetective && state.canAskDetective) {
-            OutlinedButton(
-                onClick = { onUiEvent(ReplayUiEvent.AskDetective) },
-                modifier = Modifier.heightIn(min = BenchTokens.MinTouch).testTag(ReplayTags.ASK_DETECTIVE),
-            ) {
-                Text(stringResource(Res.string.replay_ask_detective), style = MonoType.value, color = BenchTokens.TextPrimary)
-            }
-        }
+private fun ReplayHeader(state: ReplayUiState) {
+    Column(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = "Replay header" },
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        val witness = stringResource(Res.string.replay_witness, state.witnessText) + if (state.minimal) " · " + stringResource(Res.string.replay_witness_minimal) else ""
+        Text(witness, style = CounterproofTypography.codeBodyDesktop, color = CounterproofColors.textPrimary, maxLines = 1)
+        val detail = listOfNotNull(state.splitText, state.trace?.split?.flag).joinToString(" · ")
+        if (detail.isNotEmpty()) Text(ProofText.clean(detail), style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary, maxLines = 2)
+        if (state.statement.isNotEmpty()) Text(state.statement, style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 2)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LaneChips(state: ReplayUiState, onUiEvent: (ReplayUiEvent) -> Unit) {
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         state.lanes.forEach { lane ->
-            FilterChip(
+            FilterPill(
+                text = laneDisplayName(lane),
                 selected = lane.index == state.selectedLane,
                 onClick = { onUiEvent(ReplayUiEvent.SelectLane(lane.index)) },
-                label = { Text(lane.label, style = MonoType.caption, color = LaneColors.of(lane.index)) },
-                colors = FilterChipDefaults.filterChipColors(containerColor = BenchTokens.Surface, selectedContainerColor = BenchTokens.SurfaceRaised),
             )
         }
     }
@@ -224,7 +230,7 @@ private fun ReplaySource(state: ReplayUiState, onUiEvent: (ReplayUiEvent) -> Uni
     val selected = state.selectedLane
     val lane = state.lanes.firstOrNull { it.index == selected } ?: return
     val slice = trace.slice
-    Box(modifier.background(BenchTokens.Surface)) {
+    Box(modifier.clip(RoundedCornerShape(14.dp)).background(CounterproofColors.bgSurface)) {
         SourcePane(
             lane = lane,
             highlightLine = null,

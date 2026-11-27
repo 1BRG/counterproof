@@ -48,7 +48,9 @@ class LedgerComponentsTest {
     fun `band thresholds and the chart state description`() {
         assertEquals(listOf(900, 1200, 1500, 1800, 2100), DefaultBandThresholds.map { it.rating })
         assertEquals(listOf("Tester", "Prober", "Auditor", "Red-Teamer", "Falsifier"), DefaultBandThresholds.map { it.label })
-        assertEquals("Rigor 1500?, RD 350, Auditor band, 0 points", ratingChartStateDescription(RigorUi.Default, 0))
-        assertEquals("Rigor 1850, RD 95, Red-Teamer band, 1 point", ratingChartStateDescription(RigorUi(1850, 95, provisional = false, band = "Red-Teamer"), 1))
+        assertEquals("Rating 1500, provisional, ±350, 0 points", ratingChartStateDescription(RigorUi.Default, 0))
+        assertEquals("Rating 1850, ±95, 1 point", ratingChartStateDescription(RigorUi(1850, 95, provisional = false, band = "Red-Teamer"), 1))
+        // Never a bare `?` after a rating.
+        assertEquals("1500", RigorUi.Default.text)
     }
 }

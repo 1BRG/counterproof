@@ -72,8 +72,8 @@ class DetectiveScreenUiTest {
         val report = AgentRunPreviewData.report
         val events = agentRun(AgentRunPreviewData.detectiveReport, AppWindowClass.Compact)
 
-        onNodeWithContentDescription("Detective report").performScrollTo().assertIsDisplayed()
-        onNodeWithText("Root Cause · code #0, line 5").performScrollTo().assertIsDisplayed()
+        onNodeWithContentDescription("AI explanation").performScrollTo().assertIsDisplayed()
+        onNodeWithText("Root cause · line 5").performScrollTo().assertIsDisplayed()
         onNodeWithText(report.summary).performScrollTo().assertIsDisplayed()
         onNodeWithText(report.suggestedFix).performScrollTo().assertIsDisplayed()
 
@@ -97,14 +97,14 @@ class DetectiveScreenUiTest {
 
         state = AgentRunPreviewData.verifiedReplay
         waitForIdle()
-        onNodeWithContentDescription("Detective report").assertDoesNotExist()
+        onNodeWithContentDescription("AI explanation").assertDoesNotExist()
     }
 
     @Test
     fun `replay offers Ask Detective once its case and witness are loaded`() = runComposeUiTest {
         val events = replay(ReplayPreviewData.state.copy(witnessId = "s1#w2"))
         onNodeWithTag(ReplayTags.ASK_DETECTIVE).assertIsDisplayed()
-        onNodeWithText("Explain with AI").performClick()
+        onNodeWithText("Ask Explainer AI").performClick()
         assertEquals(listOf<ReplayUiEvent>(ReplayUiEvent.AskDetective), events)
     }
 
@@ -131,7 +131,8 @@ class DetectiveScreenUiTest {
     @Test
     fun `the debrief disables Ask Detective without a witness`() = runComposeUiTest {
         val events = debrief(DebriefPreviewData.concluded.copy(witnessId = null))
-        onNodeWithText("Explain with AI").performScrollTo().assertIsNotEnabled()
+        // Results show only the actions a session earned: no counterexample, no Explain with AI.
+        onNodeWithText("Explain with AI").assertDoesNotExist()
         assertTrue(events.isEmpty())
     }
 }

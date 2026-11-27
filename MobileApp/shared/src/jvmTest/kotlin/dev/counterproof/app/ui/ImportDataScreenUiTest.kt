@@ -42,9 +42,9 @@ class ImportDataScreenUiTest {
     fun `the desktop layout shows the three cards and their buttons ask the screen to pick`() = runComposeUiTest {
         val events = screen(ImportDataPreviewData.idle)
 
-        onNodeWithText("Import puzzles (JSONL)").assertIsDisplayed()
-        onNodeWithText("Import telemetry (JSONL)").assertIsDisplayed()
-        onNodeWithText("Thesis summary (6 CSVs)").assertIsDisplayed()
+        onNodeWithText("Puzzle Dataset (JSONL)").assertIsDisplayed()
+        onNodeWithText("Multi-Device Telemetry (JSONL)").assertIsDisplayed()
+        onNodeWithText("Thesis CSV Summary").assertIsDisplayed()
         onNodeWithText("412 own events · 0 imported events").assertIsDisplayed()
         onNodeWithTag(ImportDataTags.PICK_CASES).assertIsEnabled().performClick()
         onNodeWithTag(ImportDataTags.PICK_TELEMETRY).assertIsEnabled().performClick()
@@ -62,7 +62,7 @@ class ImportDataScreenUiTest {
         onNodeWithTag(ImportDataTags.caseLine(1)).assert(hasStateDescription("Accepted"))
         onNodeWithText("Line 1 · imp-abs-diff · Absolute difference").assertIsDisplayed()
         onNodeWithTag(ImportDataTags.caseLine(2)).assert(hasStateDescription("Rejected"))
-        onNodeWithText("Line 2 · rejected (imp-wide): 8 lanes; at most 7").assertIsDisplayed()
+        onNodeWithText("Line 2 · rejected (imp-wide): 8 code versions; at most 7").assertIsDisplayed()
     }
 
     @Test

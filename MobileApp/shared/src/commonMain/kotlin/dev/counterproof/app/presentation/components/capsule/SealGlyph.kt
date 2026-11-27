@@ -1,6 +1,7 @@
 package dev.counterproof.app.presentation.components.capsule
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
@@ -11,33 +12,30 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.engine.capsule.SealGlyphBits
-import dev.counterproof.app.presentation.theme.BenchTokens
-import dev.counterproof.app.presentation.theme.LaneColors
+import dev.counterproof.app.generated.resources.Res
+import dev.counterproof.app.generated.resources.proof_glyph_cd
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
+import org.jetbrains.compose.resources.stringResource
 import kotlin.math.min
 
 /**
- * A capsule's seal (blueprint Section 7.2): [SealGlyphBits.rings] concentric strokes around a rounded square holding a
- * 5 by 5 grid mirrored left to right (cell `(r, c)` is on when `bits.filled(min(c, 4 - c), r)`), all in
- * `LaneColors.of(bits.hue)`.
+ * A proof card's glyph (blueprint Section 7.2, restyled for the North Star): a 7 by 7 matrix of rounded dots on a
+ * `bgRail` rounded plate, mirrored left to right and top to bottom so it always reads balanced. The 15 free cells of
+ * one quadrant (the centre is always on) come from [SealGlyphBits.cells]; each concentric ring of the matrix takes one
+ * of `expectedAccent`, `buggyAccent` and `solved`, rotated by [SealGlyphBits.hue]. Same hash, same picture, everywhere.
  *
- * [status] adds the verification ring: [CapsuleVerifyStatus.Verified] draws a crisp outer ring and a tick badge,
- * [CapsuleVerifyStatus.Mismatch] a dashed `Signal` ring; Idle, Running and Incompatible draw none.
- *
- * Everything (radii, cell positions, strokes, the tick path) is built in the `drawWithCache` block, keyed on size and
- * the inputs; the draw lambda allocates nothing. Semantics: "Seal glyph" with the status as state description.
+ * No glow and no outline: [status] only dims the dots while verifying and is reported through semantics (the Verified
+ * / Mismatch badge sits next to the glyph). Everything is built in the `drawWithCache` block, keyed on size and the
+ * inputs; the draw lambda allocates nothing. Semantics: "Proof glyph" with the status as state description.
  */
 @Composable
 fun SealGlyph(
@@ -46,113 +44,95 @@ fun SealGlyph(
     modifier: Modifier = Modifier,
     size: Dp = 72.dp,
 ) {
-    val hue = LaneColors.of(bits.hue)
-    val state = glyphStateDescription(status, bits)
+    val state = glyphStateDescription(status)
+    val description = stringResource(Res.string.proof_glyph_cd)
     Spacer(
         modifier
             .size(size)
             .semantics {
-                contentDescription = "Seal glyph"
+                contentDescription = description
                 stateDescription = state
             }
             .drawWithCache {
                 val s = min(this.size.width, this.size.height)
-                val center = Offset(this.size.width / 2f, this.size.height / 2f)
-                val stroke = s * 0.022f
-                val ringStroke = Stroke(width = stroke)
+                val plateTopLeft = Offset((this.size.width - s) / 2f, (this.size.height - s) / 2f)
+                val plateSize = Size(s, s)
+                val plateCorner = CornerRadius(s * 0.22f)
+                val pad = s * 0.16f
+                val pitch = (s - 2f * pad) / GRID
+                val dot = pitch * 0.72f
+                val dotSize = Size(dot, dot)
+                val dotCorner = CornerRadius(dot * 0.32f)
+                val alpha = if (status == CapsuleVerifyStatus.Running) 0.45f else 1f
+                val palette = glyphPalette(bits.hue, alpha)
 
-                // Concentric rings between the square and the verification ring, brighter outwards.
-                val rings = bits.rings.coerceIn(1, 4)
-                val ringInner = s * 0.31f
-                val ringOuter = s * 0.415f
-                val radii = FloatArray(rings) { i -> if (rings == 1) ringOuter else ringInner + (ringOuter - ringInner) * i / (rings - 1) }
-                val ringColors = Array(rings) { i -> hue.copy(alpha = 0.35f + 0.55f * (i + 1) / rings) }
-
-                // The rounded square and its 5 by 5 mirrored grid.
-                val side = s * 0.40f
-                val squareTopLeft = Offset(center.x - side / 2f, center.y - side / 2f)
-                val squareSize = Size(side, side)
-                val corner = CornerRadius(side * 0.16f)
-                val pad = side * 0.1f
-                val pitch = (side - 2f * pad) / GRID
-                val cell = pitch * 0.84f
-                val cellSize = Size(cell, cell)
                 val xs = FloatArray(GRID * GRID)
                 val ys = FloatArray(GRID * GRID)
+                val colors = arrayOfNulls<Color>(GRID * GRID)
                 var count = 0
                 for (r in 0 until GRID) {
                     for (c in 0 until GRID) {
-                        if (bits.filled(min(c, GRID - 1 - c), r)) {
-                            xs[count] = squareTopLeft.x + pad + c * pitch + (pitch - cell) / 2f
-                            ys[count] = squareTopLeft.y + pad + r * pitch + (pitch - cell) / 2f
+                        if (glyphCellOn(bits, r, c)) {
+                            xs[count] = plateTopLeft.x + pad + c * pitch + (pitch - dot) / 2f
+                            ys[count] = plateTopLeft.y + pad + r * pitch + (pitch - dot) / 2f
+                            colors[count] = palette[ringOf(r, c)]
                             count++
                         }
                     }
                 }
                 val filled = count
-                val squareFill = BenchTokens.SurfaceRaised
-                val squareBorder = hue.copy(alpha = 0.6f)
-
-                // Verification ring and tick badge.
-                val verifyRadius = s / 2f - stroke * 1.6f
-                val solid = Stroke(width = stroke * 1.3f)
-                val dashed = Stroke(width = stroke * 1.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(s * 0.05f, s * 0.035f)))
-                val badgeR = s * 0.12f
-                val badgeCenter = Offset(center.x + verifyRadius * 0.7071f, center.y + verifyRadius * 0.7071f)
-                val tick = Path().apply {
-                    moveTo(badgeCenter.x - badgeR * 0.45f, badgeCenter.y + badgeR * 0.02f)
-                    lineTo(badgeCenter.x - badgeR * 0.1f, badgeCenter.y + badgeR * 0.38f)
-                    lineTo(badgeCenter.x + badgeR * 0.5f, badgeCenter.y - badgeR * 0.36f)
-                }
-                val tickStroke = Stroke(width = stroke * 1.7f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                val crisp = BenchTokens.TextPrimary
-                val signal = BenchTokens.Signal
-                val badgeFill = BenchTokens.Surface
+                val plateFill = CounterproofColors.bgRail
 
                 onDrawBehind {
-                    for (i in 0 until rings) drawCircle(ringColors[i], radii[i], center, style = ringStroke)
-                    drawRoundRect(squareFill, squareTopLeft, squareSize, corner)
-                    drawRoundRect(squareBorder, squareTopLeft, squareSize, corner, style = ringStroke)
-                    for (k in 0 until filled) drawRect(hue, Offset(xs[k], ys[k]), cellSize)
-                    when (status) {
-                        CapsuleVerifyStatus.Verified -> {
-                            drawCircle(crisp, verifyRadius, center, style = solid)
-                            drawCircle(badgeFill, badgeR, badgeCenter)
-                            drawCircle(crisp, badgeR, badgeCenter, style = solid)
-                            drawPath(tick, crisp, style = tickStroke)
-                        }
-
-                        CapsuleVerifyStatus.Mismatch -> drawCircle(signal, verifyRadius, center, style = dashed)
-
-                        CapsuleVerifyStatus.Idle, CapsuleVerifyStatus.Running, CapsuleVerifyStatus.Incompatible -> Unit
-                    }
+                    drawRoundRect(plateFill, plateTopLeft, plateSize, plateCorner)
+                    for (k in 0 until filled) drawRoundRect(colors[k]!!, Offset(xs[k], ys[k]), dotSize, dotCorner)
                 }
             },
     )
 }
 
-private const val GRID = 5
+private const val GRID = 7
+private const val HALF = 3
 
-/** "Verified · 3 rings" — the glyph's state description for tests and screen readers. */
-internal fun glyphStateDescription(status: CapsuleVerifyStatus, bits: SealGlyphBits): String {
-    val verify = when (status) {
-        CapsuleVerifyStatus.Idle -> "Not verified"
-        CapsuleVerifyStatus.Running -> "Verifying"
-        CapsuleVerifyStatus.Verified -> "Verified"
-        CapsuleVerifyStatus.Mismatch -> "Mismatch"
-        CapsuleVerifyStatus.Incompatible -> "Incompatible"
-    }
-    return "$verify · ${bits.rings} rings"
+/** The concentric ring of cell ([r], [c]): 0 on the outer edge … 3 at the centre. */
+private fun ringOf(r: Int, c: Int): Int = min(min(r, GRID - 1 - r), min(c, GRID - 1 - c))
+
+/** Outer → inner: three accents rotated by [hue]; the centre ring shares the innermost colour. */
+private fun glyphPalette(hue: Int, alpha: Float): Array<Color> {
+    val accents = arrayOf(CounterproofColors.expectedAccent, CounterproofColors.buggyAccent, CounterproofColors.solved)
+    val shift = ((hue % 3) + 3) % 3
+    return Array(HALF + 1) { ring -> accents[(min(ring, 2) + shift) % 3].copy(alpha = alpha) }
+}
+
+/**
+ * Whether cell ([r], [c]) of the 7 by 7 matrix is on: the matrix is mirrored both ways, so only the 4 by 4 quadrant
+ * matters; its 15 cells other than the centre map one-to-one onto the 15 bits of [SealGlyphBits.cells].
+ */
+internal fun glyphCellOn(bits: SealGlyphBits, r: Int, c: Int): Boolean {
+    val fr = min(r, GRID - 1 - r)
+    val fc = min(c, GRID - 1 - c)
+    if (fr == HALF && fc == HALF) return true
+    val k = fr * (HALF + 1) + fc
+    return bits.filled(k / SealGlyphBits.ROWS, k % SealGlyphBits.ROWS)
+}
+
+/** "Verified": the glyph's state description for tests and screen readers. */
+internal fun glyphStateDescription(status: CapsuleVerifyStatus): String = when (status) {
+    CapsuleVerifyStatus.Idle -> "Not verified"
+    CapsuleVerifyStatus.Running -> "Verifying"
+    CapsuleVerifyStatus.Verified -> "Verified"
+    CapsuleVerifyStatus.Mismatch -> "Mismatch"
+    CapsuleVerifyStatus.Incompatible -> "Incompatible"
 }
 
 @Preview
 @Composable
 private fun SealGlyphPreview() {
-    AppTheme(isDarkMode = true) {
-        Row(Modifier.background(BenchTokens.Surface).padding(8.dp)) {
-            SealGlyph(SealGlyphBits.of(0x1A2B3C4D5E6F7788L), CapsuleVerifyStatus.Verified)
+    CounterproofPreviewTheme {
+        Row(Modifier.background(CounterproofColors.bgSurface).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            SealGlyph(SealGlyphBits.of(0x1A2B3C4D5E6F7788L), CapsuleVerifyStatus.Verified, size = 112.dp)
             SealGlyph(SealGlyphBits.of(0x7F00FF00AA55L), CapsuleVerifyStatus.Mismatch)
-            SealGlyph(SealGlyphBits.of(-0x1234567890ABCDEFL), CapsuleVerifyStatus.Idle)
+            SealGlyph(SealGlyphBits.of(-0x1234567890ABCDEFL), CapsuleVerifyStatus.Idle, size = 40.dp)
         }
     }
 }

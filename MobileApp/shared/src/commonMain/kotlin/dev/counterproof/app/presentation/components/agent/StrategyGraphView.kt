@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -35,16 +34,15 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.counterproof.app.ai.agents.AgentEvent
-import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.strategy_graph_ask_model
 import dev.counterproof.app.generated.resources.strategy_graph_finish
 import dev.counterproof.app.generated.resources.strategy_graph_nudge
 import dev.counterproof.app.generated.resources.strategy_graph_return_results
 import dev.counterproof.app.generated.resources.strategy_graph_run_tools
-import dev.counterproof.app.presentation.theme.BenchTokens
-import dev.counterproof.app.presentation.theme.LaneColors
-import dev.counterproof.app.presentation.theme.MonoType
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
+import dev.counterproof.app.presentation.theme.CounterproofTypography
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
@@ -100,9 +98,10 @@ object StrategyGraphNodes {
  * `returnResults`, `nudge` and `finish` as rounded boxes in a diamond, with the directed edges of `toolLoopStrategy`
  * (parallel edges are offset so both arrows stay readable).
  *
- * [activeNode] is lit in the first lane colour (the finish node in the third, green, once the run completes) and,
- * while [running], breathes with a subtle [Animatable] pulse (a still ring with [reduceMotion]). Visited nodes keep a
- * solid outline and a dot; unvisited nodes and edges are dimmed. Edges between two visited nodes are drawn brighter.
+ * Nodes are borderless `bgElevated` pills sized to their labels; [activeNode] carries a crisp 2 dp `buggyAccent` ring
+ * whose opacity eases with a subtle [Animatable] pulse while [running] (steady with [reduceMotion]); Finish shows a
+ * mint dot once reached. Visited labels are primary, unvisited secondary; `textMuted` arrows stop 5 dp outside each
+ * pill and are brighter between two visited nodes. The view is transparent so it sits inside its card.
  *
  * Canvas rules: every path, coordinate, stroke and text layout is built in the `drawWithCache` block (keyed on size
  * and inputs), text is measured once with [rememberTextMeasurer], the draw lambda allocates nothing and only reads the
@@ -119,7 +118,7 @@ fun StrategyGraphView(
     height: Dp = 216.dp,
 ) {
     val measurer = rememberTextMeasurer()
-    val labelStyle = MonoType.caption
+    val labelStyle = CounterproofTypography.uiBody
     val labelTexts = StrategyGraphNodes.all.map { stringResource(labelRes(it)) }
     val state = strategyGraphStateDescription(activeNode, visitedNodes, running)
     val pulse = remember { Animatable(0f) }
@@ -137,7 +136,6 @@ fun StrategyGraphView(
         modifier
             .fillMaxWidth()
             .height(height)
-            .background(BenchTokens.SurfaceRaised, RoundedCornerShape(10.dp))
             .semantics {
                 contentDescription = "Koog strategy graph"
                 stateDescription = state
@@ -146,23 +144,40 @@ fun StrategyGraphView(
                 val w = size.width
                 val h = size.height
                 val pad = 10.dp.toPx()
-                val boxH = min(30.dp.toPx(), (h - 2f * pad) / 3.2f)
-                val boxW = min(118.dp.toPx(), (w - 2f * pad) / 3.4f)
-                if (boxW < MIN_BOX_PX || boxH < MIN_BOX_PX) return@drawWithCache onDrawBehind { }
+                val boxH = min(34.dp.toPx(), (h - 2f * pad) / 3.2f)
+                val maxBoxW = min(132.dp.toPx(), (w - 2f * pad) / 3.4f)
+                if (maxBoxW < MIN_BOX_PX || boxH < MIN_BOX_PX) return@drawWithCache onDrawBehind { }
 
                 val nodes = StrategyGraphNodes.all
                 val n = nodes.size
                 val activeIndex = nodes.indexOf(activeNode)
-                val completed = activeNode == StrategyGraphNodes.FINISH
+                val finishIndex = nodes.indexOf(StrategyGraphNodes.FINISH)
                 val visited = BooleanArray(n) { nodes[it] in visitedNodes || it == activeIndex }
 
-                // Node centres inside the padded area, so boxes never leave the canvas.
-                val spanX = max(0f, w - 2f * pad - boxW)
+                // Labels measured once; each pill hugs its label (capped so the diamond always fits).
+                val labelPad = 14.dp.toPx()
+                val dotSpace = 12.dp.toPx()
+                val labels: Array<TextLayoutResult> = Array(n) { i ->
+                    measurer.measure(
+                        text = labelTexts[i],
+                        style = labelStyle,
+                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 1,
+                        constraints = Constraints(maxWidth = max(1, (maxBoxW - 2f * labelPad).toInt())),
+                    )
+                }
+                val boxW = FloatArray(n) { i ->
+                    val extra = if (i == finishIndex) dotSpace else 0f
+                    (labels[i].size.width + 2f * labelPad + extra).coerceIn(min(56.dp.toPx(), maxBoxW), maxBoxW)
+                }
+
+                // Node centres inside the padded area, so pills never leave the canvas.
+                val spanX = max(0f, w - 2f * pad - maxBoxW)
                 val spanY = max(0f, h - 2f * pad - boxH)
-                val cx = FloatArray(n) { pad + boxW / 2f + StrategyGraphNodes.fx[it] * spanX }
+                val cx = FloatArray(n) { pad + maxBoxW / 2f + StrategyGraphNodes.fx[it] * spanX }
                 val cy = FloatArray(n) { pad + boxH / 2f + StrategyGraphNodes.fy[it] * spanY }
 
-                // Edges from box edge to box edge, offset sideways when the reverse edge also exists.
+                // Edges stop 5 dp outside each pill, offset sideways when the reverse edge also exists.
                 val edges = StrategyGraphNodes.edges
                 val e = edges.size
                 val x1 = FloatArray(e)
@@ -172,6 +187,7 @@ fun StrategyGraphView(
                 val edgeBright = BooleanArray(e)
                 val arrows = Array(e) { Path() }
                 val offset = 5.dp.toPx()
+                val gap = 5.dp.toPx()
                 val arrowLen = 7.dp.toPx()
                 val arrowHalf = 3.5f.dp.toPx()
                 for (k in 0 until e) {
@@ -186,8 +202,8 @@ fun StrategyGraphView(
                     // Perpendicular offset to the right of travel, so a pair splits into two lanes.
                     val ox = if (paired) -dy * offset else 0f
                     val oy = if (paired) dx * offset else 0f
-                    val ta = boxExit(dx, dy, boxW / 2f, boxH / 2f)
-                    val tb = boxExit(dx, dy, boxW / 2f, boxH / 2f)
+                    val ta = boxExit(dx, dy, boxW[a] / 2f, boxH / 2f) + gap
+                    val tb = boxExit(dx, dy, boxW[b] / 2f, boxH / 2f) + gap
                     x1[k] = cx[a] + dx * ta + ox
                     y1[k] = cy[a] + dy * ta + oy
                     x2[k] = cx[b] - dx * tb + ox
@@ -203,40 +219,33 @@ fun StrategyGraphView(
                     }
                 }
 
-                val labels: Array<TextLayoutResult> = Array(n) { i ->
-                    measurer.measure(
-                        text = labelTexts[i],
-                        style = labelStyle,
-                        overflow = TextOverflow.Ellipsis,
-                        maxLines = 1,
-                        constraints = Constraints(maxWidth = max(1, (boxW - 8.dp.toPx()).toInt())),
-                    )
+                val dotR = 3.dp.toPx()
+                val labelX = FloatArray(n) { i ->
+                    val shift = if (i == finishIndex) dotSpace / 2f else 0f
+                    cx[i] - labels[i].size.width / 2f + shift
                 }
-                val labelX = FloatArray(n) { cx[it] - labels[it].size.width / 2f }
                 val labelY = FloatArray(n) { cy[it] - labels[it].size.height / 2f }
-                val left = FloatArray(n) { cx[it] - boxW / 2f }
+                val left = FloatArray(n) { cx[it] - boxW[it] / 2f }
                 val top = FloatArray(n) { cy[it] - boxH / 2f }
-                val boxSize = Size(boxW, boxH)
-                val corner = CornerRadius(8.dp.toPx())
-                val ringCorner = CornerRadius(11.dp.toPx())
-                val hairline = 1.dp.toPx()
-                val thin = Stroke(width = hairline)
-                val bold = Stroke(width = 2.dp.toPx())
-                val ringStroke = Stroke(width = 1.5f.dp.toPx())
-                val ringGrow = 6.dp.toPx()
-                val dotR = 2.5f.dp.toPx()
+                val sizes = Array(n) { Size(boxW[it], boxH) }
+                val corner = CornerRadius(boxH / 2f)
+                val ringStroke = Stroke(width = 2.dp.toPx())
+                val ringInset = 1.dp.toPx()
+                val ringTopLeft = if (activeIndex >= 0) Offset(left[activeIndex] - ringInset, top[activeIndex] - ringInset) else Offset.Zero
+                val ringSize = if (activeIndex >= 0) Size(boxW[activeIndex] + 2f * ringInset, boxH + 2f * ringInset) else Size.Zero
+                val ringCorner = CornerRadius(boxH / 2f + ringInset)
+                val finishDot = Offset(left[finishIndex] + labelPad, cy[finishIndex])
                 val edgeWidth = 1.25f.dp.toPx()
 
-                val activeColor = if (completed) LaneColors.of(2) else LaneColors.of(0)
-                val activeFill = activeColor.copy(alpha = 0.18f)
-                val visitedStroke = BenchTokens.TextMuted
-                val idleStroke = BenchTokens.Grid
-                val idleText = BenchTokens.TextMuted.copy(alpha = 0.55f)
-                val edgeDim = BenchTokens.Grid
-                val edgeLit = BenchTokens.TextMuted
-                val surface = BenchTokens.Surface
-                val showPulse = activeIndex >= 0 && running
-                val stillRing = activeIndex >= 0 && running && reduceMotion
+                val pillFill = CounterproofColors.bgElevated
+                val ringColor = CounterproofColors.buggyAccent
+                val mint = CounterproofColors.solved
+                val litText = CounterproofColors.textPrimary
+                val idleText = CounterproofColors.textSecondary
+                val edgeLit = CounterproofColors.textMuted
+                val edgeDim = CounterproofColors.textMuted.copy(alpha = 0.45f)
+                val pulseRing = activeIndex >= 0 && running && !reduceMotion
+                val finishLit = visited[finishIndex]
 
                 onDrawBehind {
                     for (k in 0 until e) {
@@ -244,39 +253,15 @@ fun StrategyGraphView(
                         drawLine(color, Offset(x1[k], y1[k]), Offset(x2[k], y2[k]), strokeWidth = edgeWidth, cap = StrokeCap.Round)
                         drawPath(arrows[k], color)
                     }
-                    if (showPulse) {
-                        val p = if (stillRing) 0.5f else pulse.value
-                        val grow = ringGrow * p
-                        drawRoundRect(
-                            color = activeColor,
-                            topLeft = Offset(left[activeIndex] - grow, top[activeIndex] - grow),
-                            size = Size(boxW + 2f * grow, boxH + 2f * grow),
-                            cornerRadius = ringCorner,
-                            style = ringStroke,
-                            alpha = 0.65f * (1f - p) + 0.15f,
-                        )
-                    }
                     for (i in 0 until n) {
-                        val topLeft = Offset(left[i], top[i])
-                        drawRoundRect(surface, topLeft, boxSize, corner)
-                        when {
-                            i == activeIndex -> {
-                                drawRoundRect(activeFill, topLeft, boxSize, corner)
-                                drawRoundRect(activeColor, topLeft, boxSize, corner, style = bold)
-                                drawText(labels[i], color = BenchTokens.TextPrimary, topLeft = Offset(labelX[i], labelY[i]))
-                            }
-
-                            visited[i] -> {
-                                drawRoundRect(visitedStroke, topLeft, boxSize, corner, style = thin)
-                                drawCircle(visitedStroke, dotR, Offset(left[i] + boxW - dotR * 2.4f, top[i] + dotR * 2.4f))
-                                drawText(labels[i], color = BenchTokens.TextPrimary, topLeft = Offset(labelX[i], labelY[i]))
-                            }
-
-                            else -> {
-                                drawRoundRect(idleStroke, topLeft, boxSize, corner, style = thin)
-                                drawText(labels[i], color = idleText, topLeft = Offset(labelX[i], labelY[i]))
-                            }
-                        }
+                        drawRoundRect(pillFill, Offset(left[i], top[i]), sizes[i], corner)
+                        drawText(labels[i], color = if (visited[i]) litText else idleText, topLeft = Offset(labelX[i], labelY[i]))
+                    }
+                    drawCircle(if (finishLit) mint else idleText, dotR, finishDot)
+                    if (activeIndex >= 0) {
+                        // A crisp ring: the pulse only eases its opacity, never blurs or grows it.
+                        val alpha = if (pulseRing) 0.55f + 0.45f * (1f - pulse.value) else 1f
+                        drawRoundRect(ringColor, ringTopLeft, ringSize, ringCorner, style = ringStroke, alpha = alpha)
                     }
                 }
             },
@@ -320,8 +305,8 @@ private const val MIN_BOX_PX = 4f
 @Preview
 @Composable
 private fun StrategyGraphViewPreview() {
-    AppTheme(isDarkMode = true) {
-        Column(Modifier.background(BenchTokens.Surface).padding(8.dp)) {
+    CounterproofPreviewTheme {
+        Column(Modifier.background(CounterproofColors.bgSurface).padding(16.dp)) {
             StrategyGraphView(
                 activeNode = StrategyGraphNodes.RUN_TOOLS,
                 visitedNodes = setOf(StrategyGraphNodes.ASK_MODEL, StrategyGraphNodes.RUN_TOOLS, StrategyGraphNodes.RETURN_RESULTS),

@@ -8,17 +8,17 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,57 +26,67 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.counterproof.app.designsystem.components.ScreenWithToolbar
-import dev.counterproof.app.designsystem.generated.resources.UiRes
-import dev.counterproof.app.designsystem.generated.resources.ic_back
-import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.domain.model.AgentKind
 import dev.counterproof.app.domain.model.SessionOutcome
+import dev.counterproof.app.engine.debrief.AttemptGrade
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.debrief_ask_detective
-import dev.counterproof.app.generated.resources.debrief_bout
-import dev.counterproof.app.generated.resources.debrief_bout_vs
-import dev.counterproof.app.generated.resources.debrief_compare_equal
+import dev.counterproof.app.generated.resources.debrief_badge_skipped
 import dev.counterproof.app.generated.resources.debrief_compare_larger
-import dev.counterproof.app.generated.resources.debrief_compare_smaller
+import dev.counterproof.app.generated.resources.debrief_counterexample_overline
 import dev.counterproof.app.generated.resources.debrief_distill
 import dev.counterproof.app.generated.resources.debrief_efficiency
 import dev.counterproof.app.generated.resources.debrief_elements
 import dev.counterproof.app.generated.resources.debrief_grades
+import dev.counterproof.app.generated.resources.debrief_headline_found
+import dev.counterproof.app.generated.resources.debrief_headline_summary
 import dev.counterproof.app.generated.resources.debrief_loading
+import dev.counterproof.app.generated.resources.debrief_matches_optimal
 import dev.counterproof.app.generated.resources.debrief_minimal
 import dev.counterproof.app.generated.resources.debrief_next_case
 import dev.counterproof.app.generated.resources.debrief_no_efficiency
 import dev.counterproof.app.generated.resources.debrief_open_replay
-import dev.counterproof.app.generated.resources.debrief_outcome_abandoned
 import dev.counterproof.app.generated.resources.debrief_outcome_budget
 import dev.counterproof.app.generated.resources.debrief_outcome_open
-import dev.counterproof.app.generated.resources.debrief_outcome_witness
 import dev.counterproof.app.generated.resources.debrief_probe
 import dev.counterproof.app.generated.resources.debrief_probes
+import dev.counterproof.app.generated.resources.debrief_race_bot
+import dev.counterproof.app.generated.resources.debrief_rating_pill
 import dev.counterproof.app.generated.resources.debrief_reducible
 import dev.counterproof.app.generated.resources.debrief_reference_witness
 import dev.counterproof.app.generated.resources.debrief_resilience_change
-import dev.counterproof.app.generated.resources.debrief_rigor_change
-import dev.counterproof.app.generated.resources.debrief_rigor_delta
+import dev.counterproof.app.generated.resources.debrief_ruled_out
 import dev.counterproof.app.generated.resources.debrief_rulings
 import dev.counterproof.app.generated.resources.debrief_seal
 import dev.counterproof.app.generated.resources.debrief_sealing
+import dev.counterproof.app.generated.resources.debrief_smaller_than_reference
 import dev.counterproof.app.generated.resources.debrief_title
 import dev.counterproof.app.generated.resources.debrief_truth_hidden
+import dev.counterproof.app.generated.resources.debrief_try_close
 import dev.counterproof.app.generated.resources.debrief_unrated
-import dev.counterproof.app.generated.resources.debrief_your_witness
+import dev.counterproof.app.generated.resources.rating_provisional
 import dev.counterproof.app.generated.resources.rulings_matched_truth
 import dev.counterproof.app.generated.resources.rulings_missed_truth
-import dev.counterproof.app.presentation.components.bench.GradeChip
-import dev.counterproof.app.presentation.components.common.MonoText
+import dev.counterproof.app.generated.resources.solve_back
+import dev.counterproof.app.generated.resources.solve_bug_found
+import dev.counterproof.app.generated.resources.solve_par
+import dev.counterproof.app.presentation.components.bench.gradeLabel
+import dev.counterproof.app.presentation.components.rulings.optionName
+import dev.counterproof.app.presentation.components.studio.MetaPill
+import dev.counterproof.app.presentation.components.studio.Overline
+import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
+import dev.counterproof.app.presentation.components.studio.StudioPushedScaffold
+import dev.counterproof.app.presentation.components.studio.TonalPillButton
 import dev.counterproof.app.presentation.navigation.AgentRunScreenRoute
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.navigation.BoutScreenRoute
@@ -86,8 +96,8 @@ import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
 import dev.counterproof.app.presentation.navigation.LocalNavigator
 import dev.counterproof.app.presentation.navigation.ReplayScreenRoute
 import dev.counterproof.app.presentation.navigation.rememberInspectorRouter
-import dev.counterproof.app.presentation.theme.BenchTokens
-import dev.counterproof.app.presentation.theme.MonoType
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
+import dev.counterproof.app.presentation.theme.CounterproofTypography
 import dev.counterproof.app.util.StoreDevice
 import dev.counterproof.app.util.StoreScreenshot
 import org.jetbrains.compose.resources.stringResource
@@ -179,7 +189,7 @@ internal fun rememberDebriefShell(
     return { event -> if (event == DebriefUiEvent.Back) back() else viewModel.onUiEvent(event) }
 }
 
-/** Pure overload for `@Preview`, store screenshots and headless UI tests. */
+/** Pure overload for `@Preview`, store screenshots and headless UI tests: `←` Results over [DebriefContent]. */
 @Composable
 fun DebriefScreen(
     uiState: DebriefUiState,
@@ -187,21 +197,28 @@ fun DebriefScreen(
     windowClass: AppWindowClass,
     modifier: Modifier = Modifier,
 ) {
-    ScreenWithToolbar(
+    StudioPushedScaffold(
+        title = stringResource(Res.string.debrief_title),
+        onBack = { onUiEvent(DebriefUiEvent.Back) },
+        backLabel = stringResource(Res.string.solve_back),
+        windowClass = windowClass,
         modifier = modifier,
-        title = uiState.caseTitle.ifEmpty { stringResource(Res.string.debrief_title) },
-        includeBottomInsets = true,
-        navigationIcon = UiRes.drawable.ic_back,
-        onNavigationIconClick = { onUiEvent(DebriefUiEvent.Back) },
     ) {
-        DebriefContent(uiState, onUiEvent, windowClass, Modifier.fillMaxSize().padding(horizontal = 12.dp))
+        val compact = windowClass == AppWindowClass.Compact
+        DebriefContent(
+            uiState,
+            onUiEvent,
+            windowClass,
+            Modifier.fillMaxSize().padding(horizontal = if (compact) 16.dp else 28.dp, vertical = if (compact) 12.dp else 20.dp),
+        )
     }
 }
 
 /**
- * The Debrief body: outcome, Rigor change and band, Efficiency, witnesses against the reference, Resilience, the
- * grade of every probe and the actions. Compact (and the narrow Inspector) is one scrolling column; Medium and
- * Expanded put the summary beside the grades.
+ * Results (North Star Frame 10): the `✓ Bug Found` badge and puzzle title, a celebratory serif headline, borderless
+ * stat pills (efficiency, rating change with its delta, par), the minimal counterexample card, the Votes and Tries
+ * breakdowns, and one warm-white `Next Puzzle` above a grid of tonal actions (only the ones this session earned).
+ * Compact (and the narrow sheet) is one scrolling column; Medium and Expanded put the breakdowns beside the summary.
  */
 @Composable
 fun DebriefContent(
@@ -212,235 +229,269 @@ fun DebriefContent(
 ) {
     if (uiState.loading || uiState.error != null) {
         Box(modifier.padding(vertical = 12.dp)) {
-            MonoText(uiState.error ?: stringResource(Res.string.debrief_loading), style = MonoType.caption)
+            Text(
+                uiState.error ?: stringResource(Res.string.debrief_loading),
+                style = CounterproofTypography.uiBody,
+                color = if (uiState.error != null) CounterproofColors.error else CounterproofColors.textSecondary,
+            )
         }
         return
     }
     when (windowClass) {
-        AppWindowClass.Compact -> Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Summary(uiState)
-            Rulings(uiState)
-            Grades(uiState)
+        AppWindowClass.Compact -> Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Summary(uiState, headlineSize = 26)
+            Votes(uiState)
+            Tries(uiState)
             Actions(uiState, onUiEvent)
         }
 
-        AppWindowClass.Medium, AppWindowClass.Expanded -> Row(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.weight(0.45f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Summary(uiState)
+        AppWindowClass.Medium, AppWindowClass.Expanded -> Row(modifier, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Column(Modifier.weight(0.5f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Summary(uiState, headlineSize = 28)
                 Actions(uiState, onUiEvent)
             }
-            Column(Modifier.weight(0.55f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Rulings(uiState)
-                Grades(uiState)
+            Column(Modifier.weight(0.5f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Votes(uiState)
+                Tries(uiState)
             }
         }
     }
 }
 
 @Composable
-private fun ColumnScope.Summary(state: DebriefUiState) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(state.caseTitle, style = MonoType.value.copy(color = BenchTokens.TextPrimary), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        val claim = state.claim?.name?.lowercase()?.replaceFirstChar { it.uppercase() }
-        val outcome = stringResource(
-            when {
-                !state.finished -> Res.string.debrief_outcome_open
-                state.outcome == SessionOutcome.WITNESS -> Res.string.debrief_outcome_witness
-                state.outcome == SessionOutcome.BUDGET -> Res.string.debrief_outcome_budget
-                else -> Res.string.debrief_outcome_abandoned
-            },
-        )
-        MonoText(listOfNotNull(claim, state.family.ifEmpty { null }, outcome).joinToString(" · "), style = MonoType.caption, maxLines = 1)
+private fun ColumnScope.Summary(state: DebriefUiState, headlineSize: Int) {
+    val found = state.finished && state.outcome == SessionOutcome.WITNESS
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        when {
+            found -> MetaPill("✓ " + stringResource(Res.string.solve_bug_found), fill = CounterproofColors.solvedTint, ink = CounterproofColors.solved)
+            !state.finished -> MetaPill(stringResource(Res.string.debrief_outcome_open))
+            state.outcome == SessionOutcome.BUDGET -> MetaPill(stringResource(Res.string.debrief_outcome_budget))
+            else -> MetaPill(stringResource(Res.string.debrief_badge_skipped))
+        }
+        Spacer(Modifier.weight(1f))
+        Text(state.caseTitle, style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-    RigorBlock(state)
-    EfficiencyBlock(state)
-    WitnessBlock(state)
+    Text(
+        if (found) stringResource(Res.string.debrief_headline_found, state.totalProbes.coerceAtLeast(state.attempts.size)) else stringResource(Res.string.debrief_headline_summary),
+        style = CounterproofTypography.displayHero.copy(fontSize = headlineSize.sp, lineHeight = (headlineSize + 4).sp),
+        color = CounterproofColors.textPrimary,
+    )
+    StatPills(state)
+    CounterexampleCard(state)
     if (state.resilienceBefore != null && state.resilienceAfter != null) {
-        MonoText(stringResource(Res.string.debrief_resilience_change, state.resilienceBefore, state.resilienceAfter), style = MonoType.caption)
+        Text(
+            stringResource(Res.string.debrief_resilience_change, state.resilienceBefore, state.resilienceAfter),
+            style = CounterproofTypography.uiCaption,
+            color = CounterproofColors.textMuted,
+        )
     }
 }
 
+/** `95% efficiency` · `Rating 1500 → 1562 +62` (+ `Provisional`) · `Par 6 tries`, all borderless on `bgElevated`. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RigorBlock(state: DebriefUiState) {
+private fun StatPills(state: DebriefUiState) {
     val before = state.ratingBefore
     val after = state.ratingAfter
-    Card(Modifier.semantics(mergeDescendants = true) { contentDescription = "Rigor change" }) {
-        if (before != null && after != null) {
-            Text(stringResource(Res.string.debrief_rigor_change, before.text, after.text), style = MonoType.value.copy(color = BenchTokens.TextPrimary))
-            val delta = state.rigorDelta ?: 0
-            val sign = if (delta >= 0) "+$delta" else "$delta"
-            MonoText(stringResource(Res.string.debrief_rigor_delta, sign, after.band), style = MonoType.caption)
-        } else {
-            MonoText(stringResource(Res.string.debrief_unrated), style = MonoType.caption)
-        }
-    }
-}
-
-@Composable
-private fun EfficiencyBlock(state: DebriefUiState) {
-    Card(Modifier.semantics(mergeDescendants = true) { contentDescription = "Efficiency" }) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val efficiency = state.efficiency
-        if (efficiency != null) {
-            Text(stringResource(Res.string.debrief_efficiency, efficiency), style = MonoType.value.copy(color = BenchTokens.TextPrimary))
-            MonoText(stringResource(Res.string.debrief_probes, state.validProbes, state.totalProbes, state.parProbes), style = MonoType.caption)
-        } else {
-            MonoText(stringResource(Res.string.debrief_no_efficiency), style = MonoType.caption)
+        Box(Modifier.semantics(mergeDescendants = true) { contentDescription = "Efficiency" }) {
+            if (efficiency != null) {
+                MetaPill(stringResource(Res.string.debrief_efficiency, efficiency), ink = CounterproofColors.textPrimary, height = 32.dp)
+            } else {
+                Text(stringResource(Res.string.debrief_no_efficiency), style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary)
+            }
         }
+        Box(Modifier.semantics(mergeDescendants = true) { contentDescription = "Rating change" }) {
+            if (before != null && after != null) {
+                val delta = state.rigorDelta ?: 0
+                Row(
+                    Modifier.height(32.dp).clip(CircleShape).background(CounterproofColors.bgElevated).padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(Res.string.debrief_rating_pill, before.rating, after.rating), style = CounterproofTypography.uiCaption, color = CounterproofColors.textPrimary, maxLines = 1)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (delta >= 0) "+$delta" else "−${-delta}",
+                        style = CounterproofTypography.uiLabel.copy(fontSize = 12.sp),
+                        color = if (delta >= 0) CounterproofColors.solved else CounterproofColors.closenessHot,
+                        maxLines = 1,
+                    )
+                }
+            } else {
+                Text(stringResource(Res.string.debrief_unrated), style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary)
+            }
+        }
+        if (after?.provisional == true) {
+            MetaPill(stringResource(Res.string.rating_provisional), fill = CounterproofColors.warningTint, ink = CounterproofColors.warning, height = 32.dp)
+        }
+        if (state.parProbes > 0) MetaPill(stringResource(Res.string.solve_par, state.parProbes), ink = CounterproofColors.textPrimary, height = 32.dp)
     }
-}
-
-@Composable
-private fun WitnessBlock(state: DebriefUiState) {
-    val mine = state.yourWitness ?: return
-    Card(Modifier.semantics(mergeDescendants = true) { contentDescription = "Witnesses" }) {
-        val minimal = if (state.yourWitnessMinimal) " · " + stringResource(Res.string.debrief_minimal) else ""
-        MonoText(
-            stringResource(Res.string.debrief_your_witness, mine) + " · " + stringResource(Res.string.debrief_elements, state.yourWitnessElements ?: 0) + minimal,
-            style = MonoType.value.copy(color = BenchTokens.TextPrimary),
-            maxLines = 2,
+    if (state.efficiency != null && state.totalProbes > 0) {
+        Text(
+            stringResource(Res.string.debrief_probes, state.validProbes, state.totalProbes, state.parProbes),
+            style = CounterproofTypography.uiCaption,
+            color = CounterproofColors.textMuted,
         )
-        state.referenceWitness?.let { ref ->
-            MonoText(
-                stringResource(Res.string.debrief_reference_witness, ref) + " · " + stringResource(Res.string.debrief_elements, state.referenceElements ?: 0),
-                style = MonoType.caption,
-                maxLines = 2,
-            )
+    }
+}
+
+/** The inset `bgRail` card: `MINIMAL COUNTEREXAMPLE`, the mint comparison badge and the literal in JetBrains Mono. */
+@Composable
+private fun CounterexampleCard(state: DebriefUiState) {
+    val mine = state.yourWitness ?: return
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(CounterproofColors.bgRail)
+            .semantics(mergeDescendants = true) { contentDescription = "Counterexample" }
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Overline(stringResource(Res.string.debrief_counterexample_overline), Modifier.weight(1f))
+            when (state.witnessComparison) {
+                WitnessComparison.Equal -> Text(stringResource(Res.string.debrief_matches_optimal), style = CounterproofTypography.uiLabel.copy(fontSize = 12.sp), color = CounterproofColors.solved)
+                WitnessComparison.Smaller -> Text(stringResource(Res.string.debrief_smaller_than_reference), style = CounterproofTypography.uiLabel.copy(fontSize = 12.sp), color = CounterproofColors.solved)
+                WitnessComparison.Larger -> Text(stringResource(Res.string.debrief_compare_larger), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
+                null -> Unit
+            }
         }
-        state.witnessComparison?.let { c ->
-            MonoText(
-                stringResource(
-                    when (c) {
-                        WitnessComparison.Smaller -> Res.string.debrief_compare_smaller
-                        WitnessComparison.Equal -> Res.string.debrief_compare_equal
-                        WitnessComparison.Larger -> Res.string.debrief_compare_larger
-                    },
-                ),
-                style = MonoType.caption,
-            )
+        Text(mine, style = CounterproofTypography.codeBodyDesktop, color = CounterproofColors.textPrimary)
+        val minimal = if (state.yourWitnessMinimal) " · " + stringResource(Res.string.debrief_minimal) else ""
+        Text(
+            stringResource(Res.string.debrief_elements, state.yourWitnessElements ?: 0) + minimal,
+            style = CounterproofTypography.uiCaption,
+            color = CounterproofColors.textMuted,
+        )
+        state.referenceWitness?.takeIf { state.witnessComparison == WitnessComparison.Larger }?.let { ref ->
+            Text(stringResource(Res.string.debrief_reference_witness, ref), style = CounterproofTypography.codeInline, color = CounterproofColors.textSecondary)
         }
     }
 }
 
+/** Every committed try: `Try N`, its plain-English grade, the input and how close it came. */
 @Composable
-private fun Grades(state: DebriefUiState) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        MonoText(stringResource(Res.string.debrief_grades), style = MonoType.caption)
+private fun Tries(state: DebriefUiState) {
+    if (state.attempts.isEmpty()) return
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Overline(stringResource(Res.string.debrief_grades))
         state.attempts.forEach { a ->
+            val grade = gradeLabel(a.grade)
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(BenchTokens.SurfaceRaised, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(CounterproofColors.bgSurface)
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
                     .semantics(mergeDescendants = true) {
-                        contentDescription = "Probe ${a.ordinal}"
-                        stateDescription = a.grade?.name ?: "ungraded"
+                        contentDescription = "Try ${a.ordinal}"
+                        stateDescription = grade
                     },
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MonoText(stringResource(Res.string.debrief_probe, a.ordinal), style = MonoType.caption, maxLines = 1)
-                GradeChip(a.grade)
-                Column(Modifier.weight(1f)) {
-                    MonoText(a.probeText, style = MonoType.value.copy(color = BenchTokens.TextPrimary), maxLines = 1)
+                Text(stringResource(Res.string.debrief_probe, a.ordinal), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 1)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(a.probeText, style = CounterproofTypography.codeInline, color = CounterproofColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val details = buildList {
-                        add("${(a.proximity * 100).roundToInt()}%")
-                        a.reducibleBy?.let { add(reducibleText(it)) }
+                        add(stringResource(Res.string.debrief_try_close, (a.proximity * 100).roundToInt()))
+                        a.reducibleBy?.let { add(stringResource(Res.string.debrief_reducible, "${(it * 100).roundToInt()}%")) }
                     }
-                    MonoText(details.joinToString(" · "), style = MonoType.caption, maxLines = 1)
+                    Text(details.joinToString(" · "), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 1)
                 }
+                GradePill(a.grade, grade)
             }
         }
+    }
+}
+
+@Composable
+private fun GradePill(grade: AttemptGrade?, label: String) {
+    when {
+        grade?.isWitness == true -> MetaPill(label, fill = CounterproofColors.solvedTint, ink = CounterproofColors.solved)
+        grade == AttemptGrade.NearMiss -> MetaPill(label, fill = CounterproofColors.warningTint, ink = CounterproofColors.warning)
+        grade == AttemptGrade.OutOfContract -> MetaPill(label, fill = CounterproofColors.errorTint, ink = CounterproofColors.error)
+        else -> MetaPill(label)
     }
 }
 
 /**
- * Arbitrate sessions: each ruling with its representative, the vote, any guard flag and, once the case is closed and
- * only for cases with stored truth, whether it matched.
+ * Compare & Vote sessions: each vote with its representative input, the decision, any Auto-Check flag and, once the
+ * puzzle is solved and only for puzzles with an answer key, whether it matched.
  */
 @Composable
-private fun Rulings(state: DebriefUiState) {
+private fun Votes(state: DebriefUiState) {
     if (state.rulings.isEmpty()) return
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        MonoText(stringResource(Res.string.debrief_rulings, state.rulings.size), style = MonoType.caption)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Overline(stringResource(Res.string.debrief_rulings, state.rulings.size))
         state.rulings.forEachIndexed { i, r ->
             val truth = r.matchedTruth?.let { stringResource(if (it) Res.string.rulings_matched_truth else Res.string.rulings_missed_truth) }
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(BenchTokens.SurfaceRaised, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(CounterproofColors.bgSurface)
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
                     .semantics(mergeDescendants = true) {
-                        contentDescription = "Ruling ${i + 1}"
+                        contentDescription = "Vote ${i + 1}"
                         stateDescription = listOfNotNull(r.decision, truth).joinToString(" · ")
                     },
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                MonoText(r.representative, style = MonoType.value.copy(color = BenchTokens.TextPrimary), maxLines = 2)
-                MonoText(r.partition + " · " + r.decision + (if (r.struckLanes.isNotEmpty()) " · struck " + r.struckLanes.joinToString(", ") { "L$it" } else ""), style = MonoType.caption, maxLines = 2)
-                r.guardTexts.forEach { MonoText("⚠ $it", style = MonoType.caption.copy(color = BenchTokens.TextPrimary), maxLines = 1) }
-                truth?.let { MonoText(it, style = MonoType.caption.copy(color = BenchTokens.TextPrimary), maxLines = 1) }
+                Text(r.representative, style = CounterproofTypography.codeInline, color = CounterproofColors.textPrimary, maxLines = 2)
+                val ruledOut = if (r.struckLanes.isEmpty()) {
+                    ""
+                } else {
+                    " · " + stringResource(Res.string.debrief_ruled_out, r.struckLanes.map { optionName(it) }.joinToString(", "))
+                }
+                Text(r.decision + ruledOut, style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary, maxLines = 2)
+                r.guardTexts.forEach { Text("⚠ $it", style = CounterproofTypography.uiCaption, color = CounterproofColors.warning, maxLines = 2) }
+                truth?.let { Text(it, style = CounterproofTypography.uiCaption, color = if (r.matchedTruth == true) CounterproofColors.solved else CounterproofColors.error, maxLines = 1) }
             }
         }
-        if (!state.caseClosed) MonoText(stringResource(Res.string.debrief_truth_hidden), style = MonoType.caption, maxLines = 2)
+        if (!state.caseClosed) Text(stringResource(Res.string.debrief_truth_hidden), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
     }
 }
 
-@Composable
-private fun reducibleText(fraction: Float): String = stringResource(Res.string.debrief_reducible, "${(fraction * 100).roundToInt()}%")
-
-@OptIn(ExperimentalLayoutApi::class)
+/** One warm-white `Next Puzzle`, then the earned tonal actions two per row. */
 @Composable
 private fun Actions(state: DebriefUiState, onUiEvent: (DebriefUiEvent) -> Unit) {
-    val touch = Modifier.heightIn(min = BenchTokens.MinTouch)
-    state.message?.let { MonoText(it, style = MonoType.caption.copy(color = BenchTokens.TextPrimary)) }
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Button(
-            onClick = { onUiEvent(DebriefUiEvent.Seal) },
-            enabled = state.canSeal,
-            modifier = touch,
-            colors = ButtonDefaults.buttonColors(containerColor = BenchTokens.GaugeFill, contentColor = BenchTokens.Surface),
-        ) {
-            Text(stringResource(if (state.sealing) Res.string.debrief_sealing else Res.string.debrief_seal), style = MonoType.value, color = BenchTokens.Surface)
-        }
-        OutlinedButton(onClick = { onUiEvent(DebriefUiEvent.OpenReplay) }, enabled = state.canReplay, modifier = touch) {
-            Text(stringResource(Res.string.debrief_open_replay), style = MonoType.value, color = BenchTokens.TextPrimary)
-        }
-        OutlinedButton(onClick = { onUiEvent(DebriefUiEvent.NextCase) }, enabled = state.caseId != null, modifier = touch) {
-            Text(stringResource(Res.string.debrief_next_case), style = MonoType.value, color = BenchTokens.TextPrimary)
-        }
-        OutlinedButton(onClick = { onUiEvent(DebriefUiEvent.Distill) }, enabled = state.canDistill, modifier = touch) {
-            Text(stringResource(Res.string.debrief_distill), style = MonoType.value, color = BenchTokens.TextPrimary)
-        }
-        OutlinedButton(onClick = { onUiEvent(DebriefUiEvent.StartBout) }, enabled = state.canBout, modifier = touch) {
-            val label = state.boutOpponentName?.let { stringResource(Res.string.debrief_bout_vs, it) } ?: stringResource(Res.string.debrief_bout)
-            Text(label, style = MonoType.value, color = if (state.canBout) BenchTokens.TextPrimary else BenchTokens.TextMuted)
-        }
-        OutlinedButton(onClick = { onUiEvent(DebriefUiEvent.AskDetective) }, enabled = state.canAskDetective, modifier = touch) {
-            Text(
-                stringResource(Res.string.debrief_ask_detective),
-                style = MonoType.value,
-                color = if (state.canAskDetective) BenchTokens.TextPrimary else BenchTokens.TextMuted,
-            )
+    state.message?.let { Text(it, style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary) }
+    PrimaryPillButton(
+        text = stringResource(Res.string.debrief_next_case),
+        onClick = { onUiEvent(DebriefUiEvent.NextCase) },
+        enabled = state.caseId != null,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    val actions = buildList<Pair<String, DebriefUiEvent>> {
+        if (state.canAskDetective) add(stringResource(Res.string.debrief_ask_detective) to DebriefUiEvent.AskDetective)
+        if (state.witnessId != null) add(stringResource(if (state.sealing) Res.string.debrief_sealing else Res.string.debrief_seal) to DebriefUiEvent.Seal)
+        if (state.canReplay) add(stringResource(Res.string.debrief_open_replay) to DebriefUiEvent.OpenReplay)
+        if (state.canBout) add(stringResource(Res.string.debrief_race_bot) to DebriefUiEvent.StartBout)
+        if (state.isArbitrate || state.canDistill) add(stringResource(Res.string.debrief_distill) to DebriefUiEvent.Distill)
+    }
+    actions.chunked(2).forEach { row ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            row.forEach { (label, event) ->
+                TonalPillButton(
+                    text = label,
+                    onClick = { onUiEvent(event) },
+                    modifier = Modifier.weight(1f),
+                    enabled = event != DebriefUiEvent.Seal || state.canSeal,
+                    height = 40.dp,
+                )
+            }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
         }
     }
-}
-
-@Composable
-private fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(BenchTokens.SurfaceRaised, RoundedCornerShape(10.dp))
-            .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-        content = content,
-    )
 }
 
 @Preview
 @Composable
 private fun DebriefScreenCompactPreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         DebriefScreen(uiState = DebriefPreviewData.concluded, onUiEvent = {}, windowClass = AppWindowClass.Compact)
     }
 }
@@ -448,8 +499,16 @@ private fun DebriefScreenCompactPreview() {
 @Preview
 @Composable
 private fun DebriefScreenAbandonedPreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         DebriefScreen(uiState = DebriefPreviewData.abandoned, onUiEvent = {}, windowClass = AppWindowClass.Compact)
+    }
+}
+
+@Preview(widthDp = 1376, heightDp = 900)
+@Composable
+private fun DebriefScreenExpandedPreview() {
+    CounterproofPreviewTheme {
+        DebriefScreen(uiState = DebriefPreviewData.concluded, onUiEvent = {}, windowClass = AppWindowClass.Expanded)
     }
 }
 
@@ -457,7 +516,7 @@ private fun DebriefScreenAbandonedPreview() {
 @StoreScreenshot(device = StoreDevice.PIXEL_PHONE, locale = "en", tag = "04-debrief")
 @Composable
 private fun DebriefStoreScreenshot_Phone_en() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         DebriefScreen(uiState = DebriefPreviewData.concluded, onUiEvent = {}, windowClass = AppWindowClass.Compact)
     }
 }
@@ -466,7 +525,7 @@ private fun DebriefStoreScreenshot_Phone_en() {
 @StoreScreenshot(device = StoreDevice.ANDROID_TABLET_10, locale = "en", tag = "04-debrief")
 @Composable
 private fun DebriefStoreScreenshot_Tablet_en() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         DebriefScreen(uiState = DebriefPreviewData.concluded, onUiEvent = {}, windowClass = AppWindowClass.Expanded)
     }
 }

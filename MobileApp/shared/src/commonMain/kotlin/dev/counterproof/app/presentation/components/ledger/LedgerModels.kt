@@ -7,7 +7,8 @@ import kotlin.math.roundToInt
 data class RatingPointUi(val rating: Float, val deviation: Float)
 
 /**
- * A rating as the Ledger shows it: `1562?` while provisional (RD above 110), with its band label.
+ * A rating as Progress shows it: the bare number (never a trailing `?`); [provisional] (RD above 110) shows as a
+ * separate `Provisional` pill. [band] is kept for the accessibility state only.
  */
 data class RigorUi(
     val rating: Int = DEFAULT_RATING,
@@ -15,7 +16,7 @@ data class RigorUi(
     val provisional: Boolean = true,
     val band: String = DEFAULT_BAND,
 ) {
-    val text: String get() = if (provisional) "$rating?" else "$rating"
+    val text: String get() = "$rating"
 
     companion object {
         const val DEFAULT_RATING = 1500
@@ -39,16 +40,19 @@ data class FamilyTileUi(
     /** `won / played` in `0..1`; 0 when unplayed. */
     val winRate: Float get() = if (played <= 0) 0f else (won.toFloat() / played).coerceIn(0f, 1f)
 
-    /** "2 of 3 won · mean Efficiency 78", or "Not yet probed". */
+    /** "2 of 3 solved · 78% efficiency", or "Not started". */
     val stateText: String
         get() = if (!probed) {
             NOT_PROBED
         } else {
-            "$won of $played won" + (meanEfficiency?.let { " · mean Efficiency $it" } ?: "")
+            "$won of $played solved" + (meanEfficiency?.let { " · $it% efficiency" } ?: "")
         }
 
+    /** The mastery bar: mean efficiency in `0..1` (the win rate when no efficiency is known). */
+    val masteryFraction: Float get() = meanEfficiency?.let { (it / 100f).coerceIn(0f, 1f) } ?: winRate
+
     companion object {
-        const val NOT_PROBED = "Not yet probed"
+        const val NOT_PROBED = "Not started"
 
         fun meanOf(value: Double?): Int? = value?.takeIf { !it.isNaN() }?.roundToInt()
     }

@@ -42,9 +42,10 @@ object LedgerPreviewData {
             LedgerSessionUi("s3", "mean-empty", "Integer mean", ClaimKind.REFUTE, SessionOutcome.WITNESS, efficiency = 74, ratingBefore = 1611, ratingAfter = 1588),
         ),
         capsules = listOf(
-            LedgerCapsuleUi("cap1", "Longest increasing run", SealGlyphBits.of(HASH_RUN), CapsuleCardUi.formatHash(HASH_RUN), "Sealed on Android", CapsuleVerifyStatus.Verified),
-            LedgerCapsuleUi("cap2", "Integer mean", SealGlyphBits.of(HASH_MEAN), CapsuleCardUi.formatHash(HASH_MEAN), "Imported · sealed on Desktop JVM", CapsuleVerifyStatus.Idle),
+            LedgerCapsuleUi("cap1", "Longest increasing run", SealGlyphBits.of(HASH_RUN), CapsuleCardUi.formatHash(HASH_RUN), "Saved on Android", CapsuleVerifyStatus.Verified),
+            LedgerCapsuleUi("cap2", "Integer mean", SealGlyphBits.of(HASH_MEAN), CapsuleCardUi.formatHash(HASH_MEAN), "Imported · saved on Desktop JVM", CapsuleVerifyStatus.Idle),
         ),
+        suites = listOf(LedgerSuiteUi("suite1", "merge-intervals", "Merge intervals", obligationCount = 3, candidateCount = 4, uncoverableCount = 0)),
     )
 
     /** A first launch: no history, every family unplayed, nothing stored. */

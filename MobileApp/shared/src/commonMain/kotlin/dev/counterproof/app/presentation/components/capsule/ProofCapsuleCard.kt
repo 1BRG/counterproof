@@ -1,66 +1,90 @@
 package dev.counterproof.app.presentation.components.capsule
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.domain.model.CapsuleOriginKind
 import dev.counterproof.app.engine.casefile.LaneRole
 import dev.counterproof.app.generated.resources.Res
+import dev.counterproof.app.generated.resources.capsule_code_hidden
+import dev.counterproof.app.generated.resources.capsule_hash_line
 import dev.counterproof.app.generated.resources.capsule_hide_source
+import dev.counterproof.app.generated.resources.capsule_import_another_short
+import dev.counterproof.app.generated.resources.capsule_import_verifying
+import dev.counterproof.app.generated.resources.capsule_incompatible_badge
 import dev.counterproof.app.generated.resources.capsule_lane_steps
 import dev.counterproof.app.generated.resources.capsule_lanes
 import dev.counterproof.app.generated.resources.capsule_matches_other
+import dev.counterproof.app.generated.resources.capsule_mismatch_badge
 import dev.counterproof.app.generated.resources.capsule_mismatch_fallback
 import dev.counterproof.app.generated.resources.capsule_no_other
-import dev.counterproof.app.generated.resources.capsule_open_on_bench
+import dev.counterproof.app.generated.resources.capsule_open_puzzle
 import dev.counterproof.app.generated.resources.capsule_origin_bundled
 import dev.counterproof.app.generated.resources.capsule_origin_imported
 import dev.counterproof.app.generated.resources.capsule_origin_sealed
-import dev.counterproof.app.generated.resources.capsule_reseal
-import dev.counterproof.app.generated.resources.capsule_save
-import dev.counterproof.app.generated.resources.capsule_sealed_badge
-import dev.counterproof.app.generated.resources.capsule_share
+import dev.counterproof.app.generated.resources.capsule_row_origin
+import dev.counterproof.app.generated.resources.capsule_row_other
+import dev.counterproof.app.generated.resources.capsule_row_steps
+import dev.counterproof.app.generated.resources.capsule_row_this_device
+import dev.counterproof.app.generated.resources.capsule_save_file
+import dev.counterproof.app.generated.resources.capsule_share_token
 import dev.counterproof.app.generated.resources.capsule_show_source
-import dev.counterproof.app.generated.resources.capsule_unseal
+import dev.counterproof.app.generated.resources.capsule_steps_value
 import dev.counterproof.app.generated.resources.capsule_unverified
 import dev.counterproof.app.generated.resources.capsule_verified_here
+import dev.counterproof.app.generated.resources.capsule_verified_offline
 import dev.counterproof.app.generated.resources.capsule_verify
 import dev.counterproof.app.generated.resources.capsule_verifying
-import dev.counterproof.app.presentation.components.common.MonoText
+import dev.counterproof.app.generated.resources.code_source_description
+import dev.counterproof.app.generated.resources.solve_buggy_code
+import dev.counterproof.app.generated.resources.solve_expected
 import dev.counterproof.app.presentation.components.replay.groupDigits
-import dev.counterproof.app.presentation.theme.BenchTokens
-import dev.counterproof.app.presentation.theme.LaneColors
-import dev.counterproof.app.presentation.theme.MonoType
+import dev.counterproof.app.presentation.components.studio.CodeLineUi
+import dev.counterproof.app.presentation.components.studio.MetaPill
+import dev.counterproof.app.presentation.components.studio.Overline
+import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
+import dev.counterproof.app.presentation.components.studio.SyntaxCodeCard
+import dev.counterproof.app.presentation.components.studio.TonalPillButton
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
+import dev.counterproof.app.presentation.theme.CounterproofTypography
 import org.jetbrains.compose.resources.stringResource
 
+/** Test tags of the Proof Card. */
+object ProofCardTags {
+    /** The `Show code` / `Hide code` pill of code version [index]. */
+    fun codeToggle(index: Int): String = "proof_card_code_toggle_$index"
+}
+
 /**
- * The capsule card (blueprint Section 7.2): a 72 dp [SealGlyph] beside the title, the hash as `9C41-F0AA-12BE-77D3`,
- * the origin line, two result rows (this device; the other platform), the embedded lanes (a sealed lane's source stays
- * collapsed until **Unseal** is tapped) and the actions Verify, Share, Save .cproof and Open on Bench.
+ * The Proof Card (blueprint Section 7.2, North Star Frame 10): a centred 112 dp [SealGlyph] plate, the mint
+ * `✓ Verified Offline on This Device` badge (coral `Mismatch` when it did not reproduce), the serif title and the mono
+ * `cproof · 9C41-F0AA-12BE-77D3` hash; an inset `bgRail` summary (origin, steps, this device, other platform); the
+ * code versions with `Show code` / `Hide code`; one warm-white `Save .cproof File` and the tonal Share Token,
+ * Open Puzzle, Verify and Import Another actions. Engine sentences pass through [ProofText.clean].
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProofCapsuleCard(
     card: CapsuleCardUi,
@@ -70,63 +94,150 @@ fun ProofCapsuleCard(
     onOpenOnBench: () -> Unit,
     onToggleLane: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    onImportAnother: (() -> Unit)? = null,
 ) {
     Column(
         modifier
             .fillMaxWidth()
-            .background(BenchTokens.SurfaceRaised, RoundedCornerShape(12.dp))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .clip(RoundedCornerShape(16.dp))
+            .background(CounterproofColors.bgSurface)
+            .padding(horizontal = 24.dp, vertical = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            SealGlyph(card.glyph, card.verify, size = 72.dp)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(card.title, style = MonoType.value.copy(color = BenchTokens.TextPrimary), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                MonoText(card.hashText, style = MonoType.value.copy(color = LaneColors.of(card.glyph.hue)), modifier = Modifier.semantics { contentDescription = "Capsule hash" })
-                MonoText(originText(card), style = MonoType.caption, maxLines = 1)
-            }
-        }
+        SealGlyph(card.glyph, card.verify, size = 112.dp)
+        VerifyBadge(card.verify)
+        Text(
+            card.title,
+            style = CounterproofTypography.titleDesktop,
+            color = CounterproofColors.textPrimary,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            stringResource(Res.string.capsule_hash_line, card.hashText),
+            style = CounterproofTypography.codeInline,
+            color = CounterproofColors.textMuted,
+            modifier = Modifier.semantics { contentDescription = "Proof hash" },
+        )
 
-        StatusRow(
-            ok = card.verify == CapsuleVerifyStatus.Verified,
-            failed = card.verify == CapsuleVerifyStatus.Mismatch || card.verify == CapsuleVerifyStatus.Incompatible,
-            text = localCheckText(card),
-            description = "Local verification",
-        )
-        StatusRow(
-            ok = card.matchesOtherPlatform,
-            failed = false,
-            text = stringResource(if (card.matchesOtherPlatform) Res.string.capsule_matches_other else Res.string.capsule_no_other),
-            description = "Cross-platform verification",
-        )
-        card.note?.let { MonoText(it, style = MonoType.caption, maxLines = 3) }
+        SummaryBlock(card)
 
         if (card.lanes.isNotEmpty()) {
-            MonoText(stringResource(Res.string.capsule_lanes), style = MonoType.caption)
-            card.lanes.forEach { lane -> CapsuleLaneRow(lane, onToggle = { onToggleLane(lane.index) }) }
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Overline(stringResource(Res.string.capsule_lanes))
+                card.lanes.forEach { lane -> CodeVersionRow(lane, onToggle = { onToggleLane(lane.index) }) }
+            }
         }
 
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val touch = Modifier.heightIn(min = BenchTokens.MinTouch)
-            OutlinedButton(onClick = onVerify, enabled = card.verify != CapsuleVerifyStatus.Running, modifier = touch) {
-                ActionLabel(stringResource(Res.string.capsule_verify))
-            }
-            OutlinedButton(onClick = onShare, enabled = card.token.isNotEmpty(), modifier = touch) {
-                ActionLabel(stringResource(Res.string.capsule_share))
-            }
-            OutlinedButton(onClick = onSave, enabled = card.token.isNotEmpty(), modifier = touch) {
-                ActionLabel(stringResource(Res.string.capsule_save))
-            }
-            OutlinedButton(onClick = onOpenOnBench, enabled = card.caseId != null, modifier = touch) {
-                ActionLabel(stringResource(Res.string.capsule_open_on_bench))
+        Spacer(Modifier.height(4.dp))
+        PrimaryPillButton(
+            text = stringResource(Res.string.capsule_save_file),
+            onClick = onSave,
+            enabled = card.token.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TonalPillButton(stringResource(Res.string.capsule_share_token), onShare, Modifier.weight(1f), enabled = card.token.isNotEmpty())
+            TonalPillButton(stringResource(Res.string.capsule_open_puzzle), onOpenOnBench, Modifier.weight(1f), enabled = card.caseId != null)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TonalPillButton(
+                stringResource(Res.string.capsule_verify),
+                onVerify,
+                Modifier.weight(1f),
+                enabled = card.verify != CapsuleVerifyStatus.Running,
+                height = 40.dp,
+            )
+            if (onImportAnother != null) {
+                TonalPillButton(stringResource(Res.string.capsule_import_another_short), onImportAnother, Modifier.weight(1f), height = 40.dp)
             }
         }
     }
 }
 
+/** Mint `✓ Verified Offline on This Device`, coral `Mismatch` / `Incompatible`, or a quiet neutral pill. */
 @Composable
-private fun ActionLabel(text: String) {
-    Text(text, style = MonoType.value, color = BenchTokens.TextPrimary, maxLines = 1, softWrap = false)
+private fun VerifyBadge(status: CapsuleVerifyStatus) {
+    when (status) {
+        CapsuleVerifyStatus.Verified -> MetaPill(
+            "✓ " + stringResource(Res.string.capsule_verified_offline),
+            fill = CounterproofColors.solvedTint,
+            ink = CounterproofColors.solved,
+        )
+
+        CapsuleVerifyStatus.Mismatch -> MetaPill(stringResource(Res.string.capsule_mismatch_badge), fill = CounterproofColors.errorTint, ink = CounterproofColors.error)
+
+        CapsuleVerifyStatus.Incompatible -> MetaPill(stringResource(Res.string.capsule_incompatible_badge), fill = CounterproofColors.errorTint, ink = CounterproofColors.error)
+
+        CapsuleVerifyStatus.Running -> MetaPill(stringResource(Res.string.capsule_import_verifying))
+
+        CapsuleVerifyStatus.Idle -> MetaPill(stringResource(Res.string.capsule_unverified))
+    }
+}
+
+/** The inset `bgRail` block: origin, steps, this device's check and the other platform's. */
+@Composable
+private fun SummaryBlock(card: CapsuleCardUi) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(CounterproofColors.bgRail)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SummaryRow(stringResource(Res.string.capsule_row_origin), originText(card))
+        card.stepsTotal?.let { steps ->
+            SummaryRow(stringResource(Res.string.capsule_row_steps), stringResource(Res.string.capsule_steps_value, groupDigits(steps), card.laneCount), mono = true)
+        }
+        val local = localCheckText(card)
+        SummaryRow(
+            stringResource(Res.string.capsule_row_this_device),
+            local,
+            modifier = Modifier.semantics(mergeDescendants = true) {
+                contentDescription = "Local verification"
+                stateDescription = local
+            },
+            ink = when (card.verify) {
+                CapsuleVerifyStatus.Verified -> CounterproofColors.solved
+                CapsuleVerifyStatus.Mismatch, CapsuleVerifyStatus.Incompatible -> CounterproofColors.error
+                else -> CounterproofColors.textPrimary
+            },
+        )
+        val other = stringResource(if (card.matchesOtherPlatform) Res.string.capsule_matches_other else Res.string.capsule_no_other)
+        SummaryRow(
+            stringResource(Res.string.capsule_row_other),
+            other,
+            modifier = Modifier.semantics(mergeDescendants = true) {
+                contentDescription = "Cross-platform verification"
+                stateDescription = other
+            },
+        )
+        card.note?.let { note ->
+            Text(ProofText.clean(note), style = CounterproofTypography.codeInline, color = CounterproofColors.textSecondary, maxLines = 3)
+        }
+    }
+}
+
+@Composable
+private fun SummaryRow(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    mono: Boolean = false,
+    ink: androidx.compose.ui.graphics.Color = CounterproofColors.textPrimary,
+) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(label, style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, modifier = Modifier.width(104.dp), maxLines = 1)
+        Text(
+            value,
+            style = if (mono) CounterproofTypography.codeInline else CounterproofTypography.uiCaption,
+            color = ink,
+            modifier = Modifier.weight(1f),
+        )
+    }
 }
 
 @Composable
@@ -142,70 +253,64 @@ private fun originText(card: CapsuleCardUi): String {
 @Composable
 private fun localCheckText(card: CapsuleCardUi): String = when (card.verify) {
     CapsuleVerifyStatus.Verified -> stringResource(Res.string.capsule_verified_here, groupDigits(card.stepsTotal ?: 0L), card.laneCount)
+
     CapsuleVerifyStatus.Running -> stringResource(Res.string.capsule_verifying)
-    CapsuleVerifyStatus.Idle -> card.verifyDetail ?: stringResource(Res.string.capsule_unverified)
-    CapsuleVerifyStatus.Mismatch, CapsuleVerifyStatus.Incompatible -> card.verifyDetail ?: stringResource(Res.string.capsule_mismatch_fallback)
+
+    CapsuleVerifyStatus.Idle -> card.verifyDetail?.let(ProofText::clean) ?: stringResource(Res.string.capsule_unverified)
+
+    CapsuleVerifyStatus.Mismatch, CapsuleVerifyStatus.Incompatible ->
+        card.verifyDetail?.let(ProofText::clean) ?: stringResource(Res.string.capsule_mismatch_fallback)
 }
 
-/** One result row: a tick, a cross or a dash, then the sentence. Semantics carry the sentence as state. */
+/** `Buggy Code` / `Expected` / the version's own label. */
 @Composable
-private fun StatusRow(ok: Boolean, failed: Boolean, text: String, description: String) {
-    val (mark, color) = when {
-        ok -> "✓" to BenchTokens.TextPrimary
-        failed -> "✕" to BenchTokens.Signal
-        else -> "–" to BenchTokens.TextMuted
-    }
-    Row(
-        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
-            contentDescription = description
-            stateDescription = text
-        },
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        MonoText(mark, style = MonoType.value, color = color)
-        Text(text, style = MonoType.caption.copy(color = if (ok) BenchTokens.TextPrimary else BenchTokens.TextMuted), modifier = Modifier.weight(1f))
-    }
+internal fun codeVersionName(lane: CapsuleLaneUi): String = when (lane.role) {
+    LaneRole.SUSPECT -> stringResource(Res.string.solve_buggy_code)
+    LaneRole.REFERENCE -> stringResource(Res.string.solve_expected)
+    else -> ProofText.clean(lane.label)
 }
 
 @Composable
-private fun CapsuleLaneRow(lane: CapsuleLaneUi, onToggle: () -> Unit) {
-    val color = LaneColors.of(lane.index)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MonoText(lane.label, style = MonoType.value, color = color, maxLines = 1)
-            if (lane.sealed) MonoText(stringResource(Res.string.capsule_sealed_badge), style = MonoType.caption)
-            lane.steps?.let { MonoText(stringResource(Res.string.capsule_lane_steps, groupDigits(it)), style = MonoType.caption, maxLines = 1) }
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
-                if (lane.lines.isNotEmpty()) {
-                    val label = when {
-                        lane.sealed && lane.expanded -> Res.string.capsule_reseal
-                        lane.sealed -> Res.string.capsule_unseal
-                        lane.expanded -> Res.string.capsule_hide_source
-                        else -> Res.string.capsule_show_source
-                    }
-                    TextButton(onClick = onToggle, modifier = Modifier.heightIn(min = BenchTokens.MinTouch)) {
-                        Text(stringResource(label), style = MonoType.caption, color = BenchTokens.TextPrimary, maxLines = 1)
-                    }
-                }
+private fun CodeVersionRow(lane: CapsuleLaneUi, onToggle: () -> Unit) {
+    val name = codeVersionName(lane)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(CounterproofColors.bgRail)
+                .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(name, style = CounterproofTypography.uiLabel, color = CounterproofColors.textPrimary, maxLines = 1)
+            lane.steps?.let {
+                Text(stringResource(Res.string.capsule_lane_steps, groupDigits(it)), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 1)
+            }
+            if (lane.sealed && !lane.expanded) {
+                Text(stringResource(Res.string.capsule_code_hidden), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 1)
+            }
+            Box(Modifier.weight(1f))
+            if (lane.lines.isNotEmpty()) {
+                TonalPillButton(
+                    text = stringResource(if (lane.expanded) Res.string.capsule_hide_source else Res.string.capsule_show_source),
+                    onClick = onToggle,
+                    modifier = Modifier.testTag(ProofCardTags.codeToggle(lane.index)),
+                    height = 36.dp,
+                )
             }
         }
         if (lane.expanded && lane.lines.isNotEmpty()) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(BenchTokens.Surface, RoundedCornerShape(6.dp))
-                    .horizontalScroll(rememberScrollState())
-                    .padding(8.dp)
-                    .semantics { contentDescription = "Lane ${lane.label} source" },
-            ) {
-                lane.lines.forEach { MonoText(it, style = MonoType.code, color = BenchTokens.TextPrimary, maxLines = 1) }
-            }
+            SyntaxCodeCard(
+                lines = lane.lines.mapIndexed { i, text -> CodeLineUi(i + 1, text) },
+                contentDescription = stringResource(Res.string.code_source_description, name),
+                modifier = Modifier.widthIn(max = 880.dp),
+            )
         }
     }
 }
 
-/** A verified two-lane capsule for previews. */
+/** A verified two-version proof for previews. */
 internal val PreviewCapsuleCard = CapsuleCardUi(
     id = "cap-1",
     title = "Longest increasing run",
@@ -224,21 +329,21 @@ internal val PreviewCapsuleCard = CapsuleCardUi(
     caseId = "longest-run",
 )
 
-@Preview
+@Preview(widthDp = 480, heightDp = 960)
 @Composable
 private fun ProofCapsuleCardPreview() {
-    AppTheme(isDarkMode = true) {
-        Column(Modifier.background(BenchTokens.Surface).padding(12.dp)) {
-            ProofCapsuleCard(PreviewCapsuleCard, {}, {}, {}, {}, {})
+    CounterproofPreviewTheme {
+        Column(Modifier.background(CounterproofColors.bgCanvas).padding(16.dp)) {
+            ProofCapsuleCard(PreviewCapsuleCard, {}, {}, {}, {}, {}, onImportAnother = {})
         }
     }
 }
 
-@Preview
+@Preview(widthDp = 480, heightDp = 960)
 @Composable
 private fun ProofCapsuleCardMismatchPreview() {
-    AppTheme(isDarkMode = true) {
-        Column(Modifier.background(BenchTokens.Surface).padding(12.dp)) {
+    CounterproofPreviewTheme {
+        Column(Modifier.background(CounterproofColors.bgCanvas).padding(16.dp)) {
             ProofCapsuleCard(
                 PreviewCapsuleCard.copy(
                     verify = CapsuleVerifyStatus.Mismatch,

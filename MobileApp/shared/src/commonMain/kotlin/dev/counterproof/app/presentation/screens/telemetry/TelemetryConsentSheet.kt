@@ -1,16 +1,14 @@
 package dev.counterproof.app.presentation.screens.telemetry
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -26,16 +24,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.telemetry_consent_accept
 import dev.counterproof.app.generated.resources.telemetry_consent_copy
 import dev.counterproof.app.generated.resources.telemetry_consent_decline
 import dev.counterproof.app.generated.resources.telemetry_consent_later
 import dev.counterproof.app.generated.resources.telemetry_consent_title
-import dev.counterproof.app.presentation.components.common.MonoText
-import dev.counterproof.app.presentation.theme.BenchTokens
-import dev.counterproof.app.presentation.theme.MonoType
+import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
+import dev.counterproof.app.presentation.components.studio.TonalPillButton
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
+import dev.counterproof.app.presentation.theme.CounterproofTypography
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -67,38 +66,46 @@ fun TelemetryConsentSheet(onUiEvent: (TelemetryConsentUiEvent) -> Unit) {
     ModalBottomSheet(
         onDismissRequest = { onUiEvent(TelemetryConsentUiEvent.Dismiss) },
         sheetState = sheetState,
-        containerColor = BenchTokens.Surface,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        containerColor = CounterproofColors.bgSurface,
+        tonalElevation = 0.dp,
     ) {
-        TelemetryConsentContent(onUiEvent, Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp))
+        TelemetryConsentContent(onUiEvent, Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp))
     }
 }
 
-/** The sheet's content (the verbatim consent text of blueprint Section 5.4 and its two buttons), for tests too. */
+/**
+ * The sheet's warm, matte content (the consent text of blueprint Section 5.4): a serif question, the plain copy, one
+ * warm-white `Record my sessions` and a tonal `Not now`. Also used by tests.
+ */
 @Composable
 fun TelemetryConsentContent(onUiEvent: (TelemetryConsentUiEvent) -> Unit, modifier: Modifier = Modifier) {
     val title = stringResource(Res.string.telemetry_consent_title)
-    Column(modifier.fillMaxWidth().semantics { contentDescription = title }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, style = MonoType.value.copy(color = BenchTokens.TextPrimary))
-        MonoText(stringResource(Res.string.telemetry_consent_copy), style = MonoType.code.copy(color = BenchTokens.TextPrimary))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = { onUiEvent(TelemetryConsentUiEvent.Accept) },
-                modifier = Modifier.heightIn(min = BenchTokens.MinTouch).testTag(TelemetryTags.CONSENT_ACCEPT),
-                colors = ButtonDefaults.buttonColors(containerColor = BenchTokens.Contract, contentColor = BenchTokens.Surface),
-            ) { Text(stringResource(Res.string.telemetry_consent_accept), style = MonoType.value) }
-            OutlinedButton(
-                onClick = { onUiEvent(TelemetryConsentUiEvent.Decline) },
-                modifier = Modifier.heightIn(min = BenchTokens.MinTouch).testTag(TelemetryTags.CONSENT_DECLINE),
-            ) { Text(stringResource(Res.string.telemetry_consent_decline), style = MonoType.value, color = BenchTokens.TextPrimary) }
+    Column(modifier.fillMaxWidth().semantics { contentDescription = title }, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(title, style = CounterproofTypography.titleDesktop, color = CounterproofColors.textPrimary)
+        Text(stringResource(Res.string.telemetry_consent_copy), style = CounterproofTypography.bodySpecDesktop, color = CounterproofColors.textSecondary)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PrimaryPillButton(
+                stringResource(Res.string.telemetry_consent_accept),
+                { onUiEvent(TelemetryConsentUiEvent.Accept) },
+                Modifier.testTag(TelemetryTags.CONSENT_ACCEPT),
+            )
+            TonalPillButton(
+                stringResource(Res.string.telemetry_consent_decline),
+                { onUiEvent(TelemetryConsentUiEvent.Decline) },
+                Modifier.testTag(TelemetryTags.CONSENT_DECLINE),
+            )
         }
-        MonoText(stringResource(Res.string.telemetry_consent_later), style = MonoType.caption)
+        Text(stringResource(Res.string.telemetry_consent_later), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
     }
 }
 
 @Preview
 @Composable
 private fun TelemetryConsentContentPreview() {
-    AppTheme(isDarkMode = true) {
-        TelemetryConsentContent(onUiEvent = {})
+    CounterproofPreviewTheme {
+        Column(Modifier.background(CounterproofColors.bgSurface).padding(24.dp)) {
+            TelemetryConsentContent(onUiEvent = {})
+        }
     }
 }

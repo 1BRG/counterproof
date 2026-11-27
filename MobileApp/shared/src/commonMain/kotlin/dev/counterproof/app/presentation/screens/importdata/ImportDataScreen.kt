@@ -4,17 +4,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,6 +24,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -37,11 +39,13 @@ import dev.counterproof.app.data.corpus.CaseImportLine
 import dev.counterproof.app.data.telemetry.ImportFileInput
 import dev.counterproof.app.data.telemetry.TelemetryExporter
 import dev.counterproof.app.data.telemetry.TelemetryImportFileResult
-import dev.counterproof.app.designsystem.components.ScreenWithToolbar
-import dev.counterproof.app.designsystem.generated.resources.UiRes
-import dev.counterproof.app.designsystem.generated.resources.ic_back
-import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.generated.resources.Res
+import dev.counterproof.app.generated.resources.import_badge_done
+import dev.counterproof.app.generated.resources.import_badge_failed
+import dev.counterproof.app.generated.resources.import_badge_working
+import dev.counterproof.app.generated.resources.import_case_line_ok
+import dev.counterproof.app.generated.resources.import_case_line_rejected
 import dev.counterproof.app.generated.resources.import_cases_empty
 import dev.counterproof.app.generated.resources.import_cases_hint
 import dev.counterproof.app.generated.resources.import_cases_pick
@@ -64,12 +68,17 @@ import dev.counterproof.app.generated.resources.import_telemetry_pick
 import dev.counterproof.app.generated.resources.import_telemetry_title
 import dev.counterproof.app.generated.resources.import_telemetry_totals
 import dev.counterproof.app.generated.resources.import_telemetry_working
+import dev.counterproof.app.generated.resources.solve_back
 import dev.counterproof.app.generated.resources.title_screen_import_data
-import dev.counterproof.app.presentation.components.common.MonoText
+import dev.counterproof.app.presentation.components.capsule.ProofText
+import dev.counterproof.app.presentation.components.studio.MetaPill
+import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
+import dev.counterproof.app.presentation.components.studio.StudioPushedScaffold
+import dev.counterproof.app.presentation.components.studio.TonalPillButton
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.navigation.LocalAppWindowClass
-import dev.counterproof.app.presentation.theme.BenchTokens
-import dev.counterproof.app.presentation.theme.MonoType
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
+import dev.counterproof.app.presentation.theme.CounterproofTypography
 import dev.counterproof.app.root.AppGlobalUiState
 import dev.counterproof.app.util.UiMessage
 import io.github.vinceglb.filekit.PlatformFile
@@ -183,7 +192,11 @@ fun ImportDataScreen(
     )
 }
 
-/** Pure overload for `@Preview` and headless UI tests. */
+/**
+ * Pure overload for `@Preview` and headless UI tests: Import & Thesis Export on the North Star pushed scaffold, centred
+ * (max 960 dp) borderless cards (`Puzzle Dataset`, `Multi-Device Telemetry`, `Thesis CSV Summary`), each with a
+ * status badge; the CSV write is the one warm-white action.
+ */
 @Composable
 fun ImportDataScreen(
     uiState: ImportDataUiState,
@@ -191,31 +204,32 @@ fun ImportDataScreen(
     windowClass: AppWindowClass,
     modifier: Modifier = Modifier,
 ) {
-    ScreenWithToolbar(
-        modifier = modifier,
+    val compact = windowClass == AppWindowClass.Compact
+    StudioPushedScaffold(
         title = stringResource(Res.string.title_screen_import_data),
-        includeBottomInsets = true,
-        navigationIcon = UiRes.drawable.ic_back,
-        onNavigationIconClick = { onUiEvent(ImportDataUiEvent.Back) },
+        onBack = { onUiEvent(ImportDataUiEvent.Back) },
+        backLabel = stringResource(Res.string.solve_back),
+        windowClass = windowClass,
+        modifier = modifier,
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            val width = if (windowClass == AppWindowClass.Compact) Modifier.fillMaxWidth() else Modifier.widthIn(max = 1200.dp)
+            val width = if (compact) Modifier.fillMaxWidth() else Modifier.widthIn(max = 960.dp)
             Column(
-                width.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                width.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (compact) 16.dp else 28.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 when {
                     !uiState.isDesktop -> DesktopOnlyCard()
 
-                    windowClass == AppWindowClass.Compact -> {
+                    compact -> {
                         CasesCard(uiState, onUiEvent)
                         TelemetryCard(uiState, onUiEvent)
                         SummaryCard(uiState, onUiEvent)
                     }
 
-                    else -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    else -> Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Column(Modifier.weight(1f)) { CasesCard(uiState, onUiEvent) }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             TelemetryCard(uiState, onUiEvent)
                             SummaryCard(uiState, onUiEvent)
                         }
@@ -226,36 +240,43 @@ fun ImportDataScreen(
     }
 }
 
+private enum class Badge { None, Working, Done, Failed }
+
 @Composable
-private fun Card(title: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+private fun Card(title: String, modifier: Modifier = Modifier, badge: Badge = Badge.None, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier
             .fillMaxWidth()
-            .background(BenchTokens.SurfaceRaised, RoundedCornerShape(12.dp))
-            .padding(12.dp)
-            .semantics { contentDescription = title },
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .clip(RoundedCornerShape(16.dp))
+            .background(CounterproofColors.bgSurface)
+            .semantics { contentDescription = title }
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(title, style = MonoType.value.copy(color = BenchTokens.TextPrimary))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = CounterproofTypography.titleCard, color = CounterproofColors.textPrimary, modifier = Modifier.weight(1f))
+            when (badge) {
+                Badge.None -> Unit
+                Badge.Working -> MetaPill(stringResource(Res.string.import_badge_working), fill = CounterproofColors.buggyTint, ink = CounterproofColors.buggyAccent)
+                Badge.Done -> MetaPill("✓ " + stringResource(Res.string.import_badge_done), fill = CounterproofColors.solvedTint, ink = CounterproofColors.solved)
+                Badge.Failed -> MetaPill(stringResource(Res.string.import_badge_failed), fill = CounterproofColors.errorTint, ink = CounterproofColors.error)
+            }
+        }
         content()
     }
 }
 
 @Composable
-private fun ActionButton(text: String, tag: String, enabled: Boolean, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.heightIn(min = BenchTokens.MinTouch).testTag(tag),
-        colors = ButtonDefaults.buttonColors(containerColor = BenchTokens.Contract, contentColor = BenchTokens.Surface),
-    ) { Text(text, style = MonoType.value) }
+private fun Hint(text: String) {
+    Text(text, style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
 }
 
 @Composable
-private fun Status(text: String, tag: String, color: Color = BenchTokens.TextPrimary) {
-    MonoText(
+private fun Status(text: String, tag: String, color: Color = CounterproofColors.textPrimary) {
+    Text(
         text,
-        style = MonoType.value.copy(color = color),
+        style = CounterproofTypography.uiBody,
+        color = color,
         modifier = Modifier.testTag(tag).semantics { liveRegion = LiveRegionMode.Polite },
     )
 }
@@ -263,30 +284,42 @@ private fun Status(text: String, tag: String, color: Color = BenchTokens.TextPri
 @Composable
 private fun DesktopOnlyCard() {
     Card(stringResource(Res.string.import_desktop_only_title), Modifier.testTag(ImportDataTags.DESKTOP_ONLY)) {
-        MonoText(stringResource(Res.string.import_desktop_only_body), style = MonoType.caption)
+        Hint(stringResource(Res.string.import_desktop_only_body))
     }
 }
 
 @Composable
 private fun CasesCard(state: ImportDataUiState, onUiEvent: (ImportDataUiEvent) -> Unit) {
-    Card(stringResource(Res.string.import_cases_title)) {
-        MonoText(stringResource(Res.string.import_cases_hint), style = MonoType.caption)
-        ActionButton(stringResource(Res.string.import_cases_pick), ImportDataTags.PICK_CASES, state.canAct) { onUiEvent(ImportDataUiEvent.PickCases) }
+    val badge = when (state.caseResult) {
+        CaseImportState.Idle -> Badge.None
+        CaseImportState.Working -> Badge.Working
+        is CaseImportState.Done -> Badge.Done
+        is CaseImportState.Failed -> Badge.Failed
+    }
+    Card(stringResource(Res.string.import_cases_title), badge = badge) {
+        Hint(stringResource(Res.string.import_cases_hint))
+        TonalPillButton(
+            stringResource(Res.string.import_cases_pick),
+            { onUiEvent(ImportDataUiEvent.PickCases) },
+            Modifier.testTag(ImportDataTags.PICK_CASES),
+            enabled = state.canAct,
+            height = 40.dp,
+        )
         when (val r = state.caseResult) {
             CaseImportState.Idle -> Unit
 
             CaseImportState.Working -> Status(stringResource(Res.string.import_cases_working), ImportDataTags.CASE_STATUS)
 
-            is CaseImportState.Failed -> Status(stringResource(Res.string.import_failed, r.reason), ImportDataTags.CASE_STATUS, BenchTokens.Signal)
+            is CaseImportState.Failed -> Status(stringResource(Res.string.import_failed, ProofText.clean(r.reason)), ImportDataTags.CASE_STATUS, CounterproofColors.error)
 
             is CaseImportState.Done -> {
                 Status(stringResource(Res.string.import_cases_summary, r.fileName, r.report.accepted, r.report.rejected), ImportDataTags.CASE_STATUS)
                 if (r.report.isEmpty) {
-                    MonoText(stringResource(Res.string.import_cases_empty), style = MonoType.caption)
+                    Hint(stringResource(Res.string.import_cases_empty))
                 } else {
                     Column(
                         Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         for (line in r.report.lines) CaseLineRow(line)
                     }
@@ -299,35 +332,48 @@ private fun CasesCard(state: ImportDataUiState, onUiEvent: (ImportDataUiEvent) -
 @Composable
 private fun CaseLineRow(line: CaseImportLine) {
     val text = if (line.accepted) {
-        "Line ${line.lineNumber} · ${line.caseId} · ${line.title.orEmpty()}"
+        stringResource(Res.string.import_case_line_ok, line.lineNumber, line.caseId.orEmpty(), line.title.orEmpty())
     } else {
-        "Line ${line.lineNumber} · rejected${line.caseId?.let { " ($it)" }.orEmpty()}: ${line.reason.orEmpty()}"
+        stringResource(Res.string.import_case_line_rejected, line.lineNumber, line.caseId?.let { " ($it)" }.orEmpty(), ProofText.clean(line.reason.orEmpty()))
     }
     Row(
         Modifier
             .fillMaxWidth()
-            .background(BenchTokens.Surface, RoundedCornerShape(8.dp))
-            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(CounterproofColors.bgRail)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag(ImportDataTags.caseLine(line.lineNumber))
             .semantics(mergeDescendants = true) { stateDescription = if (line.accepted) "Accepted" else "Rejected" },
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        MonoText(if (line.accepted) "✓" else "✗", style = MonoType.value.copy(color = if (line.accepted) BenchTokens.Contract else BenchTokens.Signal))
-        MonoText(text, style = MonoType.caption.copy(color = BenchTokens.TextPrimary))
+        Text(if (line.accepted) "✓" else "✗", style = CounterproofTypography.uiLabel, color = if (line.accepted) CounterproofColors.solved else CounterproofColors.error)
+        Text(text, style = CounterproofTypography.codeInline, color = CounterproofColors.textPrimary)
     }
 }
 
 @Composable
 private fun TelemetryCard(state: ImportDataUiState, onUiEvent: (ImportDataUiEvent) -> Unit) {
-    Card(stringResource(Res.string.import_telemetry_title)) {
-        MonoText(stringResource(Res.string.import_telemetry_hint), style = MonoType.caption)
-        ActionButton(stringResource(Res.string.import_telemetry_pick), ImportDataTags.PICK_TELEMETRY, state.canAct) { onUiEvent(ImportDataUiEvent.PickTelemetry) }
+    val badge = when (state.telemetryResult) {
+        TelemetryImportState.Idle -> Badge.None
+        TelemetryImportState.Working -> Badge.Working
+        is TelemetryImportState.Done -> Badge.Done
+        is TelemetryImportState.Failed -> Badge.Failed
+    }
+    Card(stringResource(Res.string.import_telemetry_title), badge = badge) {
+        Hint(stringResource(Res.string.import_telemetry_hint))
+        TonalPillButton(
+            stringResource(Res.string.import_telemetry_pick),
+            { onUiEvent(ImportDataUiEvent.PickTelemetry) },
+            Modifier.testTag(ImportDataTags.PICK_TELEMETRY),
+            enabled = state.canAct,
+            height = 40.dp,
+        )
         when (val r = state.telemetryResult) {
             TelemetryImportState.Idle -> Unit
 
             TelemetryImportState.Working -> Status(stringResource(Res.string.import_telemetry_working), ImportDataTags.TELEMETRY_STATUS)
 
-            is TelemetryImportState.Failed -> Status(stringResource(Res.string.import_failed, r.reason), ImportDataTags.TELEMETRY_STATUS, BenchTokens.Signal)
+            is TelemetryImportState.Failed -> Status(stringResource(Res.string.import_failed, r.reason), ImportDataTags.TELEMETRY_STATUS, CounterproofColors.error)
 
             is TelemetryImportState.Done -> {
                 Status(
@@ -345,40 +391,53 @@ private fun TelemetryFileRow(index: Int, file: TelemetryImportFileResult) {
     Column(
         Modifier
             .fillMaxWidth()
-            .background(BenchTokens.Surface, RoundedCornerShape(8.dp))
-            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(CounterproofColors.bgRail)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag(ImportDataTags.telemetryFile(index))
             .semantics(mergeDescendants = true) {},
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        MonoText(file.fileName, style = MonoType.value.copy(color = BenchTokens.TextPrimary), maxLines = 1)
-        MonoText(stringResource(Res.string.import_telemetry_counts, file.accepted, file.duplicates, file.rejected), style = MonoType.caption)
-        for (reason in file.firstReasons) MonoText(reason, style = MonoType.caption.copy(color = BenchTokens.Signal))
+        Text(file.fileName, style = CounterproofTypography.codeInline, color = CounterproofColors.textPrimary, maxLines = 1)
+        Text(stringResource(Res.string.import_telemetry_counts, file.accepted, file.duplicates, file.rejected), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
+        for (reason in file.firstReasons) Text(reason, style = CounterproofTypography.codeInline, color = CounterproofColors.error)
     }
 }
 
 @Composable
 private fun SummaryCard(state: ImportDataUiState, onUiEvent: (ImportDataUiEvent) -> Unit) {
-    Card(stringResource(Res.string.import_summary_title)) {
-        MonoText(stringResource(Res.string.import_summary_hint), style = MonoType.caption)
-        MonoText(stringResource(Res.string.import_summary_counts, state.ownEvents, state.importedEvents), style = MonoType.value.copy(color = BenchTokens.TextPrimary))
-        ActionButton(stringResource(Res.string.import_summary_write), ImportDataTags.WRITE_SUMMARY, state.canAct) { onUiEvent(ImportDataUiEvent.PickSummaryFolder) }
+    val badge = when (state.summaryState) {
+        SummaryState.Idle -> Badge.None
+        SummaryState.Working -> Badge.Working
+        is SummaryState.Written -> Badge.Done
+        is SummaryState.Failed -> Badge.Failed
+    }
+    Card(stringResource(Res.string.import_summary_title), badge = badge) {
+        Hint(stringResource(Res.string.import_summary_hint))
+        Text(stringResource(Res.string.import_summary_counts, state.ownEvents, state.importedEvents), style = CounterproofTypography.uiBody, color = CounterproofColors.textPrimary)
+        PrimaryPillButton(
+            stringResource(Res.string.import_summary_write),
+            { onUiEvent(ImportDataUiEvent.PickSummaryFolder) },
+            Modifier.testTag(ImportDataTags.WRITE_SUMMARY),
+            enabled = state.canAct,
+        )
         when (val s = state.summaryState) {
             SummaryState.Idle -> Unit
 
             SummaryState.Working -> Status(stringResource(Res.string.import_summary_working), ImportDataTags.SUMMARY_STATUS)
 
-            is SummaryState.Failed -> Status(stringResource(Res.string.import_failed, s.reason), ImportDataTags.SUMMARY_STATUS, BenchTokens.Signal)
+            is SummaryState.Failed -> Status(stringResource(Res.string.import_failed, s.reason), ImportDataTags.SUMMARY_STATUS, CounterproofColors.error)
 
             is SummaryState.Written -> {
                 Status(stringResource(Res.string.import_summary_written, s.folder), ImportDataTags.SUMMARY_STATUS)
                 for ((name, rows) in s.rowCounts) {
                     Row(
                         Modifier.fillMaxWidth().testTag(ImportDataTags.summaryFile(name)).semantics(mergeDescendants = true) {},
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        MonoText(name, style = MonoType.caption.copy(color = BenchTokens.TextPrimary))
-                        MonoText(stringResource(Res.string.import_summary_rows, rows), style = MonoType.caption)
+                        Text(name, style = CounterproofTypography.codeInline, color = CounterproofColors.textPrimary)
+                        Spacer(Modifier.width(8.dp).weight(1f))
+                        Text(stringResource(Res.string.import_summary_rows, rows), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
                     }
                 }
             }
@@ -386,18 +445,18 @@ private fun SummaryCard(state: ImportDataUiState, onUiEvent: (ImportDataUiEvent)
     }
 }
 
-@Preview
+@Preview(widthDp = 1024, heightDp = 900)
 @Composable
 private fun ImportDataScreenDonePreview() {
-    AppTheme(isDarkMode = true) {
-        ImportDataScreen(uiState = ImportDataPreviewData.done, onUiEvent = {}, windowClass = AppWindowClass.Compact)
+    CounterproofPreviewTheme {
+        ImportDataScreen(uiState = ImportDataPreviewData.done, onUiEvent = {}, windowClass = AppWindowClass.Expanded)
     }
 }
 
 @Preview
 @Composable
 private fun ImportDataScreenAndroidPreview() {
-    AppTheme(isDarkMode = true) {
+    CounterproofPreviewTheme {
         ImportDataScreen(uiState = ImportDataPreviewData.android, onUiEvent = {}, windowClass = AppWindowClass.Compact)
     }
 }

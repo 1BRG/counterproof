@@ -162,13 +162,13 @@ class LedgerViewModel(
             }
         }
 
-        /** "Sealed on Android", "Imported · sealed on Desktop JVM", "Bundled · sealed on Android". */
+        /** "Saved on Android", "Imported · saved on Desktop JVM", "Bundled · saved on Android". */
         fun originText(origin: CapsuleOriginKind, platform: String): String {
-            val sealedOn = "sealed on " + CapsuleCardUi.platformLabel(platform)
+            val savedOn = "saved on " + CapsuleCardUi.platformLabel(platform)
             return when (origin) {
-                CapsuleOriginKind.LOCAL -> sealedOn.replaceFirstChar { it.uppercase() }
-                CapsuleOriginKind.IMPORTED -> "Imported · $sealedOn"
-                CapsuleOriginKind.BUNDLED -> "Bundled · $sealedOn"
+                CapsuleOriginKind.LOCAL -> savedOn.replaceFirstChar { it.uppercase() }
+                CapsuleOriginKind.IMPORTED -> "Imported · $savedOn"
+                CapsuleOriginKind.BUNDLED -> "Bundled · $savedOn"
             }
         }
 

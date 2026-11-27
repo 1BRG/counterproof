@@ -4,37 +4,47 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.designsystem.theme.CounterproofColors
+import dev.counterproof.app.generated.resources.Res
+import dev.counterproof.app.generated.resources.family_tile_stat
+import dev.counterproof.app.generated.resources.family_tile_stat_plain
+import dev.counterproof.app.generated.resources.ledger_not_started
 import dev.counterproof.app.presentation.components.common.FaultFamilies
-import dev.counterproof.app.presentation.components.common.MonoText
-import dev.counterproof.app.presentation.theme.BenchTokens
-import dev.counterproof.app.presentation.theme.MonoType
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
+import dev.counterproof.app.presentation.theme.CounterproofTypography
+import org.jetbrains.compose.resources.stringResource
 
 /**
- * The Ledger's per-family breakdown (blueprint F5): one tile per fault family with its label, `won / played`, mean
- * Efficiency when there is one and a slim win-rate bar. Families never played are muted and read "Not yet probed", so
- * coverage gaps show at a glance.
+ * Progress's `BUG TYPE MASTERY` grid (blueprint F5): one borderless `bgSurface` tile per bug type with its label,
+ * `2/2 · 92% efficiency` and a slim 3 dp mastery bar (mint from 80%, blue from 50%, coral below) on the
+ * `closenessTrack`. Bug types never played read a quiet `Not started` and draw no bar.
  *
  * It lays tiles out in [columns] plain rows (not a lazy grid), so it can sit inside a scrolling column. Semantics: the
- * grid is "Fault family breakdown"; each tile has its label as description and [FamilyTileUi.stateText] as state.
+ * grid is "Bug type mastery"; each tile has its label as description and [FamilyTileUi.stateText] as state.
  */
 @Composable
 fun FamilyGrid(
@@ -46,68 +56,79 @@ fun FamilyGrid(
     Column(
         modifier
             .fillMaxWidth()
-            .semantics { contentDescription = "Fault family breakdown" },
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            .semantics { contentDescription = "Bug type mastery" },
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         families.chunked(perRow).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { tile -> FamilyTile(tile, Modifier.weight(1f)) }
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { tile -> FamilyTile(tile, Modifier.weight(1f).fillMaxHeight()) }
                 repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
 
+/** The mastery bar's colour for a fraction in `0..1`: mint from 80%, blue from 50%, coral below. */
+internal fun masteryColor(fraction: Float): Color = when {
+    fraction >= 0.8f -> CounterproofColors.solved
+    fraction >= 0.5f -> CounterproofColors.buggyAccent
+    else -> CounterproofColors.closenessHot
+}
+
 @Composable
 private fun FamilyTile(tile: FamilyTileUi, modifier: Modifier = Modifier) {
-    val fraction = tile.winRate
+    val fraction = tile.masteryFraction
     Column(
         modifier
-            .background(BenchTokens.SurfaceRaised, RoundedCornerShape(8.dp))
+            .heightIn(min = 76.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(CounterproofColors.bgSurface)
             .semantics(mergeDescendants = true) {
                 contentDescription = tile.label
                 stateDescription = tile.stateText
             }
-            .alpha(if (tile.probed) 1f else MUTED_ALPHA)
-            .padding(horizontal = 8.dp, vertical = 7.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        MonoText(tile.label, style = MonoType.value.copy(color = BenchTokens.TextPrimary), maxLines = 1)
+        Text(tile.label, style = CounterproofTypography.uiLabel, color = CounterproofColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (tile.probed) {
-            val efficiency = tile.meanEfficiency?.let { " · Eff $it" } ?: ""
-            MonoText("${tile.won} / ${tile.played} won$efficiency", style = MonoType.caption, maxLines = 1)
+            val stat = tile.meanEfficiency?.let { stringResource(Res.string.family_tile_stat, tile.won, tile.played, it) }
+                ?: stringResource(Res.string.family_tile_stat_plain, tile.won, tile.played)
+            Text(stat, style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier
+                    .padding(top = 8.dp)
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .drawWithCache {
+                        val radius = CornerRadius(size.height / 2f)
+                        val track = CounterproofColors.closenessTrack
+                        val fill = masteryColor(fraction)
+                        // A short sliver keeps a 0% bar visible as a coral tick.
+                        val fillSize = Size(maxOf(size.width * fraction, size.height * 2f), size.height)
+                        onDrawBehind {
+                            drawRoundRect(track, cornerRadius = radius)
+                            drawRoundRect(fill, Offset.Zero, fillSize, radius)
+                        }
+                    },
+            )
         } else {
-            MonoText(FamilyTileUi.NOT_PROBED, style = MonoType.caption, maxLines = 1)
+            Text(stringResource(Res.string.ledger_not_started), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 1)
         }
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(3.dp)
-                .drawWithCache {
-                    val radius = CornerRadius(size.height / 2f)
-                    val track = BenchTokens.GaugeTrack
-                    val fill = BenchTokens.GaugeFill
-                    val fillSize = Size(size.width * fraction, size.height)
-                    onDrawBehind {
-                        drawRoundRect(track, cornerRadius = radius)
-                        if (fraction > 0f) drawRoundRect(fill, Offset.Zero, fillSize, radius)
-                    }
-                },
-        )
     }
 }
-
-private const val MUTED_ALPHA = 0.5f
 
 @Preview
 @Composable
 private fun FamilyGridPreview() {
-    AppTheme(isDarkMode = true) {
-        Column(Modifier.background(BenchTokens.Surface).padding(8.dp)) {
+    CounterproofPreviewTheme {
+        Column(Modifier.background(CounterproofColors.bgCanvas).padding(16.dp)) {
             FamilyGrid(
                 FaultFamilies.canonical.mapIndexed { i, id ->
-                    if (i % 3 == 0) FamilyTileUi(id, FaultFamilies.label(id), played = 3, won = i % 4, meanEfficiency = 60 + i) else FamilyTileUi(id, FaultFamilies.label(id))
+                    if (i % 3 == 0) FamilyTileUi(id, FaultFamilies.label(id), played = 3, won = i % 4, meanEfficiency = 40 + i * 4) else FamilyTileUi(id, FaultFamilies.label(id))
                 },
+                columns = 3,
             )
         }
     }
