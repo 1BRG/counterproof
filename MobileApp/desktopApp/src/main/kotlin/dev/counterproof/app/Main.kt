@@ -1,6 +1,5 @@
 package dev.counterproof.app
 
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -9,10 +8,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.FrameWindowScope
-import androidx.compose.ui.window.MenuBar
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
@@ -37,7 +39,6 @@ import org.jetbrains.skia.Image
 import org.koin.mp.KoinPlatform
 import java.awt.Dimension
 import java.awt.FileDialog
-import java.awt.Frame
 import java.io.File
 import java.io.IOException
 
@@ -57,22 +58,33 @@ fun main() {
 
     application {
         // Blueprint Section 1.3: default 1440 by 900, minimum 1024 by 700, the title shows the open case.
-        // Opens maximized; un-maximizing restores the 1440 × 900 Desktop frame (never below 1024 × 700).
+        // Frameless (no white native title bar, no white Swing menu bar): the dark 34 dp DesktopChrome replaces both.
+        // Opens maximized to the monitor's work area; restoring gives the 1440 × 900 frame (never below 1024 × 700);
+        // F11 or the title bar button toggles edge-to-edge fullscreen.
         val windowState = rememberWindowState(placement = WindowPlacement.Maximized, size = DpSize(1440.dp, 900.dp))
+        val controller = remember(windowState) { DesktopWindowController(windowState) }
         val title by remember { windowTitle() }.collectAsState(APP_TITLE)
         Window(
             onCloseRequest = ::exitApplication,
             title = title,
             state = windowState,
             icon = appIcon,
+            undecorated = true,
+            onPreviewKeyEvent = { event ->
+                val isF11 = event.key == Key.F11
+                if (isF11 && event.type == KeyEventType.KeyDown) controller.toggleFullscreen()
+                isF11
+            },
         ) {
             LaunchedEffect(Unit) {
                 window.minimumSize = Dimension(1024, 700)
-                // Setting minimumSize can make Windows AWT drop the initial maximize; re-assert it once on frame 1.
-                window.extendedState = window.extendedState or Frame.MAXIMIZED_BOTH
+                controller.attach(window)
             }
-            FileMenu()
-            App(showLaunchAnimation = true)
+            val scope = rememberCoroutineScope()
+            val fileActions = remember { listOf(FileMenuAction("Import capsule…") { importCapsule(scope) }) }
+            DesktopChrome(controller = controller, title = title, fileActions = fileActions, onClose = ::exitApplication) {
+                App(showLaunchAnimation = true)
+            }
         }
     }
 }
@@ -102,16 +114,6 @@ private fun windowTitle(): Flow<String> {
 }
 
 /** File → Import capsule…: a `.cproof` file read as UTF-8 (at most 512 KB) goes to the shared [IncomingCapsuleBus]. */
-@Composable
-private fun FrameWindowScope.FileMenu() {
-    val scope = rememberCoroutineScope()
-    MenuBar {
-        Menu("File", mnemonic = 'F') {
-            Item("Import capsule…", mnemonic = 'I', onClick = { importCapsule(scope) })
-        }
-    }
-}
-
 private fun FrameWindowScope.importCapsule(scope: CoroutineScope) {
     val dialog = FileDialog(window, "Import capsule", FileDialog.LOAD).apply {
         file = "*.cproof" // the Windows dialog's filter; FilenameFilter covers macOS and Linux

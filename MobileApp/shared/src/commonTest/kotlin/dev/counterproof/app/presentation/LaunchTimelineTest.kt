@@ -1,8 +1,9 @@
 package dev.counterproof.app.presentation
 
 import dev.counterproof.app.presentation.components.brand.LaunchFormat
-import dev.counterproof.app.presentation.components.brand.LaunchGeometry
 import dev.counterproof.app.presentation.components.brand.LaunchTimeline
+import dev.counterproof.app.presentation.components.brand.SPEED_SCALE
+import dev.counterproof.app.presentation.components.brand.landHero
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -11,120 +12,174 @@ import kotlin.test.assertTrue
 class LaunchTimelineTest {
     private val formats = LaunchFormat.entries
 
-    /** The channels that only ever move forward (the hairline flashes and the overlay fades, so they are checked apart). */
-    private fun forwardChannels(timeline: LaunchTimeline): List<Pair<String, (Long) -> Float>> = listOf(
-        "dots" to timeline::dots,
-        "lockstep" to timeline::lockstep,
-        "arms" to timeline::arms,
-        "tailRetract" to timeline::tailRetract,
-        "slot" to timeline::slot,
-        "heroFade" to timeline::heroFade,
-        "blueWipe" to timeline::blueWipe,
-        "amberWipe" to timeline::amberWipe,
-        "settle" to timeline::settle,
-        "resolve" to timeline::resolve,
+    /** The tracks that only ever move forward (the coral hairline flashes and the overlay fades, so they are checked apart). */
+    private fun forwardTracks(timeline: LaunchTimeline): List<Pair<String, (Float) -> Float>> = listOf(
+        "dotScale" to timeline::dotScale,
+        "trimEnd" to timeline::trimEnd,
+        "trimStart" to timeline::trimStart,
+        "heroGlide" to timeline::heroGlide,
+        "cCrossfade" to timeline::cCrossfade,
+        "wordmarkClip" to timeline::wordmarkClip,
         "tagline" to timeline::tagline,
     )
 
     @Test
-    fun `every channel stays within 0 to 1 and forward channels never step back`() {
+    fun `every track stays within 0 to 1 and forward tracks never step back`() {
         for (format in formats) {
             val timeline = LaunchTimeline.of(format)
-            for ((name, channel) in forwardChannels(timeline)) {
-                var previous = channel(-50)
+            for ((name, track) in forwardTracks(timeline)) {
+                var previous = track(-50f)
                 assertEquals(0f, previous, "$format $name starts at 0")
-                var t = -50L
+                var t = -50f
                 while (t <= timeline.totalMs + 200) {
-                    val value = channel(t)
+                    val value = track(t)
                     assertTrue(value in 0f..1f, "$format $name at $t ms = $value")
                     assertTrue(value >= previous - EPSILON, "$format $name stepped back at $t ms: $previous → $value")
                     previous = value
-                    t++
+                    t += 1f
                 }
             }
-            var t = 0L
+            var t = 0f
             while (t <= timeline.totalMs + 200) {
-                assertTrue(timeline.hairline(t) in 0f..1f, "$format hairline at $t ms")
+                assertTrue(timeline.coral(t) in 0f..1f, "$format coral at $t ms")
                 assertTrue(timeline.overlayAlpha(t) in 0f..1f, "$format overlay alpha at $t ms")
-                if (t > 0) assertTrue(timeline.overlayAlpha(t) <= timeline.overlayAlpha(t - 1) + EPSILON, "$format overlay alpha rose at $t ms")
-                t++
+                assertTrue(timeline.overlayAlpha(t) <= timeline.overlayAlpha(t - 1f) + EPSILON, "$format overlay alpha rose at $t ms")
+                t += 1f
             }
         }
     }
 
     @Test
-    fun `desktop runs 1950 ms plus a 350 ms hold, then a quick fade`() {
+    fun `one speed knob paces everything at 1x`() {
+        assertEquals(1.0f, SPEED_SCALE, "ship at the spec's pace")
+        assertEquals(250, LaunchTimeline.WARM_UP_MS)
+    }
+
+    @Test
+    fun `desktop runs 3800 ms of motion, a 450 ms hold and a 300 ms fade, with the tagline`() {
         val timeline = LaunchTimeline.Expanded
-        assertEquals(1950, timeline.settledAt)
-        assertEquals(2300, timeline.holdEnd)
-        assertEquals(2300 + LaunchTimeline.FADE_OUT_MS, timeline.totalMs)
+        assertEquals(3800, timeline.settledAt)
+        assertEquals(4250, timeline.holdEnd)
+        assertEquals(4550, timeline.totalMs)
+        assertEquals(300, timeline.fadeOutMs)
         assertSettled(timeline)
-        assertEquals(1f, timeline.tagline(1950))
+        assertTrue(timeline.hasTagline)
+        assertEquals(1f, timeline.tagline(3800f))
+        assertEquals(0f, timeline.tagline(3549f))
     }
 
     @Test
-    fun `phone runs 1350 ms plus a 250 ms hold, with no tagline`() {
+    fun `phone runs 3200 ms of motion, a 350 ms hold and a 250 ms fade, with no tagline`() {
         val timeline = LaunchTimeline.Compact
-        assertEquals(1350, timeline.settledAt)
-        assertEquals(1600, timeline.holdEnd)
-        assertEquals(1600 + LaunchTimeline.FADE_OUT_MS, timeline.totalMs)
+        assertEquals(3200, timeline.settledAt)
+        assertEquals(3550, timeline.holdEnd)
+        assertEquals(3800, timeline.totalMs)
+        assertEquals(250, timeline.fadeOutMs)
         assertSettled(timeline)
-        for (t in 0L..timeline.totalMs) assertEquals(0f, timeline.tagline(t))
+        assertTrue(!timeline.hasTagline)
+        var t = 0f
+        while (t <= timeline.totalMs) {
+            assertEquals(0f, timeline.tagline(t))
+            t += 1f
+        }
     }
 
     @Test
-    fun `the split flashes the hairline and breaks the arms to 0_35`() {
-        val desktop = LaunchTimeline.Expanded
-        assertEquals(1f, desktop.hairline(700), "hairline holds between 630 and 770 ms")
-        assertEquals(0f, desktop.hairline(860))
-        assertEquals(LaunchTimeline.ARMS_AT_SPLIT, desktop.arms(850), 1e-4f)
-        assertEquals(0f, desktop.arms(549))
-
-        val phone = LaunchTimeline.Compact
-        assertEquals(1f, phone.hairline(480), "hairline holds between 440 and 540 ms")
-        assertEquals(LaunchTimeline.ARMS_AT_SPLIT, phone.arms(600), 1e-4f)
-    }
-
-    @Test
-    fun `amber trails blue and Ending B resolves only after amber lands`() {
+    fun `the split sits at 1150 ms on desktop and at 0_842 of that on the phone`() {
+        assertEquals(1150f, LaunchTimeline.Expanded.splitAt)
+        assertEquals(1150f * LaunchTimeline.PHONE_PACE, LaunchTimeline.Compact.splitAt, 2f)
         for (format in formats) {
             val timeline = LaunchTimeline.of(format)
-            var t = 0L
-            while (t <= timeline.totalMs) {
-                assertTrue(timeline.amberWipe(t) <= timeline.blueWipe(t) + EPSILON, "$format amber leads blue at $t ms")
-                if (timeline.amberWipe(t) < 1f) assertEquals(0f, timeline.resolve(t), "$format resolves before amber lands at $t ms")
-                t++
-            }
+            assertEquals(timeline.splitFraction, timeline.trimEnd(timeline.splitAt), 1e-5f, "$format tips reach the split point")
         }
     }
 
     @Test
-    fun `the hero C arms open on the right with terminals at 318 and 42 degrees`() {
+    fun `trimEnd glides through the split with matched velocity, never braking to a crawl`() {
         for (format in formats) {
-            val g = LaunchGeometry.of(format)
-            assertEquals(318f, normalise(g.blueArmStart + g.blueArmSweep), 1e-3f, "$format blue terminal")
-            assertEquals(42f, normalise(g.amberArmStart + g.amberArmSweep), 1e-3f, "$format amber terminal")
-            assertTrue(g.blueArmSweep > 0f && g.amberArmSweep < 0f, "$format blue sweeps up (clockwise), amber down")
-            assertTrue(abs(g.blueArmStart - 180f - ARM_HALF_ANGLE) < 0.3f, "$format blue meets the split ≈12° above 180°: ${g.blueArmStart}")
-            assertTrue(abs(180f - g.amberArmStart - ARM_HALF_ANGLE) < 0.3f, "$format amber meets the split ≈12° below 180°: ${g.amberArmStart}")
+            val timeline = LaunchTimeline.of(format)
+            val split = timeline.splitAt
+            val h = 1f
+            val before = (timeline.trimEnd(split) - timeline.trimEnd(split - h)) / h
+            val after = (timeline.trimEnd(split + h) - timeline.trimEnd(split)) / h
+            assertTrue(abs(before - after) <= 0.06f * after, "$format velocity jumps at the split: $before → $after")
+            assertEquals(timeline.splitVelocity, after, 0.06f * timeline.splitVelocity, "$format split velocity")
+
+            // At least a third of the runway's average speed: the tips are still clearly moving through the hairline.
+            val runwayAverage = timeline.splitFraction / (split - timeline.trimEndStart())
+            assertTrue(after >= runwayAverage / 3f, "$format crawls through the split: $after vs average $runwayAverage")
+
+            // And the coral hairline is lit as they cross.
+            assertEquals(1f, timeline.coral(split), "$format coral at the split")
         }
+    }
+
+    @Test
+    fun `trimStart stops exactly at the C spine, so the remaining arc is the hero C`() {
+        for (format in formats) {
+            val timeline = LaunchTimeline.of(format)
+            assertEquals(timeline.spineFraction, timeline.trimStart(timeline.totalMs.toFloat()), 1e-6f)
+            var t = 0f
+            while (t <= timeline.totalMs) {
+                assertTrue(timeline.trimStart(t) <= timeline.spineFraction + EPSILON, "$format trimStart passed the spine at $t")
+                assertTrue(timeline.trimStart(t) <= timeline.trimEnd(t) + EPSILON, "$format trim window inverted at $t")
+                t += 1f
+            }
+        }
+        assertEquals(0.8228f, LaunchTimeline.Expanded.spineFraction)
+        assertEquals(0.6291f, LaunchTimeline.Compact.spineFraction)
+    }
+
+    @Test
+    fun `the tail is still retracting while the arms finish drawing, and the glide waits for a near-complete C`() {
+        for (format in formats) {
+            val timeline = LaunchTimeline.of(format)
+            var overlap = false
+            var t = 0f
+            while (t <= timeline.totalMs) {
+                if (timeline.trimStart(t) > 0f && timeline.trimEnd(t) < 1f) overlap = true
+                if (timeline.heroGlide(t) > 0f) {
+                    assertEquals(1f, timeline.trimEnd(t), "$format glides before the arms are drawn at $t")
+                    assertTrue(timeline.trimStart(t) >= timeline.spineFraction * 0.99f, "$format glides with a tail at $t")
+                }
+                t += 1f
+            }
+            assertTrue(overlap, "$format retract and draw overlap (one continuous motion)")
+        }
+    }
+
+    @Test
+    fun `the hero C lands on the glyph ink box, edges and height matched`() {
+        // Desktop hero C ink box (596.4..819.2 × 320..580 about 720, 450) onto a 114.8 px glyph at x 243.6.
+        val landing = landHero(596.4f, 320f, 580f, 720f, 450f, glyphLeft = 243.6f, glyphTop = 372.9f, glyphBottom = 487.7f)
+        assertEquals(0.4415f, landing.scale, 1e-3f)
+        assertEquals(298.2f, landing.cx, 0.1f)
+        val landedLeft = landing.cx + (596.4f - 720f) * landing.scale
+        val landedTop = landing.cy + (320f - 450f) * landing.scale
+        val landedBottom = landing.cy + (580f - 450f) * landing.scale
+        assertEquals(243.6f, landedLeft, 1e-3f)
+        assertEquals(372.9f, landedTop, 1e-3f)
+        assertEquals(487.7f, landedBottom, 1e-3f)
+    }
+
+    private fun LaunchTimeline.trimEndStart(): Float {
+        var t = 0f
+        while (trimEnd(t) <= 0f) t += 1f
+        return t - 1f
     }
 
     private fun assertSettled(timeline: LaunchTimeline) {
-        val t = timeline.settledAt
-        for ((name, channel) in forwardChannels(timeline).filter { it.first !in setOf("tagline", "dots", "resolve") }) {
-            assertEquals(1f, channel(t), "$name done by ${timeline.settledAt} ms")
+        val t = timeline.settledAt.toFloat()
+        for ((name, track) in forwardTracks(timeline).filter { it.first != "tagline" && it.first != "trimStart" }) {
+            assertEquals(1f, track(t), 1e-5f, "$name done by $t ms")
         }
-        // Ending B's 150 ms resolve lands inside the hold (on the phone it is what the hold opens with).
-        assertEquals(1f, timeline.resolve(timeline.holdEnd), "resolved before the hold ends")
-        assertEquals(1f, timeline.overlayAlpha(timeline.holdEnd), "opaque through the hold")
-        assertEquals(0f, timeline.overlayAlpha(timeline.totalMs), "gone at the end")
+        assertEquals(timeline.spineFraction, timeline.trimStart(t), 1e-6f, "tail tucked in by $t ms")
+        assertEquals(0f, timeline.coral(t), "coral out by $t ms")
+        assertEquals(1f, timeline.overlayAlpha(timeline.holdEnd.toFloat()), "opaque through the hold")
+        assertEquals(0f, timeline.overlayAlpha(timeline.totalMs.toFloat()), "gone at the end")
     }
-
-    private fun normalise(degrees: Float): Float = ((degrees % 360f) + 360f) % 360f
 
     private companion object {
         const val EPSILON = 1e-5f
-        const val ARM_HALF_ANGLE = 12f
     }
 }
