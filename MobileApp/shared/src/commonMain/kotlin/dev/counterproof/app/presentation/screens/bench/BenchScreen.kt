@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -175,13 +176,20 @@ fun BenchScreen(
             onDismissRequest = { debriefSheet = null },
             sheetState = sheetState,
             containerColor = CounterproofColors.bgSurface,
+            // No sheet-level insets: Material's default pads the content by the status-bar inset left over after the
+            // sheet's offset, so a tall sheet dragged into the status-bar band changes its own height, which moves its
+            // Expanded anchor, which changes the offset again: a continuous bounce. The content clears the navigation
+            // bar itself, at the end of its scroll.
+            contentWindowInsets = { WindowInsets(0) },
         ) {
             val debrief = koinViewModel<DebriefViewModel>(key = "debrief:$sessionId", parameters = { parametersOf(sessionId) })
             DebriefPanel(
                 viewModel = debrief,
                 onClose = { debriefSheet = null },
                 windowClass = AppWindowClass.Compact,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp),
+                // A fixed 90 % height: one stable Expanded anchor well below the status bar (loading, results and
+                // drags never resize the sheet), and the column scrolls inside it.
+                modifier = Modifier.fillMaxWidth().fillMaxHeight(DEBRIEF_SHEET_HEIGHT).padding(horizontal = 16.dp).padding(bottom = 16.dp),
             )
         }
     }
@@ -428,3 +436,6 @@ private fun BenchReductionStoreScreenshot_Phone_en() {
         BenchScreen(uiState = BenchPreviewData.reduction, onUiEvent = {}, windowClass = AppWindowClass.Compact)
     }
 }
+
+/** The phone Results sheet's share of the window height (its single Expanded anchor sits at the remaining 10 %). */
+private const val DEBRIEF_SHEET_HEIGHT = 0.9f

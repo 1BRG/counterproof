@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -238,7 +239,12 @@ fun DebriefContent(
         return
     }
     when (windowClass) {
-        AppWindowClass.Compact -> Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // The scroll content ends above the navigation bar (zero where a host already consumed it: the pushed
+        // scaffold, the Bench's Inspector), so the phone sheet's last action never sits under it.
+        AppWindowClass.Compact -> Column(
+            modifier.verticalScroll(rememberScrollState()).navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
             Summary(uiState, headlineSize = 26)
             Votes(uiState)
             Tries(uiState)
