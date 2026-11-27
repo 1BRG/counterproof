@@ -31,3 +31,4 @@ CLAUDE.local.md
 *.db-shm
 *.db-wal
 *.jsonl
+/MobileApp/distribution/store_screenshots
