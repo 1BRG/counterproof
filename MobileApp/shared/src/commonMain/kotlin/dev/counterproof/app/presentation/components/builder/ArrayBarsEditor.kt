@@ -61,6 +61,7 @@ import dev.counterproof.app.generated.resources.builder_duplicate
 import dev.counterproof.app.generated.resources.builder_exact
 import dev.counterproof.app.generated.resources.builder_max
 import dev.counterproof.app.generated.resources.builder_min
+import dev.counterproof.app.presentation.audio.LocalStudioSound
 import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import dev.counterproof.app.presentation.theme.CounterproofTypography
 import kotlinx.coroutines.Job
@@ -158,6 +159,7 @@ fun ArrayBarsEditor(
     val tailStyle = CounterproofTypography.uiCaption.copy(color = CounterproofColors.textMuted)
     val addText = "+ " + stringResource(Res.string.builder_add_short)
     val haptics = LocalHapticFeedback.current
+    val sound = LocalStudioSound.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
@@ -276,7 +278,10 @@ fun ArrayBarsEditor(
                                                         if (snapped != snapTo) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
                                                     }
                                                     snapped = snapTo
-                                                    if (vs[index] != v) change(vs.toMutableList().also { it[index] = v })
+                                                    if (vs[index] != v) {
+                                                        change(vs.toMutableList().also { it[index] = v })
+                                                        sound.faderDetent(v)
+                                                    }
                                                 }
                                             } finally {
                                                 // Also when the gesture is cancelled (the editor turns read-only), so no
@@ -301,7 +306,10 @@ fun ArrayBarsEditor(
                                         c.consume()
                                         val step = if (c.scrollDelta.y < 0f) 1L else -1L
                                         val next = (vs[index] + step).coerceIn(lo, hi)
-                                        if (next != vs[index]) change(vs.toMutableList().also { it[index] = next })
+                                        if (next != vs[index]) {
+                                            change(vs.toMutableList().also { it[index] = next })
+                                            sound.faderDetent(next)
+                                        }
                                         wheelCommit?.cancel()
                                         wheelCommit = scope.launch {
                                             delay(WHEEL_COMMIT_DELAY_MS)

@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
@@ -58,7 +59,9 @@ import dev.counterproof.app.generated.resources.launch_overlay_description
 import dev.counterproof.app.generated.resources.launch_skip
 import dev.counterproof.app.generated.resources.launch_tagline
 import dev.counterproof.app.generated.resources.launch_wordmark
+import dev.counterproof.app.presentation.audio.LocalStudioSound
 import dev.counterproof.app.presentation.theme.CounterproofFonts
+import kotlinx.coroutines.flow.takeWhile
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.max
 import kotlin.math.min
@@ -152,6 +155,7 @@ private fun LaunchOverlayContent(format: LaunchFormat, reducedMotion: Boolean, o
     }
     val skip = { skipRequested = true }
     val focusRequester = remember { FocusRequester() }
+    val sound = LocalStudioSound.current
 
     LaunchedEffect(timeline) {
         val animationScale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
@@ -170,6 +174,24 @@ private fun LaunchOverlayContent(format: LaunchFormat, reducedMotion: Boolean, o
         val total = timeline.totalMs
         clock.animateTo(total.toFloat(), tween(durationMillis = total.toInt(), easing = LinearEasing))
         finish()
+    }
+    // Each audible beat fires as the clock crosses it (never during the warm-up, when the clock is still 0). A skip
+    // restarts this effect, which then silences whatever still rings and plays nothing more.
+    LaunchedEffect(timeline, skipRequested) {
+        if (skipRequested) {
+            sound.stopAll()
+            return@LaunchedEffect
+        }
+        val beats = timeline.beats
+        var next = 0
+        snapshotFlow { clock.value }.takeWhile { next < beats.size }.collect { t ->
+            if (t <= 0f) return@collect
+            while (next < beats.size && t >= beats[next].second) {
+                // A beat passed long ago (a stalled frame) is dropped rather than played late.
+                if (t - beats[next].second < STALE_BEAT_MS) sound.launchBeat(beats[next].first)
+                next++
+            }
+        }
     }
     LaunchedEffect(skipRequested) {
         if (!skipRequested) return@LaunchedEffect
@@ -405,6 +427,9 @@ private class LaunchFrame(
 }
 
 private const val SKIP_FADE_MS = 160
+
+/** A launch beat crossed more than this long ago (real ms) is skipped, not played late. */
+private const val STALE_BEAT_MS = 250f
 private val COMPACT_MAX_WIDTH = 600.dp
 
 /** The spec canvas is drawn at most this many px per logical px, so a 4K desktop does not get a billboard. */

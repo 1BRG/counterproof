@@ -106,8 +106,11 @@ import dev.counterproof.app.generated.resources.agent_run_variants_title
 import dev.counterproof.app.generated.resources.agent_run_verified_last
 import dev.counterproof.app.generated.resources.solve_back
 import dev.counterproof.app.generated.resources.title_screen_agent_run
+import dev.counterproof.app.presentation.audio.AiStage
+import dev.counterproof.app.presentation.audio.LocalStudioSound
 import dev.counterproof.app.presentation.components.agent.AgentTranscriptFormatter
 import dev.counterproof.app.presentation.components.agent.FoundryVariantCard
+import dev.counterproof.app.presentation.components.agent.StrategyGraphNodes
 import dev.counterproof.app.presentation.components.agent.StrategyGraphView
 import dev.counterproof.app.presentation.components.agent.ToolCallTone
 import dev.counterproof.app.presentation.components.studio.AccentCard
@@ -135,6 +138,9 @@ import io.github.vinceglb.filekit.dialogs.compose.rememberFileSaverLauncher
 import io.github.vinceglb.filekit.name
 import io.github.vinceglb.filekit.writeString
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -177,6 +183,13 @@ fun AgentRunScreen(
     val showBench by rememberUpdatedState(onShowBench)
     val scope = rememberCoroutineScope()
     var pendingJson by remember { mutableStateOf<String?>(null) }
+    val sound = LocalStudioSound.current
+    LaunchedEffect(viewModel, sound) {
+        // The node on screen when the run opens is not a transition: only later moves sound.
+        viewModel.uiState.map { it.activeNode }.distinctUntilChanged().drop(1).collect { node ->
+            aiStageOf(node)?.let(sound::aiTelemetry)
+        }
+    }
 
     val saver = rememberFileSaverLauncher(
         dialogSettings = FileKitDialogSettings.createDefault(),
@@ -924,4 +937,14 @@ private fun AgentRunStoreScreenshot_Tablet_en() {
     CounterproofPreviewTheme {
         AgentRunScreen(uiState = AgentRunPreviewData.verifiedReplay, onUiEvent = {}, windowClass = AppWindowClass.Expanded)
     }
+}
+
+/** The AI telemetry stage a strategy node sounds as; null for none. */
+internal fun aiStageOf(node: String?): AiStage? = when (node) {
+    StrategyGraphNodes.ASK_MODEL -> AiStage.Plan
+    StrategyGraphNodes.NUDGE -> AiStage.Probe
+    StrategyGraphNodes.RUN_TOOLS -> AiStage.Run
+    StrategyGraphNodes.RETURN_RESULTS -> AiStage.Shrink
+    StrategyGraphNodes.FINISH -> AiStage.Prove
+    else -> null
 }

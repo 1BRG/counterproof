@@ -24,6 +24,7 @@ import dev.counterproof.app.data.source.preferences.UserPreferences.Keys.KEY_RIG
 import dev.counterproof.app.data.source.preferences.UserPreferences.Keys.KEY_RIGOR_RATING
 import dev.counterproof.app.data.source.preferences.UserPreferences.Keys.KEY_RIGOR_VOLATILITY
 import dev.counterproof.app.data.source.preferences.UserPreferences.Keys.KEY_SESSION_SEED
+import dev.counterproof.app.data.source.preferences.UserPreferences.Keys.KEY_SOUND_EFFECTS
 import dev.counterproof.app.data.source.preferences.UserPreferences.Keys.KEY_TELEMETRY_OPT_IN
 import dev.counterproof.app.domain.model.AiProviderKind
 import dev.counterproof.app.domain.model.AiSettings
@@ -111,6 +112,7 @@ class SettingsRepository(
                 deidentify = prefs.getBoolean(KEY_AI_DEIDENTIFY, d.ai.deidentify),
             ),
             haptics = prefs.getBoolean(KEY_HAPTICS, d.haptics),
+            soundEffects = prefs.getBoolean(KEY_SOUND_EFFECTS, d.soundEffects),
             reduceMotion = prefs.getBoolean(KEY_REDUCE_MOTION, d.reduceMotion),
             fuzzWorkers = (prefs.getInt(KEY_FUZZ_WORKERS, d.fuzzWorkers) ?: d.fuzzWorkers).coerceAtLeast(0),
             sessionSeed = prefs.getLong(KEY_SESSION_SEED, d.sessionSeed) ?: d.sessionSeed,
@@ -153,6 +155,7 @@ class SettingsRepository(
         for ((kind, key) in API_KEY_KEYS) string(key) { it.ai.keyFor(kind) }
         bool(KEY_AI_DEIDENTIFY) { it.ai.deidentify }
         bool(KEY_HAPTICS) { it.haptics }
+        bool(KEY_SOUND_EFFECTS) { it.soundEffects }
         bool(KEY_REDUCE_MOTION) { it.reduceMotion }
         int(KEY_FUZZ_WORKERS) { it.fuzzWorkers }
         long(KEY_SESSION_SEED) { it.sessionSeed }

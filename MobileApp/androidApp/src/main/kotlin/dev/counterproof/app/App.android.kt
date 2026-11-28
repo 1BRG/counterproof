@@ -46,7 +46,7 @@ class AppActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { App(showLaunchAnimation = true) }
+        setContent { App(showLaunchAnimation = true, enableSound = true) }
         FileKit.init(this)
         // A recreated activity (rotation, process restore) must not import the launch intent's capsule again.
         if (savedInstanceState == null) forwardCapsule(intent)

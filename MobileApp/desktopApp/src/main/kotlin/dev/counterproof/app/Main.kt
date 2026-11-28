@@ -83,7 +83,7 @@ fun main() {
             val scope = rememberCoroutineScope()
             val fileActions = remember { listOf(FileMenuAction("Import capsule…") { importCapsule(scope) }) }
             DesktopChrome(controller = controller, title = title, fileActions = fileActions, onClose = ::exitApplication) {
-                App(showLaunchAnimation = true)
+                App(showLaunchAnimation = true, enableSound = true)
             }
         }
     }

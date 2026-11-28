@@ -74,6 +74,7 @@ import dev.counterproof.app.generated.resources.rulings_tab_tests
 import dev.counterproof.app.generated.resources.rulings_tab_votes
 import dev.counterproof.app.generated.resources.rulings_title
 import dev.counterproof.app.generated.resources.solve_back
+import dev.counterproof.app.presentation.audio.LocalStudioSound
 import dev.counterproof.app.presentation.components.common.LocalTextEntryGate
 import dev.counterproof.app.presentation.components.common.TextEntryGate
 import dev.counterproof.app.presentation.components.rulings.ClassList
@@ -133,10 +134,18 @@ internal fun rememberRulingsShell(viewModel: RulingsViewModel, onBack: () -> Uni
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val latest by rememberUpdatedState(state)
     val save = rememberSuiteSaver { name, error -> viewModel.onUiEvent(RulingsUiEvent.SuiteSaved(name, error)) }
+    val sound = LocalStudioSound.current
     return { event ->
         when (event) {
             RulingsUiEvent.Back -> back()
+
+            is RulingsUiEvent.Decide -> {
+                if (!latest.deciding) sound.rulingCommit(isSweepComplete = false)
+                viewModel.onUiEvent(event)
+            }
+
             RulingsUiEvent.SaveSuite -> latest.distill?.takeIf { it.hasSource }?.let { save(it.fileName, it.source) }
+
             else -> viewModel.onUiEvent(event)
         }
     }

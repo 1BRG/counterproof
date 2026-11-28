@@ -55,6 +55,7 @@ data class AppSettings(
     val participantId: String = "",
     val ai: AiSettings = AiSettings(),
     val haptics: Boolean = true,
+    val soundEffects: Boolean = true,
     val reduceMotion: Boolean = false,
     /** Worker override for fuzzing and sweeps; 0 = the platform default. */
     val fuzzWorkers: Int = 0,
