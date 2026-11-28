@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.dp
 import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.builder_brushes
+import dev.counterproof.app.presentation.audio.LocalStudioSound
+import dev.counterproof.app.presentation.audio.PresetShape
 import dev.counterproof.app.presentation.components.studio.PresetPill
 import dev.counterproof.app.presentation.screens.bench.BrushUi
 import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
@@ -39,6 +41,7 @@ fun BrushStrip(
 ) {
     if (brushes.isEmpty()) return
     val title = stringResource(Res.string.builder_brushes)
+    val sound = LocalStudioSound.current
     // A new set of presets (another input selected) starts flush left: no scroll offset carried over clips its first chip.
     val listState = remember(brushes.map { it.id }) { LazyListState() }
     LazyRow(
@@ -49,7 +52,14 @@ fun BrushStrip(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items(brushes, key = { it.id }) { brush ->
-            PresetPill(text = brush.label, onClick = { onBrush(brush.id) }, enabled = enabled)
+            PresetPill(
+                text = brush.label,
+                onClick = {
+                    sound.faderPreset(PresetShape.of(brush.id + " " + brush.label))
+                    onBrush(brush.id)
+                },
+                enabled = enabled,
+            )
         }
     }
 }

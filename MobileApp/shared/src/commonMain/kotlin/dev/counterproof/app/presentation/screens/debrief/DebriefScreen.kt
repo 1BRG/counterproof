@@ -84,6 +84,8 @@ import dev.counterproof.app.generated.resources.rulings_missed_truth
 import dev.counterproof.app.generated.resources.solve_back
 import dev.counterproof.app.generated.resources.solve_bug_found
 import dev.counterproof.app.generated.resources.solve_par
+import dev.counterproof.app.presentation.audio.LocalStudioSound
+import dev.counterproof.app.presentation.audio.StudioCue
 import dev.counterproof.app.presentation.components.bench.gradeLabel
 import dev.counterproof.app.presentation.components.rulings.optionName
 import dev.counterproof.app.presentation.components.studio.MetaPill
@@ -153,6 +155,16 @@ internal fun rememberDebriefShell(
     val back by rememberUpdatedState(onBack)
     val showBench by rememberUpdatedState(onShowBench)
     val leave by rememberUpdatedState(beforeNavigate)
+    val sound = LocalStudioSound.current
+    LaunchedEffect(viewModel, sound) {
+        viewModel.uiState.collect { s ->
+            val before = s.ratingBefore
+            val after = s.ratingAfter
+            if (!s.loading && s.finished && s.sessionId.isNotEmpty() && before != null && after != null) {
+                sound.playOnce("seal:${s.sessionId}", StudioCue.proofSeal(after.rating - before.rating))
+            }
+        }
+    }
     LaunchedEffect(viewModel, router) {
         viewModel.effects.collect { effect ->
             when (effect) {

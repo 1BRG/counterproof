@@ -2,6 +2,7 @@ package dev.counterproof.app.presentation.components.brand
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
+import dev.counterproof.app.presentation.audio.LaunchBeat
 import kotlin.math.roundToLong
 
 /**
@@ -93,6 +94,18 @@ class LaunchTimeline private constructor(
 
     /** The real-ms time at which the tips cross the split hairline. */
     val splitAt: Float get() = split * SPEED_SCALE
+
+    /**
+     * The audible beats on the motion clock (real ms), in order: the dots arm, the tips cross the split, the hero C is
+     * complete (its tails tucked in), and the word settles. The overlay fires each as the clock crosses it, so they stay
+     * locked to [SPEED_SCALE] and stop with a skip.
+     */
+    val beats: List<Pair<LaunchBeat, Long>> = listOf(
+        LaunchBeat.Armed to 0L,
+        LaunchBeat.Split to scaled(split),
+        LaunchBeat.HeroComplete to scaled(retract.end),
+        LaunchBeat.Settled to settledAt,
+    )
 
     /** Armed: the round start dots scale 0 → 1. */
     fun dotScale(t: Float): Float = dot.at(spec(t))

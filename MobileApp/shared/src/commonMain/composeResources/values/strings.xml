@@ -522,6 +522,8 @@
     <string name="settings_ollama_pick">Tap a model to use it</string>
     <string name="settings_haptics">Haptics</string>
     <string name="settings_haptics_hint">Checkpoint ticks and the Bug Found confirmation.</string>
+    <string name="settings_sound_effects">Sound effects</string>
+    <string name="settings_sound_effects_hint">Quiet tones for test runs, Bug Found, shrinking and sealing a proof.</string>
     <string name="settings_reduce_motion">Reduce motion</string>
     <string name="settings_reduce_motion_hint">Skip the replay animation and shorten the others.</string>
     <string name="settings_fuzz_workers">Search workers</string>

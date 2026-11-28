@@ -39,6 +39,7 @@ data class SettingsUiState(
     val deidentify: Boolean = true,
     val ollamaTest: OllamaTestState = OllamaTestState.Idle,
     val haptics: Boolean = true,
+    val soundEffects: Boolean = true,
     val reduceMotion: Boolean = false,
     /** 0 means the platform default, [defaultParallelism]. */
     val fuzzWorkers: Int = 0,
@@ -85,6 +86,8 @@ sealed interface SettingsUiEvent {
     data object TestOllamaConnection : SettingsUiEvent
 
     data class HapticsToggled(val enabled: Boolean) : SettingsUiEvent
+
+    data class SoundEffectsToggled(val enabled: Boolean) : SettingsUiEvent
 
     data class ReduceMotionToggled(val enabled: Boolean) : SettingsUiEvent
 

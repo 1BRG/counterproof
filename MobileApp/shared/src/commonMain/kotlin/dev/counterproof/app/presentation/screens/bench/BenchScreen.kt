@@ -44,6 +44,7 @@ import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.nav_back_to_puzzles
 import dev.counterproof.app.generated.resources.solve_back
 import dev.counterproof.app.generated.resources.solve_meta
+import dev.counterproof.app.presentation.audio.LocalStudioSound
 import dev.counterproof.app.presentation.components.common.BenchKeyAction
 import dev.counterproof.app.presentation.components.common.LocalTextEntryGate
 import dev.counterproof.app.presentation.components.common.TextEntryGate
@@ -130,6 +131,13 @@ fun BenchScreen(
                 is BenchEffect.Message -> AppGlobalUiState.showUiMessage(UiMessage.Message(effect.text))
             }
         }
+    }
+
+    // Sound cues follow the state (every value the flow delivers, not only the composed ones); see BenchSoundTracker.
+    val sound = LocalStudioSound.current
+    LaunchedEffect(viewModel, sound) {
+        val tracker = BenchSoundTracker()
+        viewModel.uiState.collect { state -> tracker.next(state).forEach(sound::play) }
     }
 
     val slots = remember(viewModel) {

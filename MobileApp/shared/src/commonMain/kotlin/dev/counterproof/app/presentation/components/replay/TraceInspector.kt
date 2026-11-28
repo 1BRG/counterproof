@@ -4,9 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.counterproof.app.presentation.audio.LocalStudioSound
 import dev.counterproof.app.presentation.components.bench.ExecutionLanes
 
 /**
@@ -29,6 +31,7 @@ fun TraceInspector(
         if (visibleLanes == null) trace.tracks else trace.tracks.filter { it.isFork || it.index in visibleLanes }
     }
     val playhead = rememberPlayhead(trace.playhead)
+    TraceDivergenceCue(trace)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ExecutionLanes(
             lanes = tracks,
@@ -61,4 +64,20 @@ fun TraceTimelineFor(trace: TraceUi, onAction: (TraceAction) -> Unit, modifier: 
         modifier = modifier,
         showSliceToggle = showSliceToggle,
     )
+}
+
+/**
+ * The divergence ping: plays once each time the playhead lands on the split's step (a jump, a seek or a step onto it),
+ * never for ordinary playback steps, and not when a trace opens already parked there.
+ */
+@Composable
+private fun TraceDivergenceCue(trace: TraceUi) {
+    val sound = LocalStudioSound.current
+    val splitStep = trace.split?.step
+    val atSplit = splitStep != null && trace.playhead == splitStep
+    val wasAtSplit = remember(splitStep) { booleanArrayOf(atSplit) }
+    SideEffect {
+        if (atSplit && !wasAtSplit[0]) sound.traceDivergence()
+        wasAtSplit[0] = atSplit
+    }
 }

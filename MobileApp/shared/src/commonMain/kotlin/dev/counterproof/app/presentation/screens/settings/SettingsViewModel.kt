@@ -82,6 +82,11 @@ class SettingsViewModel(
                 persist { it.copy(haptics = event.enabled) }
             }
 
+            is SettingsUiEvent.SoundEffectsToggled -> {
+                _uiState.update { it.copy(soundEffects = event.enabled) }
+                persist { it.copy(soundEffects = event.enabled) }
+            }
+
             is SettingsUiEvent.ReduceMotionToggled -> {
                 _uiState.update { it.copy(reduceMotion = event.enabled) }
                 persist { it.copy(reduceMotion = event.enabled) }
@@ -211,6 +216,7 @@ class SettingsViewModel(
                 deidentify = s.ai.deidentify,
                 ollamaTest = OllamaTestState.Idle,
                 haptics = s.haptics,
+                soundEffects = s.soundEffects,
                 reduceMotion = s.reduceMotion,
                 fuzzWorkers = s.fuzzWorkers.takeIf { w -> w in 0..MAX_FUZZ_WORKERS } ?: 0,
                 seedText = s.sessionSeed.toString(),

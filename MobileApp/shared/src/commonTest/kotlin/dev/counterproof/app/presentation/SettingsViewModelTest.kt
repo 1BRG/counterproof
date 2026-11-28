@@ -280,9 +280,12 @@ class SettingsViewModelTest {
 
         e.vm.onUiEvent(SettingsUiEvent.HapticsToggled(false))
         e.vm.onUiEvent(SettingsUiEvent.ReduceMotionToggled(true))
+        e.vm.onUiEvent(SettingsUiEvent.SoundEffectsToggled(false))
         advanceUntilIdle()
         assertFalse(e.settings.current().haptics)
         assertTrue(e.settings.current().reduceMotion)
+        assertFalse(e.settings.current().soundEffects)
+        assertFalse(e.state.soundEffects)
     }
 
     @Test

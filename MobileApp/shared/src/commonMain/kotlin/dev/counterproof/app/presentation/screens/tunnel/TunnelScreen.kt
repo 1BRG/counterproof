@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,6 +88,7 @@ import dev.counterproof.app.generated.resources.tunnel_stop
 import dev.counterproof.app.generated.resources.tunnel_title
 import dev.counterproof.app.generated.resources.tunnel_took_steps
 import dev.counterproof.app.generated.resources.tunnel_within_budget
+import dev.counterproof.app.presentation.audio.LocalStudioSound
 import dev.counterproof.app.presentation.components.studio.AccentCard
 import dev.counterproof.app.presentation.components.studio.MetaPill
 import dev.counterproof.app.presentation.components.studio.Overline
@@ -144,6 +146,18 @@ private fun rememberTunnelShell(viewModel: TunnelViewModel, onBack: () -> Unit, 
     val back by rememberUpdatedState(onBack)
     val openCapsule by rememberUpdatedState(onOpenCapsule)
     val message = viewModel.uiState.collectAsStateWithLifecycle().value.message
+    val sound = LocalStudioSound.current
+    val stopRequested = remember(viewModel) { booleanArrayOf(false) }
+    LaunchedEffect(viewModel, sound) {
+        var wasRunning = viewModel.uiState.value.running
+        viewModel.uiState.collect { s ->
+            if (wasRunning && !s.running) {
+                if (!stopRequested[0] && s.error == null && s.series.isNotEmpty()) sound.rulingCommit(isSweepComplete = true)
+                stopRequested[0] = false
+            }
+            wasRunning = s.running
+        }
+    }
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
@@ -160,7 +174,11 @@ private fun rememberTunnelShell(viewModel: TunnelViewModel, onBack: () -> Unit, 
     return { event ->
         when (event) {
             TunnelUiEvent.Back -> back()
-            else -> viewModel.onUiEvent(event)
+
+            else -> {
+                if (event == TunnelUiEvent.StopSweep) stopRequested[0] = true
+                viewModel.onUiEvent(event)
+            }
         }
     }
 }

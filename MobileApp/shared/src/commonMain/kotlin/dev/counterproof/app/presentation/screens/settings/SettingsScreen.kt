@@ -98,6 +98,8 @@ import dev.counterproof.app.generated.resources.settings_section_bench
 import dev.counterproof.app.generated.resources.settings_section_data
 import dev.counterproof.app.generated.resources.settings_seed
 import dev.counterproof.app.generated.resources.settings_seed_hint
+import dev.counterproof.app.generated.resources.settings_sound_effects
+import dev.counterproof.app.generated.resources.settings_sound_effects_hint
 import dev.counterproof.app.generated.resources.settings_test_connection
 import dev.counterproof.app.generated.resources.settings_testing
 import dev.counterproof.app.generated.resources.solve_back
@@ -446,6 +448,12 @@ private fun BenchSection(state: SettingsUiState, onUiEvent: (SettingsUiEvent) ->
             hint = stringResource(Res.string.settings_haptics_hint),
             checked = state.haptics,
             onChange = { onUiEvent(SettingsUiEvent.HapticsToggled(it)) },
+        )
+        SwitchRow(
+            title = stringResource(Res.string.settings_sound_effects),
+            hint = stringResource(Res.string.settings_sound_effects_hint),
+            checked = state.soundEffects,
+            onChange = { onUiEvent(SettingsUiEvent.SoundEffectsToggled(it)) },
         )
         SwitchRow(
             title = stringResource(Res.string.settings_reduce_motion),

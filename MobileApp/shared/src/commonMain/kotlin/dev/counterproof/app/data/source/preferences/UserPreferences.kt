@@ -33,6 +33,7 @@ interface UserPreferences {
 
         // Bench behaviour.
         const val KEY_HAPTICS = "KEY_HAPTICS"
+        const val KEY_SOUND_EFFECTS = "KEY_SOUND_EFFECTS"
         const val KEY_REDUCE_MOTION = "KEY_REDUCE_MOTION"
         const val KEY_FUZZ_WORKERS = "KEY_FUZZ_WORKERS"
         const val KEY_SESSION_SEED = "KEY_SESSION_SEED"
