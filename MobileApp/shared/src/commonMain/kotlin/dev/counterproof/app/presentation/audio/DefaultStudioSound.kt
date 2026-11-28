@@ -39,8 +39,8 @@ expect fun createPlatformStudioSound(): StudioSoundEngine
 
 /**
  * The polyphonic engine: up to [MAX_VOICES] voices mixed in small chunks on one audio coroutine ([dispatcher] must run
- * one task at a time) into a single lazily-opened [sink]. After [IDLE_CLOSE_MS] of silence the sink is closed: no
- * device is held, and no battery spent, between cues. [play] only checks the rate limit and posts the cue; rendering
+ * one task at a time) into a single lazily-opened [sink], which starts with [WAKE_SILENCE_MS] of silence. After
+ * [IDLE_CLOSE_MS] of silence the sink is closed: no device is held, and no battery spent, between sessions of cues. [play] only checks the rate limit and posts the cue; rendering
  * (memoized by [StudioSynth]) and mixing happen on the audio coroutine.
  */
 class DefaultStudioSound(
@@ -109,6 +109,7 @@ class DefaultStudioSound(
         val mixBuffer = FloatArray(CHUNK_FRAMES * StudioSynth.CHANNELS)
         val out = ShortArray(CHUNK_FRAMES * StudioSynth.CHANNELS)
         val idleChunks = StudioSynth.frames(IDLE_CLOSE_MS.toFloat()) / CHUNK_FRAMES
+        val wakeSilence = ShortArray(WAKE_FRAMES * StudioSynth.CHANNELS)
 
         fun handle(command: Command): Boolean = when (command) {
             is Command.Play -> {
@@ -135,6 +136,8 @@ class DefaultStudioSound(
                     continue
                 }
                 failures = 0
+                // A short run of silence first, so the DAC's wake-up never clips the first cue's attack.
+                sink.write(wakeSilence, WAKE_FRAMES)
                 var silent = 0
                 while (silent < idleChunks) {
                     currentCoroutineContext().ensureActive()
@@ -159,8 +162,13 @@ class DefaultStudioSound(
         /** ≈ 10.7 ms at 48 kHz. */
         const val CHUNK_FRAMES = 512
 
-        /** The sink closes after this much silence. */
-        const val IDLE_CLOSE_MS = 1_500
+        /** The sink closes after this much silence: long enough to bridge launch beats and back-to-back tries. */
+        const val IDLE_CLOSE_MS = 5_000
+
+        /** Silence written right after the sink opens (≈ 15 ms), before the first cue. */
+        const val WAKE_SILENCE_MS = 15
+
+        private val WAKE_FRAMES = StudioSynth.frames(WAKE_SILENCE_MS.toFloat())
 
         /** A device that fails to open this many times in a row is not tried again this process. */
         private const val MAX_OPEN_FAILURES = 3

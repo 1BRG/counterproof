@@ -165,9 +165,33 @@ class StudioSynthTest {
         assertTrue(sink.closes >= 1, "the sink stays open after idle")
         assertTrue(sink.peak > 0)
         assertTrue(sink.peak < (0.95f * Short.MAX_VALUE).toInt())
-        // ≥ 1.5 s of written frames: the cues plus the idle tail before closing.
-        assertTrue(sink.frames >= StudioSynth.frames(DefaultStudioSound.IDLE_CLOSE_MS.toFloat()))
+        // ≥ 5 s of written frames: the wake-up silence, the cues, then the idle tail before closing.
+        assertTrue(sink.frames >= StudioSynth.frames((DefaultStudioSound.WAKE_SILENCE_MS + DefaultStudioSound.IDLE_CLOSE_MS).toFloat()))
+        val wake = StudioSynth.frames(DefaultStudioSound.WAKE_SILENCE_MS.toFloat())
+        assertTrue((sink.firstSoundFrame ?: -1) >= wake, "the stream does not open with wake-up silence")
         engine.release()
+    }
+
+    @Test
+    fun `every voice has a soft onset and a full tail`() {
+        // The first millisecond of a cue stays quiet: the softest attack is 4 ms, so no cue starts with a digital click.
+        val early = StudioSynth.frames(1f)
+        for (cue in allCues) {
+            val pcm = synth.synthesize(cue)
+            var m = 0
+            for (i in 0 until early * 2) m = max(m, abs(pcm[i].toInt()))
+            assertTrue(m < peak(pcm) * 0.6f, "$cue has a hard attack ($m of ${peak(pcm)})")
+        }
+        // Melodic cues ring out instead of stopping dead.
+        assertTrue(synth.synthesize(StudioCue.CounterexampleLock(false)).size / 2 >= StudioSynth.frames(650f))
+        assertTrue(synth.synthesize(StudioCue.Launch(LaunchBeat.Settled)).size / 2 >= StudioSynth.frames(100f))
+    }
+
+    @Test
+    fun `shrink pips tighten as the reduction progresses`() {
+        val start = synth.synthesize(StudioCue.shrinkStep(0f)).size
+        val end = synth.synthesize(StudioCue.shrinkStep(1f)).size
+        assertTrue(end < start, "pips do not tighten ($start → $end)")
     }
 
     @Test
@@ -243,6 +267,9 @@ class StudioSynthTest {
         var closes = 0
         var frames = 0
         var peak = 0
+
+        /** The first frame (counted across opens) with a non-zero sample, or null while all is silence. */
+        var firstSoundFrame: Int? = null
         private var open = false
 
         override fun open(sampleRate: Int, channels: Int): Boolean {
@@ -253,8 +280,11 @@ class StudioSynthTest {
 
         override fun write(pcm: ShortArray, frames: Int) {
             check(open) { "write on a closed sink" }
+            for (i in 0 until frames * 2) {
+                peak = max(peak, abs(pcm[i].toInt()))
+                if (firstSoundFrame == null && pcm[i].toInt() != 0) firstSoundFrame = this.frames + i / 2
+            }
             this.frames += frames
-            for (i in 0 until frames * 2) peak = max(peak, abs(pcm[i].toInt()))
         }
 
         override fun flush() = Unit

@@ -6,7 +6,10 @@ import android.media.AudioTrack
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 
-/** Android: one [AudioTrack] in `MODE_STREAM`, opened on demand and released after idle. */
+/**
+ * Android: one [AudioTrack] in `MODE_STREAM`, opened on demand and released after idle. `USAGE_GAME` routes it to the
+ * Media volume slider, so cues follow the media volume and still play when the ringer is on Vibrate.
+ */
 actual fun createPlatformStudioSound(): StudioSoundEngine = DefaultStudioSound(sink = AndroidAudioSink(), dispatcher = Dispatchers.IO.limitedParallelism(1), initiallyEnabled = false)
 
 internal class AndroidAudioSink : AudioSink {
@@ -21,7 +24,7 @@ internal class AndroidAudioSink : AudioSink {
             val t = AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                        .setUsage(AudioAttributes.USAGE_GAME)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                         .build(),
                 )
