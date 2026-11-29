@@ -58,9 +58,13 @@ import kotlin.time.TimeSource
  * is revealed one step per turn.
  *
  * **Turns.** The match opens on the person's turn. Editing the input (`ProbeChanged`, `ProbeCommitted`, `BrushApplied`)
- * only moves the builder and the live closeness reading: dragging one bar or placing one node commits an edit, so none
- * of those spend a turn. Only an explicit `RunPressed` does: the person's input runs and, when it does not split the
- * code, the bot answers with exactly one step. Nothing is revealed on a timer.
+ * only moves the builder: dragging one bar or placing one node commits an edit, so none of those spend a turn. Only an
+ * explicit `RunPressed` does: the person's input runs and, when it does not split the code, the bot answers with
+ * exactly one step. Nothing is revealed on a timer.
+ *
+ * **No live closeness.** Unlike the solo Bench, the gauge is never read for an edited input: it shows the starting
+ * input's reading, then the last Run's, and `gaugeStale` flags an input edited since. Otherwise a person could drag to
+ * 100 % (the bug found) and beat the bot on their first Run.
  *
  * **Who wins.** A splitting run wins at once for the person; a bot step that splits wins for the bot. A bot past its
  * last step is out of ideas: the person may keep taking turns (a split still wins) or forfeit for a draw. A forfeit
@@ -114,6 +118,9 @@ class BoutViewModel(
 
     /** The preset last applied and the input it produced: a Run of that same input is credited to the preset. */
     private var lastBrush: Pair<String, Probe>? = null
+
+    /** The input the gauge on screen was read for: the starting input, then each Run's. */
+    private var gaugedProbe: Probe? = null
 
     init {
         viewModelScope.launch {
@@ -200,8 +207,19 @@ class BoutViewModel(
                 ),
             )
         }
-        viewModelScope.launch { run.readings(edit.probe).collect { r -> updateBench { it.withReading(r, ::displayLine) } } }
+        // One reading of the starting input (given, not chosen); after that only a Run reads the gauge.
+        viewModelScope.launch {
+            val start = edit.probe.value
+            val reading = run.gauge(start)
+            if (gaugedProbe == null) {
+                gaugedProbe = start
+                updateBench { it.withReading(reading, ::displayLine).copy(gaugeStale = edit.probe.value != start) }
+            }
+        }
     }
+
+    /** Whether the builder has moved away from the input the gauge was read for. */
+    private fun stale(e: ProbeEditorState): Boolean = gaugedProbe.let { it != null && it != e.probe.value }
 
     private fun displayLine(lane: Int, line: Int): Int? = (sources[lane] ?: VisibleSource.Identity).displayLine(line)
 
@@ -242,11 +260,11 @@ class BoutViewModel(
                 if (!live || bench.busy == BenchBusy.Reducing) return@withEditor
                 e.edit(event.param, event.value)
                 dragSamples++
-                updateBench { it.copy(params = it.params.withProbe(e.probe.value), reduction = null) }
+                updateBench { it.copy(params = it.params.withProbe(e.probe.value), reduction = null, gaugeStale = stale(e)) }
             }
 
-            // A builder gesture ended (one bar dragged, one node placed). The live closeness reading already follows
-            // every edit; the turn is spent only by Run.
+            // A builder gesture ended (one bar dragged, one node placed). Closeness is not read until Run, which is
+            // also the only thing that spends a turn.
             BenchUiEvent.ProbeCommitted -> Unit
 
             // The only event that spends a turn: the person's run, then (unless it splits) one bot step.
@@ -280,12 +298,12 @@ class BoutViewModel(
                 val attempt = controller?.attempts?.getOrNull(event.ordinal - 1) ?: return@withEditor
                 currentOrdinal = event.ordinal
                 e.set(attempt.probe)
-                updateBench { it.copy(params = it.params.withProbe(attempt.probe), history = history(), reduction = null) }
+                updateBench { it.copy(params = it.params.withProbe(attempt.probe), history = history(), reduction = null, gaugeStale = stale(e)) }
             }
 
-            BenchUiEvent.Undo -> withEditor { e -> if (live && idle()) e.undo()?.let { p -> updateBench { it.copy(params = it.params.withProbe(p), canUndo = e.canUndo, canRedo = e.canRedo) } } }
+            BenchUiEvent.Undo -> withEditor { e -> if (live && idle()) e.undo()?.let { p -> updateBench { it.copy(params = it.params.withProbe(p), canUndo = e.canUndo, canRedo = e.canRedo, gaugeStale = stale(e)) } } }
 
-            BenchUiEvent.Redo -> withEditor { e -> if (live && idle()) e.redo()?.let { p -> updateBench { it.copy(params = it.params.withProbe(p), canUndo = e.canUndo, canRedo = e.canRedo) } } }
+            BenchUiEvent.Redo -> withEditor { e -> if (live && idle()) e.redo()?.let { p -> updateBench { it.copy(params = it.params.withProbe(p), canUndo = e.canUndo, canRedo = e.canRedo, gaugeStale = stale(e)) } } }
 
             BenchUiEvent.RevealGate -> if (live) onReveal()
 
@@ -308,7 +326,7 @@ class BoutViewModel(
         e.set(next)
         lastBrush = brushId to next
         dragSamples++
-        updateBench { it.copy(params = it.params.withProbe(next), selectedParam = param, reduction = null) }
+        updateBench { it.copy(params = it.params.withProbe(next), selectedParam = param, reduction = null, gaugeStale = stale(e)) }
     }
 
     private fun onReveal() = withEditor { e ->
@@ -319,9 +337,10 @@ class BoutViewModel(
         updateBench { it.copy(revealsLeft = it.revealsLeft - 1) }
         viewModelScope.launch {
             run.reveal(lane, gauge.gateIndex)
-            val probe = e.probe.value
+            // Re-read the input the gauge shows (the last Run's), never the edited one on the builder.
+            val probe = gaugedProbe ?: return@launch
             val reading = run.gauge(probe)
-            if (e.probe.value == probe) updateBench { it.withReading(reading, ::displayLine) }
+            if (gaugedProbe == probe) updateBench { it.withReading(reading, ::displayLine).copy(gaugeStale = stale(e)) }
             _uiState.update { it.copy(sessionId = run.currentSessionId) }
         }
     }
@@ -355,9 +374,11 @@ class BoutViewModel(
         }
         val ordinal = commit.attempt.ordinal
         currentOrdinal = ordinal
-        val onBuilder = e.probe.value == probe
+        // The gauge now shows this Run, even when the builder has already moved on (then it is flagged stale).
+        gaugedProbe = probe
         updateBench {
-            (if (onBuilder) it.withReading(commit.outcome.reading, ::displayLine) else it).copy(
+            it.withReading(commit.outcome.reading, ::displayLine).copy(
+                gaugeStale = stale(e),
                 busy = BenchBusy.Idle,
                 history = history(),
                 split = BenchViewModel.splitUi(run.case, commit.outcome),

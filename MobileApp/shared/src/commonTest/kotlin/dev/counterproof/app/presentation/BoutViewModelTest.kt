@@ -19,6 +19,8 @@ import dev.counterproof.app.engine.rating.RatingState
 import dev.counterproof.app.engine.run.BenchEngine
 import dev.counterproof.app.presentation.BenchAppEnv.Companion.freshSettings
 import dev.counterproof.app.presentation.screens.bench.BenchUiEvent
+import dev.counterproof.app.presentation.screens.bench.bugFound
+import dev.counterproof.app.presentation.screens.bench.closenessPercent
 import dev.counterproof.app.presentation.screens.bout.BoutEffect
 import dev.counterproof.app.presentation.screens.bout.BoutUiEvent
 import dev.counterproof.app.presentation.screens.bout.BoutUiState
@@ -191,6 +193,31 @@ class BoutViewModelTest {
         e.send(BenchUiEvent.RunPressed)
         runCurrent()
         assertEquals(1, e.app.sessions.attempts("s1").getOrThrow().size, "Run spends exactly one turn")
+    }
+
+    /** Editing to a winning input shows nothing until Run: no live 100 %, no `Bug found`, a stale cue instead. */
+    @Test
+    fun editingToAWinningInputRevealsNothingUntilRun() = runTest {
+        val e = env(listOf(ints(1), ints(1, 2), MINIMAL))
+        advanceUntilIdle()
+        val before = e.state.bench.gauge
+        assertFalse(e.state.bench.gaugeStale, "the starting input is what the gauge shows")
+
+        e.send(BenchUiEvent.ProbeChanged(0, MINIMAL.values.single()), BenchUiEvent.ProbeCommitted)
+        advanceUntilIdle()
+
+        val edited = e.state.bench
+        assertEquals(before, edited.gauge, "the gauge holds its last reading while the input is edited")
+        assertFalse(edited.gauge.split)
+        assertFalse(edited.bugFound)
+        assertTrue(edited.closenessPercent < 100, "no free 100 % before Run")
+        assertTrue(edited.gaugeStale, "the closeness strip says the input changed since the last Run")
+        assertNull(e.state.result)
+
+        e.send(BenchUiEvent.RunPressed)
+        advanceUntilIdle()
+        assertFalse(e.state.bench.gaugeStale)
+        assertEquals(BoutWinner.Human, e.state.result?.winner, "Run reads the input and wins")
     }
 
     @Test

@@ -57,6 +57,11 @@ data class BenchUiState(
     val lineagePair: Int? = null,
     /** The Hint popover's one-tap brush, chosen for one parameter of one probe; null until the Hint asks for it. */
     val hintBrush: HintBrushUi? = null,
+    /**
+     * The gauge shows the last Run and the input on the builder has changed since. Only a match vs a bot sets it: there
+     * closeness is never read live, so dragging to 100 % cannot find the bug for free.
+     */
+    val gaugeStale: Boolean = false,
 ) {
     /** Seal needs a stored witness and an idle Bench. */
     val canSeal: Boolean get() = witness != null && busy == BenchBusy.Idle

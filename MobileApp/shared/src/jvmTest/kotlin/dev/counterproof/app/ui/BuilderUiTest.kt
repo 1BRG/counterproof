@@ -15,6 +15,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
@@ -101,6 +103,46 @@ class BuilderUiTest {
         assertEquals(-42L, done)
     }
 
+    @Test
+    fun `the keypad opens with its value selected so the first digit replaces it`() = runComposeUiTest {
+        var done: Long? = null
+        setContent {
+            AppTheme(isDarkMode = true) {
+                NumericKeypadContent(title = "a[0]", initial = 25, lo = -1000, hi = 1000, onDone = { done = it }, onDismiss = {})
+            }
+        }
+        waitForIdle()
+
+        onNode(hasText("5") and hasClickAction()).performClick()
+        onNodeWithText("Done").performClick()
+        waitForIdle()
+
+        assertEquals(5L, done, "typing 5 over 25 gives 5, not 255")
+    }
+
+    @Test
+    fun `Enter is always Done, even right after a keypad button was clicked`() = runComposeUiTest {
+        var done: Long? = null
+        var cancelled = 0
+        setContent {
+            AppTheme(isDarkMode = true) {
+                NumericKeypadContent(title = "a[0]", initial = 25, lo = -1000, hi = 1000, onDone = { done = it }, onDismiss = { cancelled++ })
+            }
+        }
+        waitForIdle()
+
+        onNode(hasText("7") and hasClickAction()).performClick()
+        onNode(hasText("Cancel") and hasClickAction()).assertIsDisplayed()
+        onRoot().performKeyInput {
+            pressKey(Key.Three)
+            pressKey(Key.Enter)
+        }
+        waitForIdle()
+
+        assertEquals(73L, done, "Enter confirms the typed value instead of pressing the 7 again")
+        assertEquals(0, cancelled)
+    }
+
     /** Three bars on a symlog range (-2e9..2e9), where a drag cannot land on 600; no tail slot (maxLength = 3). */
     private class Bars {
         var values by mutableStateOf(listOf(3L, 9L, 4L))
@@ -167,6 +209,21 @@ class BuilderUiTest {
     }
 
     @Test
+    fun `the x under a bar deletes it in one tap`() = runComposeUiTest {
+        val b = bars()
+
+        onNodeWithContentDescription("Delete a[1]").assertHasClickAction().performClick()
+        waitForIdle()
+
+        assertEquals(listOf(3L, 4L), b.values)
+        assertEquals(1, b.commits)
+        onNodeWithContentDescription("Delete a[0]").performClick()
+        waitForIdle()
+        assertEquals(listOf(4L), b.values)
+        onNodeWithContentDescription("Delete a[0]").assertDoesNotExist() // minLength = 1
+    }
+
+    @Test
     fun `a single tap in the plot does nothing`() = runComposeUiTest {
         val b = bars()
 
@@ -224,9 +281,10 @@ class BuilderUiTest {
 
     private fun intervals(vararg pairs: Pair<Int, Int>) = ProbeValue.IntervalsV(pairs.map { IntervalV(it.first, it.second) })
 
+    /** The number line runs from a 16 dp pad to 16 dp short of the 40 dp column of `×` buttons. */
     private fun TouchInjectionScope.lineX(v: Int): Float {
         val left = 16.dp.toPx()
-        return left + (v + 100) / 200f * (width - 2 * left)
+        return left + (v + 100) / 200f * (width - 2 * left - 40.dp.toPx())
     }
 
     private fun TouchInjectionScope.rowY(row: Int): Float = 32.dp.toPx() + 48.dp.toPx() * row + 24.dp.toPx()
@@ -266,12 +324,13 @@ class BuilderUiTest {
     }
 
     @Test
-    fun `a double tap on the empty row adds a touching interval and the long-press menu edits and deletes`() = runComposeUiTest {
+    fun `one tap on the dashed row adds a touching interval and the long-press menu edits and deletes`() = runComposeUiTest {
         val b = built(ParamUi("intervals", intervalsType, intervals(0 to 10, 20 to 40), builderMax = 8))
+        onNodeWithText("+ Add interval").assertDoesNotExist() // the dashed row is the one add affordance
 
-        onNodeWithContentDescription("Structure builder for intervals").performTouchInput { doubleClick(Offset(width / 2f, rowY(2))) }
+        onNodeWithContentDescription("Structure builder for intervals").performTouchInput { click(Offset(width / 2f, rowY(2))) }
         waitForIdle()
-        assertEquals(intervals(0 to 10, 20 to 40, 40 to 60), b.value, "the new interval starts where the last one ends")
+        assertEquals(intervals(0 to 10, 20 to 40, 40 to 60), b.value, "the first tap adds; the new interval starts where the last one ends")
         assertEquals(1, b.commits)
 
         onNodeWithContentDescription("Structure builder for intervals").performTouchInput { longClick(Offset(lineX(5), rowY(0))) }
@@ -288,10 +347,43 @@ class BuilderUiTest {
         waitForIdle()
         assertEquals(intervals(0 to 50, 40 to 60), b.value)
 
-        onNodeWithText("+ Add interval").performClick()
+        onNodeWithContentDescription("Structure builder for intervals").performTouchInput { click(Offset(width / 2f, rowY(2))) }
         waitForIdle()
         assertEquals(intervals(0 to 50, 40 to 60, 60 to 80), b.value)
         assertEquals(4, b.commits)
+    }
+
+    @Test
+    fun `a tap on an interval's label opens the keypad for that end and its x deletes it`() = runComposeUiTest {
+        val b = built(ParamUi("intervals", intervalsType, intervals(-60 to -40, 0 to 10), builderMax = 8))
+
+        // The label `[-60, -40]` sits just right of the end handle at -40: its first number edits the start.
+        onNodeWithContentDescription("Structure builder for intervals").performTouchInput { click(Offset(lineX(-40) + 10.dp.toPx() + 6.dp.toPx(), rowY(0))) }
+        waitForIdle()
+        onNodeWithContentDescription("intervals[0].start").assertExists()
+        type("5", "0")
+        assertEquals(ProbeValue.IntervalsV(listOf(IntervalV(50, 50), IntervalV(0, 10))), b.value, "a start past the end pulls the end along")
+
+        onNodeWithContentDescription("Delete interval 1").performClick()
+        waitForIdle()
+        assertEquals(ProbeValue.IntervalsV(listOf(IntervalV(50, 50))), b.value)
+        assertEquals(2, b.commits)
+    }
+
+    @Test
+    fun `an end handle takes a slightly diagonal first drag`() = runComposeUiTest {
+        val b = built(ParamUi("intervals", intervalsType, intervals(0 to 20), builderMax = 8))
+
+        onNodeWithContentDescription("Structure builder for intervals").performTouchInput {
+            down(Offset(lineX(20), rowY(0)))
+            moveTo(Offset(lineX(20) + 4.dp.toPx(), rowY(0) + 30.dp.toPx())) // vertical past the slop first
+            moveTo(Offset(lineX(60), rowY(0) + 30.dp.toPx()))
+            up()
+        }
+        waitForIdle()
+
+        assertEquals(intervals(0 to 60), b.value)
+        assertEquals(1, b.commits)
     }
 
     /** Audit of Epic 8: an axis label wider than the pane made `coerceIn` an empty range and threw while drawing. */

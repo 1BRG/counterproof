@@ -11,7 +11,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -32,6 +34,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
@@ -274,7 +277,8 @@ class BenchScreenUiTest {
         onNodeWithText("Hint").performClick()
         onNodeWithText("STEP 1 · FREE").assertIsDisplayed()
         onNodeWithText("Apply", substring = true).assertDoesNotExist()
-        onNodeWithText("STEP 2 · OPTIONAL").assertIsDisplayed()
+        onNodeWithText("STEP 2 · OPTIONAL").assertDoesNotExist()
+        onNodeWithText("Reveal Step 2 (Checkpoint)").assertIsDisplayed()
         assertEquals(listOf<BenchUiEvent>(BenchUiEvent.HintRequested(0)), host.events)
 
         // A choice made for an older probe is stale: no Apply until the Bench answers for the probe on screen.
@@ -301,6 +305,7 @@ class BenchScreenUiTest {
         val host = bench(hidden)
 
         onNodeWithText("Hint").performClick()
+        onNodeWithText("Reveal Step 2 (Checkpoint)").performClick()
         onNodeWithText("Reveal exact checkpoint (1 left)").performClick()
         assertEquals(listOf(BenchUiEvent.HintRequested(0), BenchUiEvent.RevealGate), host.events)
 
@@ -312,6 +317,31 @@ class BenchScreenUiTest {
         host.state = hidden.copy(revealsLeft = 0)
         waitForIdle()
         onNodeWithText("No checkpoint reveals remaining").assertIsDisplayed()
+    }
+
+    @Test
+    fun `step 2 of the hint stays folded until asked for and then stays open for the puzzle`() = runComposeUiTest {
+        // The checkpoint is already in view (`a[i] == a[i - 1]` at line 5): opening the Hint must not show it.
+        bench(BenchPreviewData.gauge)
+
+        onNodeWithText("Hint").performClick()
+        onNodeWithText("STEP 1 · FREE").assertIsDisplayed()
+        onNodeWithText("STEP 2 · OPTIONAL").assertDoesNotExist()
+        onNodeWithText("a[i] == a[i - 1]").assertDoesNotExist()
+        onNodeWithText("Checkpoint · line 5").assertDoesNotExist()
+
+        onNodeWithText("Reveal Step 2 (Checkpoint)").assertHasClickAction().performClick()
+        onNodeWithText("STEP 2 · OPTIONAL").assertIsDisplayed()
+        onNodeWithText("a[i] == a[i - 1]").assertIsDisplayed()
+        onNodeWithText("Reveal Step 2 (Checkpoint)").assertDoesNotExist()
+
+        // Closed (a tap on the scrim) and opened again on the same puzzle: Step 2 is remembered as asked for.
+        onNode(SemanticsMatcher("the scrim") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Close" }).performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
+        onNodeWithText("STEP 1 · FREE").assertDoesNotExist()
+        onNodeWithText("Hint").performClick()
+        onNodeWithText("a[i] == a[i - 1]").assertIsDisplayed()
+        onNodeWithText("Reveal Step 2 (Checkpoint)").assertDoesNotExist()
     }
 
     @Test

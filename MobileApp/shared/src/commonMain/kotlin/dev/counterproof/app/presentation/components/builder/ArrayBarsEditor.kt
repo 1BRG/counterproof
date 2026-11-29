@@ -1,14 +1,21 @@
 package dev.counterproof.app.presentation.components.builder
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -20,7 +27,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -38,6 +47,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -56,6 +66,7 @@ import dev.counterproof.app.generated.resources.builder_add
 import dev.counterproof.app.generated.resources.builder_add_short
 import dev.counterproof.app.generated.resources.builder_bars_state
 import dev.counterproof.app.generated.resources.builder_delete
+import dev.counterproof.app.generated.resources.builder_delete_element
 import dev.counterproof.app.generated.resources.builder_description
 import dev.counterproof.app.generated.resources.builder_duplicate
 import dev.counterproof.app.generated.resources.builder_exact
@@ -130,6 +141,7 @@ class BarScale(val lo: Long, val hi: Long) {
  * - Vertical drag edits a bar ([onChange] every frame, [onCommit] on release). Within 6 dp of a neighbour's height, of
  *   zero or of a bound the bar snaps with a haptic tick, which makes equality easy by touch.
  * - The tail slot appends a copy of the last bar (while below [maxLength]).
+ * - A `×` under each bar deletes it in one tap (while above [minLength]).
  * - Long-press (right-click on desktop) opens Delete, Duplicate, Min, Max and "Edit value…".
  * - A tap on a bar's value readout or index label, or a double tap anywhere on a bar, opens the [NumericKeypad] for
  *   that element: on a wide (symlog) range a drag cannot land on an exact mid-range value like 600 by touch.
@@ -185,242 +197,288 @@ fun ArrayBarsEditor(
         commit()
     }
 
-    Box(modifier.fillMaxWidth().onSizeChanged { widthPx = it.width }) {
-        Spacer(
-            Modifier
-                .fillMaxWidth()
-                .height(height)
-                .semantics {
-                    contentDescription = description
-                    stateDescription = state
-                    if (canAppend) {
-                        customActions = listOf(
-                            CustomAccessibilityAction(addLabel) {
-                                append()
-                                true
-                            },
-                        )
+    Column(modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().onSizeChanged { widthPx = it.width }) {
+            Spacer(
+                Modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .semantics {
+                        contentDescription = description
+                        stateDescription = state
+                        if (canAppend) {
+                            customActions = listOf(
+                                CustomAccessibilityAction(addLabel) {
+                                    append()
+                                    true
+                                },
+                            )
+                        }
                     }
-                }
-                .then(
-                    if (readOnly) {
-                        Modifier
-                    } else {
-                        Modifier
-                            // Keyed on what the handler closes over (the scale, and append's maxLength).
-                            .pointerInput(scale, maxLength) {
-                                val snapPx = 6.dp.toPx()
-                                val labelBandPx = LABEL_BAND.toPx()
-                                // The previous tap, for double-tap detection across gestures.
-                                var lastTapIndex = -1
-                                var lastTapUp = 0L
-                                awaitEachGesture {
-                                    val down = awaitFirstDown(requireUnconsumed = false)
-                                    val geo = BarGeometry(size.width.toFloat(), size.height.toFloat(), currentValues.size, appendable, density)
-                                    val index = geo.slotAt(down.position.x)
-                                    if (index < 0) return@awaitEachGesture
-                                    if (index == currentValues.size) {
-                                        if (waitForUpOrCancellation() != null) append()
-                                        return@awaitEachGesture
-                                    }
-                                    if (currentEvent.buttons.isSecondaryPressed) {
-                                        lastTapIndex = -1
-                                        menuFor = index
-                                        return@awaitEachGesture
-                                    }
-                                    val outcome = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { awaitDragOrRelease(down.id, down.position.y) }
-                                    when (outcome) {
-                                        // A long press.
-                                        null -> {
+                    .then(
+                        if (readOnly) {
+                            Modifier
+                        } else {
+                            Modifier
+                                // Keyed on what the handler closes over (the scale, and append's maxLength).
+                                .pointerInput(scale, maxLength) {
+                                    val snapPx = 6.dp.toPx()
+                                    val labelBandPx = LABEL_BAND.toPx()
+                                    // The previous tap, for double-tap detection across gestures.
+                                    var lastTapIndex = -1
+                                    var lastTapUp = 0L
+                                    awaitEachGesture {
+                                        val down = awaitFirstDown(requireUnconsumed = false)
+                                        val geo = BarGeometry(size.width.toFloat(), size.height.toFloat(), currentValues.size, appendable, density)
+                                        val index = geo.slotAt(down.position.x)
+                                        if (index < 0) return@awaitEachGesture
+                                        if (index == currentValues.size) {
+                                            if (waitForUpOrCancellation() != null) append()
+                                            return@awaitEachGesture
+                                        }
+                                        if (currentEvent.buttons.isSecondaryPressed) {
                                             lastTapIndex = -1
                                             menuFor = index
+                                            return@awaitEachGesture
                                         }
-
-                                        // A tap: on the value or index label, or the second of a double tap, opens the keypad.
-                                        false -> {
-                                            val upAt = currentEvent.changes.firstOrNull { it.id == down.id }?.uptimeMillis ?: down.uptimeMillis
-                                            val doubleTap = index == lastTapIndex && down.uptimeMillis - lastTapUp <= viewConfiguration.doubleTapTimeoutMillis
-                                            val vs = currentValues
-                                            val onLabel = index < vs.size && geo.onLabel(scale, vs[index], down.position.y, labelBandPx)
-                                            if (index < vs.size && (doubleTap || onLabel)) {
+                                        val outcome = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { awaitDragOrRelease(down.id, down.position.y) }
+                                        when (outcome) {
+                                            // A long press.
+                                            null -> {
                                                 lastTapIndex = -1
-                                                keypadFor = index
-                                            } else {
-                                                lastTapIndex = index
-                                                lastTapUp = upAt
+                                                menuFor = index
                                             }
-                                        }
 
-                                        // A vertical drag.
-                                        true -> {
-                                            lastTapIndex = -1
-                                            dragging = index
-                                            try {
-                                                var snapped: Long? = null
-                                                while (true) {
-                                                    val event = awaitPointerEvent()
-                                                    val c = event.changes.firstOrNull { it.id == down.id } ?: break
-                                                    if (!c.pressed) break
-                                                    c.consume()
-                                                    val vs = currentValues
-                                                    if (index >= vs.size) break
-                                                    var v = scale.valueAt(geo.fractionAt(c.position.y))
-                                                    val y = c.position.y
-                                                    var snapTo: Long? = null
-                                                    for (candidate in snapCandidates(vs, index, scale)) {
-                                                        if (abs(geo.yOf(scale.fraction(candidate)) - y) <= snapPx) {
-                                                            snapTo = candidate
-                                                            break
+                                            // A tap: on the value or index label, or the second of a double tap, opens the keypad.
+                                            false -> {
+                                                val upAt = currentEvent.changes.firstOrNull { it.id == down.id }?.uptimeMillis ?: down.uptimeMillis
+                                                val doubleTap = index == lastTapIndex && down.uptimeMillis - lastTapUp <= viewConfiguration.doubleTapTimeoutMillis
+                                                val vs = currentValues
+                                                val onLabel = index < vs.size && geo.onLabel(scale, vs[index], down.position.y, labelBandPx)
+                                                if (index < vs.size && (doubleTap || onLabel)) {
+                                                    lastTapIndex = -1
+                                                    keypadFor = index
+                                                } else {
+                                                    lastTapIndex = index
+                                                    lastTapUp = upAt
+                                                }
+                                            }
+
+                                            // A vertical drag.
+                                            true -> {
+                                                lastTapIndex = -1
+                                                dragging = index
+                                                try {
+                                                    var snapped: Long? = null
+                                                    while (true) {
+                                                        val event = awaitPointerEvent()
+                                                        val c = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                        if (!c.pressed) break
+                                                        c.consume()
+                                                        val vs = currentValues
+                                                        if (index >= vs.size) break
+                                                        var v = scale.valueAt(geo.fractionAt(c.position.y))
+                                                        val y = c.position.y
+                                                        var snapTo: Long? = null
+                                                        for (candidate in snapCandidates(vs, index, scale)) {
+                                                            if (abs(geo.yOf(scale.fraction(candidate)) - y) <= snapPx) {
+                                                                snapTo = candidate
+                                                                break
+                                                            }
+                                                        }
+                                                        if (snapTo != null) {
+                                                            v = snapTo
+                                                            if (snapped != snapTo) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                                                        }
+                                                        snapped = snapTo
+                                                        if (vs[index] != v) {
+                                                            change(vs.toMutableList().also { it[index] = v })
+                                                            sound.faderDetent(v)
                                                         }
                                                     }
-                                                    if (snapTo != null) {
-                                                        v = snapTo
-                                                        if (snapped != snapTo) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
-                                                    }
-                                                    snapped = snapTo
-                                                    if (vs[index] != v) {
-                                                        change(vs.toMutableList().also { it[index] = v })
-                                                        sound.faderDetent(v)
-                                                    }
+                                                } finally {
+                                                    // Also when the gesture is cancelled (the editor turns read-only), so no
+                                                    // bar stays highlighted; an uncommitted edit stays dirty for the next commit.
+                                                    dragging = -1
                                                 }
-                                            } finally {
-                                                // Also when the gesture is cancelled (the editor turns read-only), so no
-                                                // bar stays highlighted; an uncommitted edit stays dirty for the next commit.
-                                                dragging = -1
+                                                commit()
                                             }
-                                            commit()
                                         }
                                     }
                                 }
-                            }
-                            .pointerInput(lo, hi) {
-                                awaitPointerEventScope {
-                                    while (true) {
-                                        val event = awaitPointerEvent()
-                                        if (event.type != PointerEventType.Scroll) continue
-                                        val c = event.changes.firstOrNull() ?: continue
-                                        val geo = BarGeometry(size.width.toFloat(), size.height.toFloat(), currentValues.size, appendable, density)
-                                        val index = geo.slotAt(c.position.x)
-                                        val vs = currentValues
-                                        if (index !in vs.indices || c.scrollDelta.y == 0f) continue
-                                        c.consume()
-                                        val step = if (c.scrollDelta.y < 0f) 1L else -1L
-                                        val next = (vs[index] + step).coerceIn(lo, hi)
-                                        if (next != vs[index]) {
-                                            change(vs.toMutableList().also { it[index] = next })
-                                            sound.faderDetent(next)
-                                        }
-                                        wheelCommit?.cancel()
-                                        wheelCommit = scope.launch {
-                                            delay(WHEEL_COMMIT_DELAY_MS)
-                                            commit()
+                                .pointerInput(lo, hi) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            val event = awaitPointerEvent()
+                                            if (event.type != PointerEventType.Scroll) continue
+                                            val c = event.changes.firstOrNull() ?: continue
+                                            val geo = BarGeometry(size.width.toFloat(), size.height.toFloat(), currentValues.size, appendable, density)
+                                            val index = geo.slotAt(c.position.x)
+                                            val vs = currentValues
+                                            if (index !in vs.indices || c.scrollDelta.y == 0f) continue
+                                            c.consume()
+                                            val step = if (c.scrollDelta.y < 0f) 1L else -1L
+                                            val next = (vs[index] + step).coerceIn(lo, hi)
+                                            if (next != vs[index]) {
+                                                change(vs.toMutableList().also { it[index] = next })
+                                                sound.faderDetent(next)
+                                            }
+                                            wheelCommit?.cancel()
+                                            wheelCommit = scope.launch {
+                                                delay(WHEEL_COMMIT_DELAY_MS)
+                                                commit()
+                                            }
                                         }
                                     }
                                 }
-                            }
-                    },
-                )
-                .drawWithCache {
-                    val geo = BarGeometry(size.width, size.height, values.size, canAppend, this)
-                    val n = values.size
-                    val tops = FloatArray(n)
-                    val marked = BooleanArray(n) { it in highlight } // `in` on a Set<Int> boxes; keep it out of the draw
-                    // The tappable value sits under each bar (in the band below the plot); Root Cause values in violet.
-                    val valueLayouts = arrayOfNulls<TextLayoutResult>(n)
-                    val showLabels = geo.slot >= 18.dp.toPx()
-                    for (i in 0 until n) {
-                        tops[i] = geo.yOf(scale.fraction(values[i]))
-                        if (showLabels) valueLayouts[i] = measurer.measure(values[i].toString(), if (marked[i]) markedStyle else valueStyle)
-                    }
-                    val base = geo.yOf(scale.fraction(scale.zero))
-                    val radius = CornerRadius(min(8.dp.toPx(), geo.barWidth / 2f))
-                    val dash = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
-                    val outline = Stroke(width = BuilderStyle.Ring.toPx())
-                    val inset = BuilderStyle.Ring.toPx() / 2f
-                    val tail = measurer.measure(addText, tailStyle)
-                    val plus = measurer.measure("+", tailStyle)
-                    val tailLabel = if (tail.size.width <= geo.barWidth - 4.dp.toPx()) tail else plus
-                    // Fader dialect: a 5% white slot spans each bar's drag range, a 10% white zero baseline crosses
-                    // them, and a pill grip sits at every value (even at 0), so each element reads as draggable.
-                    val trackSize = Size(geo.barWidth, (geo.bottom - geo.top).coerceAtLeast(1f))
-                    val gripW = min(geo.barWidth * 0.62f, 28.dp.toPx()).coerceAtLeast(4.dp.toPx())
-                    val gripH = 6.dp.toPx()
-                    val gripSize = Size(gripW, gripH)
-                    val gripRadius = CornerRadius(gripH / 2f)
-                    val gripTops = FloatArray(n) { (tops[it] - gripH / 2f).coerceIn(geo.top - gripH / 2f, geo.bottom - gripH / 2f) }
-                    val baseY = base.coerceIn(geo.top, geo.bottom)
-                    val baseStroke = 1.dp.toPx()
-                    onDrawBehind {
-                        for (i in 0 until n) drawRoundRect(FaderTrack, Offset(geo.barLeft(i), geo.top), trackSize, radius)
-                        drawLine(FaderBaseline, Offset(0f, baseY), Offset(size.width, baseY), strokeWidth = baseStroke)
+                        },
+                    )
+                    .drawWithCache {
+                        val geo = BarGeometry(size.width, size.height, values.size, canAppend, this)
+                        val n = values.size
+                        val tops = FloatArray(n)
+                        val marked = BooleanArray(n) { it in highlight } // `in` on a Set<Int> boxes; keep it out of the draw
+                        // The tappable value sits under each bar (in the band below the plot); Root Cause values in violet.
+                        val valueLayouts = arrayOfNulls<TextLayoutResult>(n)
+                        val showLabels = geo.slot >= 18.dp.toPx()
                         for (i in 0 until n) {
-                            val left = geo.barLeft(i)
-                            val top = minOf(tops[i], base)
-                            val h = abs(tops[i] - base).coerceAtLeast(2f)
-                            if (marked[i]) {
-                                drawRoundRect(BuilderStyle.RootCauseFill, Offset(left, top), Size(geo.barWidth, h), radius)
-                                drawRoundRect(BuilderStyle.RootCause, Offset(left + inset, top + inset), Size(geo.barWidth - 2 * inset, (h - 2 * inset).coerceAtLeast(1f)), radius, style = outline)
-                            } else {
-                                drawRoundRect(BuilderStyle.Shape, Offset(left, top), Size(geo.barWidth, h), radius)
-                            }
-                            val grip = when {
-                                i == dragging -> BuilderStyle.Selected
-                                marked[i] -> BuilderStyle.RootCause
-                                else -> FaderGrip
-                            }
-                            drawRoundRect(grip, Offset(geo.center(i) - gripW / 2f, gripTops[i]), gripSize, gripRadius)
-                            valueLayouts[i]?.let { t -> drawText(t, topLeft = Offset(geo.center(i) - t.size.width / 2f, geo.bottom + 2f)) }
+                            tops[i] = geo.yOf(scale.fraction(values[i]))
+                            if (showLabels) valueLayouts[i] = measurer.measure(values[i].toString(), if (marked[i]) markedStyle else valueStyle)
                         }
-                        if (geo.hasTail) {
-                            val left = geo.barLeft(n)
-                            drawRoundRect(BuilderStyle.Ghost, Offset(left, geo.top), Size(geo.barWidth, geo.bottom - geo.top), radius, style = dash)
-                            drawText(tailLabel, topLeft = Offset(geo.center(n) - tailLabel.size.width / 2f, (geo.top + geo.bottom - tailLabel.size.height) / 2f))
+                        val base = geo.yOf(scale.fraction(scale.zero))
+                        val radius = CornerRadius(min(8.dp.toPx(), geo.barWidth / 2f))
+                        val dash = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
+                        val outline = Stroke(width = BuilderStyle.Ring.toPx())
+                        val inset = BuilderStyle.Ring.toPx() / 2f
+                        val tail = measurer.measure(addText, tailStyle)
+                        val plus = measurer.measure("+", tailStyle)
+                        val tailLabel = if (tail.size.width <= geo.barWidth - 4.dp.toPx()) tail else plus
+                        // Fader dialect: a 5% white slot spans each bar's drag range, a 10% white zero baseline crosses
+                        // them, and a pill grip sits at every value (even at 0), so each element reads as draggable.
+                        val trackSize = Size(geo.barWidth, (geo.bottom - geo.top).coerceAtLeast(1f))
+                        val gripW = min(geo.barWidth * 0.62f, 28.dp.toPx()).coerceAtLeast(4.dp.toPx())
+                        val gripH = 6.dp.toPx()
+                        val gripSize = Size(gripW, gripH)
+                        val gripRadius = CornerRadius(gripH / 2f)
+                        val gripTops = FloatArray(n) { (tops[it] - gripH / 2f).coerceIn(geo.top - gripH / 2f, geo.bottom - gripH / 2f) }
+                        val baseY = base.coerceIn(geo.top, geo.bottom)
+                        val baseStroke = 1.dp.toPx()
+                        onDrawBehind {
+                            for (i in 0 until n) drawRoundRect(FaderTrack, Offset(geo.barLeft(i), geo.top), trackSize, radius)
+                            drawLine(FaderBaseline, Offset(0f, baseY), Offset(size.width, baseY), strokeWidth = baseStroke)
+                            for (i in 0 until n) {
+                                val left = geo.barLeft(i)
+                                val top = minOf(tops[i], base)
+                                val h = abs(tops[i] - base).coerceAtLeast(2f)
+                                if (marked[i]) {
+                                    drawRoundRect(BuilderStyle.RootCauseFill, Offset(left, top), Size(geo.barWidth, h), radius)
+                                    drawRoundRect(BuilderStyle.RootCause, Offset(left + inset, top + inset), Size(geo.barWidth - 2 * inset, (h - 2 * inset).coerceAtLeast(1f)), radius, style = outline)
+                                } else {
+                                    drawRoundRect(BuilderStyle.Shape, Offset(left, top), Size(geo.barWidth, h), radius)
+                                }
+                                val grip = when {
+                                    i == dragging -> BuilderStyle.Selected
+                                    marked[i] -> BuilderStyle.RootCause
+                                    else -> FaderGrip
+                                }
+                                drawRoundRect(grip, Offset(geo.center(i) - gripW / 2f, gripTops[i]), gripSize, gripRadius)
+                                valueLayouts[i]?.let { t -> drawText(t, topLeft = Offset(geo.center(i) - t.size.width / 2f, geo.bottom + 2f)) }
+                            }
+                            if (geo.hasTail) {
+                                val left = geo.barLeft(n)
+                                drawRoundRect(BuilderStyle.Ghost, Offset(left, geo.top), Size(geo.barWidth, geo.bottom - geo.top), radius, style = dash)
+                                drawText(tailLabel, topLeft = Offset(geo.center(n) - tailLabel.size.width / 2f, (geo.top + geo.bottom - tailLabel.size.height) / 2f))
+                            }
                         }
-                    }
-                },
-        )
+                    },
+            )
 
-        if (menuFor >= 0) {
-            val index = menuFor
-            DropdownMenu(
-                expanded = true,
-                onDismissRequest = { menuFor = -1 },
-                offset = DpOffset(with(density) { (widthPx * index / (values.size + if (canAppend) 1 else 0).coerceAtLeast(1)).toDp() }, 0.dp),
-            ) {
-                fun act(next: List<Long>) {
-                    menuFor = -1
-                    change(next)
-                    commit()
+            if (menuFor >= 0) {
+                val index = menuFor
+                DropdownMenu(
+                    expanded = true,
+                    onDismissRequest = { menuFor = -1 },
+                    offset = DpOffset(with(density) { (widthPx * index / (values.size + if (canAppend) 1 else 0).coerceAtLeast(1)).toDp() }, 0.dp),
+                ) {
+                    fun act(next: List<Long>) {
+                        menuFor = -1
+                        change(next)
+                        commit()
+                    }
+                    if (values.size > minLength) DropdownMenuItem(text = { Text(stringResource(Res.string.builder_delete)) }, onClick = { act(values.filterIndexed { i, _ -> i != index }) })
+                    if (values.size < maxLength) {
+                        DropdownMenuItem(text = { Text(stringResource(Res.string.builder_duplicate)) }, onClick = { act(values.toMutableList().also { it.add(index, values[index]) }) })
+                    }
+                    DropdownMenuItem(text = { Text(stringResource(Res.string.builder_min)) }, onClick = { act(values.toMutableList().also { it[index] = lo }) })
+                    DropdownMenuItem(text = { Text(stringResource(Res.string.builder_max)) }, onClick = { act(values.toMutableList().also { it[index] = hi }) })
+                    DropdownMenuItem(text = { Text(stringResource(Res.string.builder_exact)) }, onClick = {
+                        menuFor = -1
+                        keypadFor = index
+                    })
                 }
-                if (values.size > minLength) DropdownMenuItem(text = { Text(stringResource(Res.string.builder_delete)) }, onClick = { act(values.filterIndexed { i, _ -> i != index }) })
-                if (values.size < maxLength) {
-                    DropdownMenuItem(text = { Text(stringResource(Res.string.builder_duplicate)) }, onClick = { act(values.toMutableList().also { it.add(index, values[index]) }) })
-                }
-                DropdownMenuItem(text = { Text(stringResource(Res.string.builder_min)) }, onClick = { act(values.toMutableList().also { it[index] = lo }) })
-                DropdownMenuItem(text = { Text(stringResource(Res.string.builder_max)) }, onClick = { act(values.toMutableList().also { it[index] = hi }) })
-                DropdownMenuItem(text = { Text(stringResource(Res.string.builder_exact)) }, onClick = {
-                    menuFor = -1
-                    keypadFor = index
-                })
+            }
+            if (keypadFor >= 0 && keypadFor < values.size) {
+                val index = keypadFor
+                NumericKeypad(
+                    title = "$label[$index]",
+                    initial = values[index],
+                    lo = lo,
+                    hi = hi,
+                    onDone = { v ->
+                        keypadFor = -1
+                        change(currentValues.toMutableList().also { if (index < it.size) it[index] = v })
+                        commit()
+                    },
+                    onDismiss = { keypadFor = -1 },
+                )
             }
         }
-        if (keypadFor >= 0 && keypadFor < values.size) {
-            val index = keypadFor
-            NumericKeypad(
-                title = "$label[$index]",
-                initial = values[index],
-                lo = lo,
-                hi = hi,
-                onDone = { v ->
-                    keypadFor = -1
-                    change(currentValues.toMutableList().also { if (index < it.size) it[index] = v })
-                    commit()
+        if (!readOnly && values.size > minLength) {
+            DeleteStrip(
+                count = values.size,
+                tail = canAppend,
+                label = label,
+                onDelete = { index ->
+                    val vs = currentValues
+                    if (vs.size > minLength && index in vs.indices) {
+                        change(vs.filterIndexed { i, _ -> i != index })
+                        commit()
+                    }
                 },
-                onDismiss = { keypadFor = -1 },
             )
         }
     }
 }
+
+/** One `×` per bar, centred under its slot (the tail slot, when shown, stays empty), so a delete is one tap. */
+@Composable
+private fun DeleteStrip(count: Int, tail: Boolean, label: String, onDelete: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().height(DELETE_STRIP)) {
+        for (i in 0 until count) {
+            val description = stringResource(Res.string.builder_delete_element, label, i)
+            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .widthIn(max = 40.dp)
+                        .fillMaxWidth()
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClickLabel = description) { onDelete(i) }
+                        .semantics { contentDescription = description },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(22.dp).clip(CircleShape).background(BuilderStyle.Tile), contentAlignment = Alignment.Center) {
+                        Text("\u00d7", style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary)
+                    }
+                }
+            }
+        }
+        if (tail) Spacer(Modifier.weight(1f))
+    }
+}
+
+/** The height of the row of `×` delete buttons under the bars. */
+private val DELETE_STRIP = 32.dp
 
 /** Candidate values a dragged bar snaps to: its neighbours, zero, and the bounds. */
 private fun snapCandidates(values: List<Long>, index: Int, scale: BarScale): List<Long> = buildList {

@@ -178,4 +178,25 @@ class BuilderMathTest {
         assertEquals("-42", text)
         assertEquals(null, keypadKeyOf(Key.Spacebar))
     }
+
+    @Test
+    fun `a selected keypad value is replaced by the first digit`() {
+        assertEquals("5", keypadInput("25", '5', selected = true))
+        assertEquals("255", keypadInput("25", '5', selected = false))
+        assertEquals("", keypadInput("25", '<', selected = true), "Backspace clears a selected value")
+        assertEquals("-25", keypadInput("25", '-', selected = true), "the sign key still toggles the value shown")
+    }
+
+    @Test
+    fun `an interval label edits the start left of its prefix and the end right of it`() {
+        // `[0, 10]` 70 px wide from x = 100, `[0, ` 40 px of it.
+        assertEquals(true, IntervalMath.labelEndAt(110f, 100f, 70f, 40f, 4f))
+        assertEquals(false, IntervalMath.labelEndAt(150f, 100f, 70f, 40f, 4f))
+        assertEquals(null, IntervalMath.labelEndAt(90f, 100f, 70f, 40f, 4f))
+        assertEquals(null, IntervalMath.labelEndAt(180f, 100f, 70f, 40f, 4f))
+        // After the end handle when it fits before the limit, else before the start handle.
+        assertEquals(60f, IntervalMath.labelLeft(10f, 50f, 70f, 10f, 200f))
+        assertEquals(0f, IntervalMath.labelLeft(10f, 150f, 70f, 10f, 200f))
+        assertEquals(20f, IntervalMath.labelLeft(100f, 150f, 70f, 10f, 200f))
+    }
 }

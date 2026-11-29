@@ -115,6 +115,7 @@ import dev.counterproof.app.generated.resources.solve_results
 import dev.counterproof.app.generated.resources.solve_run_shortcut
 import dev.counterproof.app.generated.resources.solve_save_proof
 import dev.counterproof.app.generated.resources.solve_shrink
+import dev.counterproof.app.generated.resources.solve_status_edited
 import dev.counterproof.app.generated.resources.solve_trace
 import dev.counterproof.app.generated.resources.solve_tries
 import dev.counterproof.app.generated.resources.solve_tries_label
@@ -351,7 +352,10 @@ internal fun CodePanel(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, m
  */
 @Composable
 internal fun ClosenessStrip(state: BenchUiState, detailed: Boolean, showOutputs: Boolean, modifier: Modifier = Modifier) {
-    val status = state.ghost?.let { ClosenessStatus(it.text, null) } ?: closenessWithResults(state, detailed)
+    val edited = stringResource(Res.string.solve_status_edited)
+    // In a match the gauge holds the last Run: once the input moves on, say so instead of the stale detail.
+    val status = state.ghost?.let { ClosenessStatus(it.text, null) }
+        ?: closenessWithResults(state, detailed).let { if (state.gaugeStale) it.copy(detail = edited) else it }
     val percent = state.closenessPercent
     val target = percent / 100f
     val animated = animateFloatAsState(

@@ -248,6 +248,8 @@ fun BenchScreen(
     // The Trace drawer starts open beside Find the Bug / Version History, and collapsed to its `▲ Trace · ⌘J` strip
     // beside the Votes or Benchmark side panel.
     var drawerOpen by rememberSaveable(case.id, case.claim) { mutableStateOf(!uiState.isArbitrate && !uiState.isStress) }
+    // The Hint's Step 2 stays folded until asked for, then stays open for the rest of this puzzle.
+    var hintStep2Shown by rememberSaveable(case.id) { mutableStateOf(false) }
     // Back on the workspace (an overlay closed): take the keyboard again.
     LaunchedEffect(overlay) { if (overlay == BenchOverlay.None) runCatching { focus.requestFocus() } }
 
@@ -266,6 +268,8 @@ fun BenchScreen(
         // One warm-white CTA per viewport: the caller's (a settled match's Done), or the open drawer's Results / Proof
         // (`Next Puzzle`, `Save .cproof File`) outrank the dock's.
         demotePrimaryCta = demotePrimaryCta || (windowClass != AppWindowClass.Compact && drawerOpen && drawerTab(uiState) != InspectorTab.Trace),
+        hintStep2Shown = hintStep2Shown,
+        showHintStep2 = { hintStep2Shown = true },
     )
     val meta = stringResource(Res.string.solve_meta, stringResource(modeName(case.claim)), case.resilience)
 

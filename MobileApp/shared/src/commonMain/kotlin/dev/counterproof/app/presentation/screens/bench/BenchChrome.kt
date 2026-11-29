@@ -99,6 +99,9 @@ internal class SolveChrome(
     val showTrace: () -> Unit,
     /** Another surface owns the single warm-white CTA (a settled match, the drawer's Results / Proof): the dock's is tonal. */
     val demotePrimaryCta: Boolean = false,
+    /** The Hint's Step 2 was unfolded for this puzzle: it opens unfolded from then on. */
+    val hintStep2Shown: Boolean = false,
+    val showHintStep2: () -> Unit = {},
 )
 
 // ── Top bars ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -219,7 +222,7 @@ internal fun BenchOverlays(
         Scrim(onDismiss = { if (overlay != BenchOverlay.None) onDismiss() else dismissTrace() })
         val popoverPadding = Modifier.padding(top = if (phone) 48.dp else 56.dp, end = if (phone) 12.dp else 24.dp, start = 12.dp)
         when (overlay) {
-            BenchOverlay.Hint -> Box(Modifier.align(Alignment.TopEnd).then(popoverPadding)) { HintFor(state, onUiEvent, onDismiss) }
+            BenchOverlay.Hint -> Box(Modifier.align(Alignment.TopEnd).then(popoverPadding)) { HintFor(state, onUiEvent, onDismiss, chrome) }
 
             BenchOverlay.Menu -> Box(Modifier.align(Alignment.TopEnd).then(popoverPadding)) {
                 OverflowMenu(state, inBout, onUiEvent, onDismiss, onStartRace, onAskBugHunter)
@@ -370,7 +373,7 @@ private fun QuickActionsMenu(state: BenchUiState, windowClass: AppWindowClass, o
  * setup that never splits; no Apply button when none qualifies), the checkpoint reveal and the puzzle's own nudge.
  */
 @Composable
-private fun HintFor(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, onDismiss: () -> Unit) {
+private fun HintFor(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, onDismiss: () -> Unit, chrome: SolveChrome) {
     val case = state.case ?: return
     val param = state.selectedParam
     val current = remember(state.params) { Probe(state.params.map { it.value }) }
@@ -393,6 +396,8 @@ private fun HintFor(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, onDi
         },
         onReveal = { onUiEvent(BenchUiEvent.RevealGate) },
         nudge = HintTips.nudgeFor(case.id),
+        step2Shown = chrome.hintStep2Shown,
+        onShowStep2 = chrome.showHintStep2,
     )
 }
 

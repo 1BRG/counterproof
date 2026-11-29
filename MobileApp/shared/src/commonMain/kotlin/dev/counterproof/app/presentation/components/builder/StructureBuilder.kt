@@ -44,7 +44,6 @@ import dev.counterproof.app.generated.resources.builder_params_description
 import dev.counterproof.app.generated.resources.builder_unsupported
 import dev.counterproof.app.generated.resources.cue_bars
 import dev.counterproof.app.generated.resources.cue_bool
-import dev.counterproof.app.generated.resources.cue_graph
 import dev.counterproof.app.generated.resources.cue_intervals
 import dev.counterproof.app.generated.resources.cue_scalar
 import dev.counterproof.app.generated.resources.cue_string
@@ -140,17 +139,22 @@ private enum class CueKind(val cue: StringResource) {
     Intervals(Res.string.cue_intervals),
     Cells(Res.string.cue_string),
     Tree(Res.string.cue_tree),
-    Graph(Res.string.cue_graph),
 }
 
 private fun cueKind(type: ParamType): CueKind? = when (type) {
     is ParamType.IntArrP, is ParamType.LongArrP -> CueKind.Bars
+
     is ParamType.IntP, is ParamType.LongP -> CueKind.Scalar
+
     ParamType.BoolP -> CueKind.Bool
+
     is ParamType.IntervalsP -> CueKind.Intervals
+
     is ParamType.StrP -> CueKind.Cells
+
     is ParamType.TreeP -> CueKind.Tree
-    is ParamType.GraphP -> CueKind.Graph
+
+    // The graph editor keeps its own gesture hint under the canvas.
     else -> null
 }
 

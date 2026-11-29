@@ -1,8 +1,10 @@
 package dev.counterproof.app.presentation.components.builder
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
@@ -36,12 +39,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -72,6 +82,7 @@ import dev.counterproof.app.generated.resources.builder_delete_node
 import dev.counterproof.app.generated.resources.builder_description
 import dev.counterproof.app.generated.resources.builder_directed
 import dev.counterproof.app.generated.resources.builder_edit_weight
+import dev.counterproof.app.generated.resources.builder_graph_gestures
 import dev.counterproof.app.generated.resources.builder_graph_state
 import dev.counterproof.app.generated.resources.builder_graph_summary
 import dev.counterproof.app.generated.resources.builder_mode_link
@@ -202,8 +213,11 @@ internal object GraphEditorMath {
  * - **Move** mode (default): drag a node and drop it on another to add an edge (the dragged node goes back); drop it on
  *   empty space to move and pin it. **Link** mode: dragging from a node draws a rubber band and never moves it;
  *   releasing over another node adds the edge. The mode chip makes touch and mouse unambiguous.
- * - Tap an edge for Edit weight… ([NumericKeypad], `weightMin..weightMax`) and Delete edge. Long-press (right-click on
- *   desktop) a node for Delete node, Unpin, Add node and Clear edges.
+ * - Tap a node or an edge to select it: the toolbar then offers `Delete node` (above `minNodes`), or `Edit weight…`
+ *   ([NumericKeypad], `weightMin..weightMax`) and `Delete edge`, and Delete / Backspace removes it on desktop. A tap on
+ *   empty space clears a selection (and adds a node when nothing was selected). Long-press (right-click on desktop) a
+ *   node for Delete node, Unpin, Add node and Clear edges; an edge for Edit weight… and Delete edge. A one-line hint
+ *   under the canvas says so.
  * - Pinch (Ctrl / Cmd + wheel on desktop) zooms; a chip resets it.
  * - [readOnly] for the Slice, rulings and the reduction theatre; [highlight] marks EDGES by index (a graph's
  *   `InputRef.index` names an edge). With [readOnly] or [reduceMotion] the layout settles synchronously; otherwise it
@@ -269,6 +283,15 @@ fun GraphCanvasEditor(
     var edgeMenu by remember { mutableIntStateOf(-1) }
     var keypadFor by remember { mutableIntStateOf(-1) }
     var menuAnchor by remember { mutableStateOf(DpOffset.Zero) }
+    // The selected node or edge (-1: none). Stable holders, written from the gesture handler; any new graph clears them,
+    // since indices shift when nodes or edges come and go.
+    val selectedNode = remember { mutableIntStateOf(-1) }
+    val selectedEdge = remember { mutableIntStateOf(-1) }
+    val canvasFocus = remember { FocusRequester() }
+    LaunchedEffect(graph) {
+        selectedNode.intValue = -1
+        selectedEdge.intValue = -1
+    }
 
     /** After any change to the layout: settle at once when static, else wake the frame loop; redraw either way. */
     fun relax() {
@@ -305,20 +328,58 @@ fun GraphCanvasEditor(
     }
 
     val canAdd = n < min(type.maxNodes, maxNodes)
+    val selNode = selectedNode.intValue.takeIf { it in 0 until n }
+    val selEdge = selectedEdge.intValue.takeIf { it in 0 until m }
+
+    fun clearSelection() {
+        selectedNode.intValue = -1
+        selectedEdge.intValue = -1
+    }
+
+    /** Deletes what is selected; false when nothing is (or the node is at `minNodes`). */
+    fun deleteSelection(): Boolean {
+        val node = selectedNode.intValue
+        val edge = selectedEdge.intValue
+        return when {
+            node in 0 until current.n && current.n > type.minNodes -> {
+                clearSelection()
+                deleteNode(node)
+                true
+            }
+
+            edge in current.edges.indices -> {
+                clearSelection()
+                apply(GraphEditorMath.deleteEdge(current, edge))
+                true
+            }
+
+            else -> false
+        }
+    }
     val addNodeLabel = stringResource(Res.string.builder_add_node)
     val removeNodeLabel = stringResource(Res.string.builder_remove_node)
     val removeEdgeLabel = stringResource(Res.string.builder_remove_edge)
 
     Column(modifier.fillMaxWidth()) {
         if (interactive) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (zoomed) ResetZoomChip { scope.launch { resetZoom(zoom, reduceMotion) } }
-                ModeSwitch(linkMode, onMove = { linkMode = false }, onLink = { linkMode = true })
-                if (canAdd) BuilderPill(stringResource(Res.string.builder_chip_node), onClick = { apply(GraphEditorMath.addNode(current, type, maxNodes)) })
+            // Right-aligned; scrolls sideways when a selection's actions do not fit a phone's width.
+            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.CenterEnd) {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (selNode != null && n > type.minNodes) {
+                        BuilderPill(stringResource(Res.string.builder_delete_node), onClick = { deleteSelection() }, selected = true)
+                    }
+                    if (selEdge != null) {
+                        if (type.weightMin < type.weightMax) BuilderPill(stringResource(Res.string.builder_edit_weight), onClick = { keypadFor = selEdge })
+                        BuilderPill(stringResource(Res.string.builder_delete_edge), onClick = { deleteSelection() }, selected = true)
+                    }
+                    if (zoomed) ResetZoomChip { scope.launch { resetZoom(zoom, reduceMotion) } }
+                    ModeSwitch(linkMode, onMove = { linkMode = false }, onLink = { linkMode = true })
+                    if (canAdd) BuilderPill(stringResource(Res.string.builder_chip_node), onClick = { apply(GraphEditorMath.addNode(current, type, maxNodes)) })
+                }
             }
         }
         Box(Modifier.fillMaxWidth()) {
@@ -367,6 +428,13 @@ fun GraphCanvasEditor(
                             Modifier
                         } else {
                             Modifier
+                                .focusRequester(canvasFocus)
+                                .onKeyEvent { event ->
+                                    val delete = event.key == Key.Delete || event.key == Key.Backspace
+                                    if (!delete || event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                                    deleteSelection()
+                                }
+                                .focusable()
                                 .wheelZoom(zoom)
                                 .pointerInput(type, maxNodes) {
                                     val hitPx = NODE_HIT.toPx()
@@ -419,9 +487,19 @@ fun GraphCanvasEditor(
                                             }
 
                                             CanvasPress.Tap -> when {
-                                                hitNode >= 0 -> Unit
+                                                hitNode >= 0 -> {
+                                                    selectedNode.intValue = hitNode
+                                                    selectedEdge.intValue = -1
+                                                    runCatching { canvasFocus.requestFocus() }
+                                                }
 
-                                                hitEdge >= 0 -> openEdgeMenu()
+                                                hitEdge >= 0 -> {
+                                                    selectedEdge.intValue = hitEdge
+                                                    selectedNode.intValue = -1
+                                                    runCatching { canvasFocus.requestFocus() }
+                                                }
+
+                                                selectedNode.intValue >= 0 || selectedEdge.intValue >= 0 -> clearSelection()
 
                                                 else -> {
                                                     val next = GraphEditorMath.addNode(g, type, maxNodes)
@@ -536,17 +614,25 @@ fun GraphCanvasEditor(
                             val z = CanvasZoom.clamp(zoom.floatValue)
                             val from = linkFrom.intValue
                             val over = linkTarget.intValue
+                            val pickedNode = selectedNode.intValue
+                            val pickedEdge = selectedEdge.intValue
                             withTransform({ scale(z, z, pivot) }) {
                                 for (e in 0 until m) {
                                     val u = eu[e]
                                     val v = ev[e]
                                     if (u !in 0 until count || v !in 0 until count) continue
-                                    val color = if (marked[e]) BuilderStyle.RootCause else CounterproofColors.textSecondary
+                                    val picked = e == pickedEdge
+                                    val color = when {
+                                        picked -> BuilderStyle.Selected
+                                        marked[e] -> BuilderStyle.RootCause
+                                        else -> CounterproofColors.textSecondary
+                                    }
+                                    val bold = marked[e] || picked
                                     if (u == v) {
-                                        drawCircle(color, loopR, Offset(xs[u], ys[u] - loopLift), style = if (marked[e]) markedLoop else loopStroke)
+                                        drawCircle(color, loopR, Offset(xs[u], ys[u] - loopLift), style = if (bold) markedLoop else loopStroke)
                                         continue
                                     }
-                                    drawLine(color, Offset(xs[u], ys[u]), Offset(xs[v], ys[v]), strokeWidth = if (marked[e]) markedWidth else edgeWidth)
+                                    drawLine(color, Offset(xs[u], ys[u]), Offset(xs[v], ys[v]), strokeWidth = if (bold) markedWidth else edgeWidth)
                                     if (directed) {
                                         val dx = xs[v] - xs[u]
                                         val dy = ys[v] - ys[u]
@@ -592,7 +678,7 @@ fun GraphCanvasEditor(
                                     val c = Offset(xs[i], ys[i])
                                     drawCircle(if (i == from) BuilderStyle.Shape else BuilderStyle.Tile, r, c)
                                     // A crisp 2 dp ring just inside the node edge (no halo): the link source and its target.
-                                    if (i == over || i == from) drawCircle(BuilderStyle.Selected, r - ringPx / 2f, c, style = ring)
+                                    if (i == over || i == from || i == pickedNode) drawCircle(BuilderStyle.Selected, r - ringPx / 2f, c, style = ring)
                                     if (layout.isPinned(i)) drawCircle(CounterproofColors.textMuted, pinDot, Offset(xs[i] + r * 0.75f, ys[i] - r * 0.75f))
                                     val t = labels[i]
                                     drawText(t, topLeft = Offset(xs[i] - t.size.width / 2f, ys[i] - t.size.height / 2f))
@@ -663,6 +749,7 @@ fun GraphCanvasEditor(
                 )
             }
         }
+        if (interactive) BuilderMicroCue(stringResource(Res.string.builder_graph_gestures), Modifier.padding(top = 6.dp))
     }
 }
 

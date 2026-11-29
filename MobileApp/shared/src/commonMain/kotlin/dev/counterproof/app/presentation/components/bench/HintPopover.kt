@@ -40,6 +40,7 @@ import dev.counterproof.app.generated.resources.hint_reveal_checkpoint
 import dev.counterproof.app.generated.resources.hint_revealed
 import dev.counterproof.app.generated.resources.hint_step1_label
 import dev.counterproof.app.generated.resources.hint_step2_label
+import dev.counterproof.app.generated.resources.hint_step2_show
 import dev.counterproof.app.generated.resources.hint_steps
 import dev.counterproof.app.generated.resources.hint_tip_duplicates
 import dev.counterproof.app.generated.resources.hint_tip_empty_input
@@ -126,9 +127,11 @@ sealed interface HintCheckpoint {
 
 /**
  * The 2-step Hint popover: a borderless `bgElevated` card. Step 1 is free: [tip] in plain English and, when the input
- * has a preset, a one-tap `Apply "<preset>"` ([onApplyPreset]). Step 2 is optional: an inset row that spends a
- * checkpoint reveal ([onReveal]), shows the revealed checkpoint, or says none are left. A puzzle with a [nudge] adds a
- * row under it that shows the nudge only once tapped.
+ * has a preset, a one-tap `Apply "<preset>"` ([onApplyPreset]). Step 2 is optional and folded behind a `Reveal Step 2
+ * (Checkpoint)` row, since a checkpoint already in view (`a.size == 0`) all but names the answer. Once unfolded
+ * ([step2Shown], or a tap that calls [onShowStep2] so the caller can remember it for the puzzle) it is an inset row that
+ * spends a checkpoint reveal ([onReveal]), shows the revealed checkpoint, or says none are left. A puzzle with a [nudge]
+ * adds a row under it that shows the nudge only once tapped.
  */
 @Composable
 fun HintPopover(
@@ -139,8 +142,11 @@ fun HintPopover(
     onReveal: () -> Unit,
     modifier: Modifier = Modifier,
     nudge: StringResource? = null,
+    step2Shown: Boolean = false,
+    onShowStep2: () -> Unit = {},
 ) {
     val title = stringResource(Res.string.hint_title)
+    var shownHere by remember { mutableStateOf(false) }
     Column(
         modifier
             .widthIn(max = 360.dp)
@@ -167,8 +173,33 @@ fun HintPopover(
                 )
             }
         }
-        CheckpointRow(checkpoint, onReveal)
+        if (step2Shown || shownHere) {
+            CheckpointRow(checkpoint, onReveal)
+        } else {
+            FoldedRow(stringResource(Res.string.hint_step2_show)) {
+                shownHere = true
+                onShowStep2()
+            }
+        }
         if (nudge != null) NudgeRow(nudge)
+    }
+}
+
+/** A folded row: [text] and a chevron, one tap to open. */
+@Composable
+private fun FoldedRow(text: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = CounterproofTokens.MinTouch)
+            .clip(RoundedCornerShape(12.dp))
+            .background(CounterproofColors.bgSurface)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, style = CounterproofTypography.uiBody, color = CounterproofColors.textPrimary, modifier = Modifier.weight(1f))
+        Text("›", style = CounterproofTypography.titleCard, color = CounterproofColors.textSecondary)
     }
 }
 
@@ -251,7 +282,7 @@ private fun CheckpointRow(checkpoint: HintCheckpoint, onReveal: () -> Unit) {
 private fun HintPopoverPreview() {
     StudioPreviewSurface {
         HintPopover(HintTips.tipFor("graph-structure"), "Cycle", HintCheckpoint.Available(1, enabled = true), onApplyPreset = {}, onReveal = {})
-        HintPopover(HintTips.tipFor("duplicates"), null, HintCheckpoint.Revealed("a[i] == a[i - 1]", 5), onApplyPreset = {}, onReveal = {})
-        HintPopover(HintTips.tipFor("custom"), "All equal", HintCheckpoint.Exhausted, onApplyPreset = {}, onReveal = {})
+        HintPopover(HintTips.tipFor("duplicates"), null, HintCheckpoint.Revealed("a[i] == a[i - 1]", 5), onApplyPreset = {}, onReveal = {}, step2Shown = true)
+        HintPopover(HintTips.tipFor("custom"), "All equal", HintCheckpoint.Exhausted, onApplyPreset = {}, onReveal = {}, step2Shown = true)
     }
 }
