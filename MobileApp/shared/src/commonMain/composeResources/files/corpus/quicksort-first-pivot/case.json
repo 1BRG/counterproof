@@ -11,10 +11,11 @@
   ],
   "budget": { "bound": "N_LOG_N", "constant": 64.0, "sizeParam": "a" },
   "sizeParam": "a",
-  "featuredBrushes": ["sorted-up", "sorted-down", "all-equal", "random"],
+  "featuredBrushes": ["random", "sorted-up", "sorted-down", "all-equal"],
   "parProbes": 4,
   "resilience": 1200,
   "referenceRecipe": { "family": "sorted-up", "size": 64, "seed": 42, "defaults": { "values": [ { "type": "ints", "values": [] } ] } },
+  "initialProbe": { "values": [ { "type": "ints", "values": [5, 2, 8, 1, 7, 3, 6, 4] } ] },
   "referenceSeals": {
     "desktop-jvm": [
       {"lane":0,"resultHex":"0540ff01ff01d501cf01c901b501ab01ab019d019101830183017f7f7d6d67655f555351413b3b3331312d211d131308080e1a222a3e4e6062646e7096019c01a001a201a801aa01aa01b001b201b801c401c601cc01d401dc01de01ea01f601","steps":4541,"fuel":35362,"hashHi":1556288055991361095,"hashLo":2463142840359255624}

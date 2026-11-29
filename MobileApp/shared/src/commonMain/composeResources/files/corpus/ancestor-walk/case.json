@@ -5,16 +5,17 @@
   "family": "quadratic-blowup",
   "tags": ["S02", "trees", "lca"],
   "statement": "For a rooted tree given by parent pointers, sum the lowest common ancestors of the n query pairs (i, n - 1 - i). The lane walks parent pointers, so it must stay within (n + q) log n fuel.",
-  "schema": { "params": [ { "name": "parent", "type": { "type": "tree", "minNodes": 1, "maxNodes": 1024 }, "builderMax": 12 } ], "magnitude": 1024 },
+  "schema": { "params": [ { "name": "parent", "type": { "type": "tree", "minNodes": 4, "maxNodes": 1024 }, "builderMax": 12 } ], "magnitude": 1024 },
   "lanes": [
     { "file": "lane_0.kite", "label": "Parent walk", "role": "SUSPECT", "sealed": false }
   ],
   "budget": { "bound": "N_LOG_N", "constant": 80.0, "sizeParam": "parent" },
   "sizeParam": "parent",
-  "featuredBrushes": ["bamboo", "balanced", "star", "random-recursive"],
+  "featuredBrushes": ["balanced", "star", "random-recursive", "bamboo"],
   "parProbes": 4,
   "resilience": 1450,
-  "referenceRecipe": { "family": "bamboo", "size": 64, "seed": 42, "defaults": { "values": [ { "type": "tree", "parent": [-1] } ] } },
+  "referenceRecipe": { "family": "bamboo", "size": 64, "seed": 42, "defaults": { "values": [ { "type": "tree", "parent": [-1, 0, 1, 2] } ] } },
+  "initialProbe": { "values": [ { "type": "tree", "parent": [-1, 0, 0, 1] } ] },
   "referenceSeals": {
     "desktop-jvm": [
       {"lane":0,"resultHex":"02c00f","steps":4740,"fuel":37650,"hashHi":-673416122345049284,"hashLo":-736151454407460682}

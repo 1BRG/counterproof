@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import dev.counterproof.app.designsystem.generated.resources.UiRes
 import dev.counterproof.app.designsystem.generated.resources.ic_back
 import dev.counterproof.app.designsystem.theme.CounterproofColors
+import dev.counterproof.app.engine.probe.Probe
 import dev.counterproof.app.engine.proximity.TargetKind
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.bench_empty_description
@@ -94,9 +96,16 @@ internal class SolveChrome(
     val open: (BenchOverlay) -> Unit,
     val drawerOpen: Boolean,
     val toggleDrawer: () -> Unit,
+    /** Expands the Desktop drawer (never collapses it): its tabs and the dock's actions open it on the tab they pick. */
+    val openDrawer: () -> Unit,
     val showTrace: () -> Unit,
+    /** The dock's `Results`: the Desktop drawer expanded on its Results tab, the Debrief sheet elsewhere. */
+    val showResults: () -> Unit,
     /** Another surface owns the single warm-white CTA (a settled match, the drawer's Results / Proof): the dock's is tonal. */
     val demotePrimaryCta: Boolean = false,
+    /** The Hint's Step 2 was unfolded for this puzzle: it opens unfolded from then on. */
+    val hintStep2Shown: Boolean = false,
+    val showHintStep2: () -> Unit = {},
 )
 
 // ── Top bars ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -217,7 +226,7 @@ internal fun BenchOverlays(
         Scrim(onDismiss = { if (overlay != BenchOverlay.None) onDismiss() else dismissTrace() })
         val popoverPadding = Modifier.padding(top = if (phone) 48.dp else 56.dp, end = if (phone) 12.dp else 24.dp, start = 12.dp)
         when (overlay) {
-            BenchOverlay.Hint -> Box(Modifier.align(Alignment.TopEnd).then(popoverPadding)) { HintFor(state, onUiEvent, onDismiss) }
+            BenchOverlay.Hint -> Box(Modifier.align(Alignment.TopEnd).then(popoverPadding)) { HintFor(state, onUiEvent, onDismiss, chrome) }
 
             BenchOverlay.Menu -> Box(Modifier.align(Alignment.TopEnd).then(popoverPadding)) {
                 OverflowMenu(state, inBout, onUiEvent, onDismiss, onStartRace, onAskBugHunter)
@@ -363,12 +372,17 @@ private fun QuickActionsMenu(state: BenchUiState, windowClass: AppWindowClass, o
     }
 }
 
-/** The Hint popover for the open puzzle: its family's tip, the first preset, and the checkpoint reveal. */
+/**
+ * The Hint popover for the open puzzle: its tip, the one-tap brush the Bench chose for the current probe (a valid
+ * setup that never splits; no Apply button when none qualifies), the checkpoint reveal and the puzzle's own nudge.
+ */
 @Composable
-private fun HintFor(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, onDismiss: () -> Unit) {
+private fun HintFor(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, onDismiss: () -> Unit, chrome: SolveChrome) {
     val case = state.case ?: return
     val param = state.selectedParam
-    val preset = state.params.getOrNull(param)?.brushes?.firstOrNull()
+    val current = remember(state.params) { Probe(state.params.map { it.value }) }
+    LaunchedEffect(param, current) { onUiEvent(BenchUiEvent.HintRequested(param)) }
+    val preset = state.hintBrush?.takeIf { it.param == param && it.probe == current && it.brushId != null }
     val gauge = state.gauge
     val checkpoint = when {
         gauge.gateText != null && gauge.targetKind != TargetKind.Contract -> HintCheckpoint.Revealed(gauge.gateText, gauge.gateLine)
@@ -376,14 +390,18 @@ private fun HintFor(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, onDi
         else -> HintCheckpoint.Exhausted
     }
     HintPopover(
-        tip = HintTips.tipFor(case.family),
+        tip = HintTips.tipFor(case.family, case.id),
         presetLabel = preset?.label,
         checkpoint = checkpoint,
         onApplyPreset = {
-            if (preset != null) onUiEvent(BenchUiEvent.BrushApplied(param, preset.id))
+            val id = preset?.brushId
+            if (id != null) onUiEvent(BenchUiEvent.BrushApplied(param, id))
             onDismiss()
         },
         onReveal = { onUiEvent(BenchUiEvent.RevealGate) },
+        nudge = HintTips.nudgeFor(case.id),
+        step2Shown = chrome.hintStep2Shown,
+        onShowStep2 = chrome.showHintStep2,
     )
 }
 

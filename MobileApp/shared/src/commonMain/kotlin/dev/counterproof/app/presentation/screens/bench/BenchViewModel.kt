@@ -204,6 +204,8 @@ class BenchViewModel(
 
             is BenchUiEvent.BrushApplied -> onBrush(event.param, event.brushId)
 
+            is BenchUiEvent.HintRequested -> onHintRequested(event.param)
+
             is BenchUiEvent.ParamSelected -> _uiState.update { it.copy(selectedParam = event.index.coerceIn(0, max(0, it.params.size - 1))) }
 
             is BenchUiEvent.LaneSelected -> {
@@ -492,12 +494,31 @@ class BenchViewModel(
         _uiState.update { it.copy(params = it.params.withProbe(o.editor.probe.value), reduction = null) }
     }
 
+    /** The element count a brush on [param] of [current] uses: the value's own size (at least 8), within the builder. */
+    private fun brushSize(current: Probe, param: Int, spec: ParamUi): Int {
+        val target = max(RunController.elementsOf(current.values[param]), DEFAULT_BRUSH_SIZE)
+        return spec.builderMax?.let { min(target, it) } ?: target
+    }
+
+    /** Chooses the Hint's one-tap brush for the current probe: a valid, non-splitting setup, or none. */
+    private fun onHintRequested(param: Int) = withOpen { o ->
+        val current = o.editor.probe.value
+        val spec = _uiState.value.params.getOrNull(param) ?: return@withOpen
+        val existing = _uiState.value.hintBrush
+        if (existing != null && existing.param == param && existing.probe == current) return@withOpen
+        val size = brushSize(current, param, spec)
+        o.scope.launch {
+            val choice = o.controller.selectHintBrush(current, param, size)
+            val ui = HintBrushUi(param, current, choice?.brush?.id, choice?.brush?.label)
+            if (o.editor.probe.value == current) _uiState.update { it.copy(hintBrush = ui) }
+        }
+    }
+
     private fun onBrush(param: Int, brushId: String) = withOpen { o ->
         if (!idle()) return@withOpen
         val current = o.editor.probe.value
         val spec = _uiState.value.params.getOrNull(param) ?: return@withOpen
-        val target = max(RunController.elementsOf(current.values[param]), DEFAULT_BRUSH_SIZE)
-        val size = spec.builderMax?.let { min(target, it) } ?: target
+        val size = brushSize(current, param, spec)
         val next = o.controller.applyBrush(current, param, brushId, size) ?: return@withOpen
         o.editor.set(next)
         _uiState.update { it.copy(params = it.params.withProbe(next), selectedParam = param, reduction = null) }

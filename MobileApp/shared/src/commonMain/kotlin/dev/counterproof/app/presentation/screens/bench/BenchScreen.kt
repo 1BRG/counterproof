@@ -245,9 +245,22 @@ fun BenchScreen(
     // Text fields in the side panel (the vote card's expected output, the proof token) take every key while focused.
     val textEntry = remember { TextEntryGate() }
     var overlay by rememberSaveable { mutableStateOf(BenchOverlay.None) }
-    // The Trace drawer starts open beside Find the Bug / Version History, and collapsed to its `▲ Trace · ⌘J` strip
-    // beside the Votes or Benchmark side panel.
-    var drawerOpen by rememberSaveable(case.id, case.claim) { mutableStateOf(!uiState.isArbitrate && !uiState.isStress) }
+    // Every puzzle (from the Docket, the Daily or a match vs a bot) opens with the Trace drawer collapsed to its
+    // `▲ Trace · ⌘J` strip; it opens itself only when an outcome lands in it (Results once a session concludes, Proof
+    // once one is saved), or when it already holds one. A fresh outcome on the tab already showing (another session,
+    // another proof) reopens a drawer the user collapsed too.
+    val tabNow = drawerTab(uiState)
+    val outcome = Triple(tabNow, uiState.lastSessionId, uiState.lastCapsuleId)
+    var drawerOpen by rememberSaveable(case.id, case.claim) { mutableStateOf(tabNow != InspectorTab.Trace) }
+    var lastOutcome by remember(case.id, case.claim) { mutableStateOf(outcome) }
+    LaunchedEffect(outcome) {
+        if (outcome != lastOutcome) {
+            lastOutcome = outcome
+            if (tabNow != InspectorTab.Trace) drawerOpen = true
+        }
+    }
+    // The Hint's Step 2 stays folded until asked for, then stays open for the rest of this puzzle.
+    var hintStep2Shown by rememberSaveable(case.id) { mutableStateOf(false) }
     // Back on the workspace (an overlay closed): take the keyboard again.
     LaunchedEffect(overlay) { if (overlay == BenchOverlay.None) runCatching { focus.requestFocus() } }
 
@@ -259,13 +272,22 @@ fun BenchScreen(
         open = { overlay = it },
         drawerOpen = drawerOpen,
         toggleDrawer = { drawerOpen = !drawerOpen },
+        openDrawer = { drawerOpen = true },
         showTrace = {
             drawerOpen = true
             onUiEvent(BenchUiEvent.InspectorSelected(InspectorTab.Trace))
         },
+        // The tab may already be Results (a concluded session the user collapsed), so the tab-change effect above
+        // would not reopen it: expand explicitly. Medium and phone keep the Debrief sheet.
+        showResults = {
+            if (windowClass == AppWindowClass.Expanded) drawerOpen = true
+            onUiEvent(BenchUiEvent.OpenDebrief(windowClass))
+        },
         // One warm-white CTA per viewport: the caller's (a settled match's Done), or the open drawer's Results / Proof
         // (`Next Puzzle`, `Save .cproof File`) outrank the dock's.
         demotePrimaryCta = demotePrimaryCta || (windowClass != AppWindowClass.Compact && drawerOpen && drawerTab(uiState) != InspectorTab.Trace),
+        hintStep2Shown = hintStep2Shown,
+        showHintStep2 = { hintStep2Shown = true },
     )
     val meta = stringResource(Res.string.solve_meta, stringResource(modeName(case.claim)), case.resilience)
 

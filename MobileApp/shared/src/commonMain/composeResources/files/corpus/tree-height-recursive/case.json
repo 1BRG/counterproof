@@ -11,10 +11,11 @@
   ],
   "budget": { "bound": "N", "constant": 96.0, "sizeParam": "parent" },
   "sizeParam": "parent",
-  "featuredBrushes": ["bamboo", "balanced", "star", "random-recursive"],
+  "featuredBrushes": ["balanced", "star", "random-recursive", "bamboo"],
   "parProbes": 4,
   "resilience": 1300,
   "referenceRecipe": { "family": "bamboo", "size": 2048, "seed": 42, "defaults": { "values": [ { "type": "tree", "parent": [-1] } ] } },
+  "initialProbe": { "values": [ { "type": "tree", "parent": [-1, 0, 0, 1, 1, 2, 2] } ] },
   "referenceSeals": {
     "desktop-jvm": [
       {"lane":0,"trapKind":"StackOverflow","steps":14143,"fuel":95523,"hashHi":2238908999628664786,"hashLo":8346228610880880706}

@@ -11,10 +11,11 @@
   ],
   "budget": { "bound": "N_LOG_N", "constant": 72.0, "sizeParam": "a" },
   "sizeParam": "a",
-  "featuredBrushes": ["distinct", "all-equal", "two-values", "random"],
+  "featuredBrushes": ["all-equal", "two-values", "distinct", "random"],
   "parProbes": 4,
   "resilience": 1350,
   "referenceRecipe": { "family": "distinct", "size": 64, "seed": 42, "defaults": { "values": [ { "type": "ints", "values": [] } ] } },
+  "initialProbe": { "values": [ { "type": "ints", "values": [5, 5, 5, 5] } ] },
   "referenceSeals": {
     "desktop-jvm": [
       {"lane":0,"resultHex":"018001","steps":6434,"fuel":39920,"hashHi":-2258895311793246122,"hashLo":-1810063901204115620}

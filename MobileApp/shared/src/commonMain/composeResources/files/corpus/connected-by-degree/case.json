@@ -10,7 +10,7 @@
     {"file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false},
     {"file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true}
   ],
-  "featuredBrushes": ["two-components", "connected", "isolated-node"],
+  "featuredBrushes": ["connected", "isolated-node"],
   "parProbes": 5,
   "resilience": 1250,
   "rawWitness": {"values": [{"type": "graph", "n": 6, "edges": [{"u": 0, "v": 1, "w": 1}, {"u": 1, "v": 2, "w": 1}, {"u": 2, "v": 0, "w": 1}, {"u": 3, "v": 4, "w": 1}, {"u": 4, "v": 5, "w": 1}], "directed": false}]},

@@ -12,7 +12,7 @@
     {"file": "lane_2.kite", "label": "S3 touching", "role": "REVISION", "sealed": false},
     {"file": "lane_3.kite", "label": "S4 larger end", "role": "REVISION", "sealed": false}
   ],
-  "featuredBrushes": ["reverse-order", "touching", "nested"],
+  "featuredBrushes": ["identical", "disjoint", "chain-overlap"],
   "parProbes": 8,
   "resilience": 1400,
   "pairWitnesses": [

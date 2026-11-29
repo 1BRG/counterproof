@@ -5,19 +5,20 @@
   "family": "quadratic-blowup",
   "tags": ["S04", "intervals", "prefix-sums"],
   "statement": "Return the total over all queries lo..hi of the sum of the integers lo..hi, within n + q fuel. The lane rescans every range instead of using a closed form or prefix sums.",
-  "schema": { "params": [ { "name": "queries", "type": { "type": "intervals", "minCount": 0, "maxCount": 1024, "min": 0, "max": 8192 }, "builderMax": 8 } ], "magnitude": 8192 },
+  "schema": { "params": [ { "name": "queries", "type": { "type": "intervals", "minCount": 8, "maxCount": 256, "min": 0, "max": 512 }, "builderMax": 8 } ], "magnitude": 512 },
   "lanes": [
     { "file": "lane_0.kite", "label": "Rescan each range", "role": "SUSPECT", "sealed": false }
   ],
-  "budget": { "bound": "N", "constant": 320.0, "sizeParam": "queries" },
+  "budget": { "bound": "N", "constant": 3400.0, "sizeParam": "queries" },
   "sizeParam": "queries",
   "featuredBrushes": ["point", "disjoint", "nested", "random"],
   "parProbes": 4,
   "resilience": 1250,
-  "referenceRecipe": { "family": "nested", "size": 32, "seed": 42, "defaults": { "values": [ { "type": "intervals", "items": [] } ] } },
+  "referenceRecipe": { "family": "nested", "size": 256, "seed": 42, "defaults": { "values": [ { "type": "intervals", "items": [ { "start": 0, "end": 0 }, { "start": 0, "end": 0 }, { "start": 0, "end": 0 }, { "start": 0, "end": 0 }, { "start": 0, "end": 0 }, { "start": 0, "end": 0 }, { "start": 0, "end": 0 }, { "start": 0, "end": 0 } ] } ] } },
+  "initialProbe": { "values": [ { "type": "intervals", "items": [ { "start": 0, "end": 4 }, { "start": 10, "end": 14 }, { "start": 20, "end": 24 }, { "start": 30, "end": 34 }, { "start": 40, "end": 44 }, { "start": 50, "end": 54 }, { "start": 60, "end": 64 }, { "start": 70, "end": 74 } ] } ] },
   "referenceSeals": {
     "desktop-jvm": [
-      {"lane":0,"resultHex":"02e0b804","steps":2338,"fuel":17903,"hashHi":-3828304721187160343,"hashLo":-9062787893857271479}
+      {"lane":0,"resultHex":"0280fe8310","steps":132354,"fuel":995599,"hashHi":5986372368239574197,"hashLo":8310315773844819132}
     ]
   }
 }

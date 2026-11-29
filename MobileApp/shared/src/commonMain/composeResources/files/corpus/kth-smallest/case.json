@@ -16,20 +16,21 @@
     { "file": "lane_0.kite", "label": "Sort copy", "role": "VARIANT", "sealed": false, "truthCorrect": true },
     { "file": "lane_1.kite", "label": "Selection passes", "role": "VARIANT", "sealed": false, "truthCorrect": true },
     { "file": "lane_2.kite", "label": "Naive quickselect", "role": "VARIANT", "sealed": false, "truthCorrect": false },
-    { "file": "lane_3.kite", "label": "Zero-based k", "role": "VARIANT", "sealed": false, "truthCorrect": false },
+    { "file": "lane_3.kite", "label": "Adjacent dedup", "role": "VARIANT", "sealed": false, "truthCorrect": false },
     { "file": "lane_4.kite", "label": "Distinct only", "role": "VARIANT", "sealed": false, "truthCorrect": false }
   ],
   "guards": [ { "type": "order-insensitive", "param": "a" } ],
-  "featuredBrushes": ["all-equal", "dup-pairs", "two-values"],
+  "featuredBrushes": ["distinct", "sorted-up"],
   "parProbes": 6,
   "resilience": 1450,
   "referenceWitness": { "values": [ { "type": "ints", "values": [0, 0] }, { "type": "int", "value": 1 } ] },
+  "initialProbe": { "values": [ { "type": "ints", "values": [4, 1, 7] }, { "type": "int", "value": 2 } ] },
   "referenceSeals": {
     "desktop-jvm": [
       {"lane":0,"resultHex":"0100","steps":3,"fuel":18,"hashHi":431604763684632181,"hashLo":8393553829353212324},
       {"lane":1,"resultHex":"0100","steps":7,"fuel":73,"hashHi":5813346006074118701,"hashLo":5296191675790080191},
       {"lane":2,"trapKind":"OutOfFuel","steps":210532,"fuel":2000001,"hashHi":-6493015073360078907,"hashLo":110948787727153249},
-      {"lane":3,"resultHex":"0100","steps":3,"fuel":16,"hashHi":433513515870828027,"hashLo":-8272744396263929297},
+      {"lane":3,"resultHex":"0100","steps":13,"fuel":117,"hashHi":-7248514744348813891,"hashLo":7501585247406676529},
       {"lane":4,"resultHex":"0100","steps":10,"fuel":91,"hashHi":6187026289091007192,"hashLo":-7829169674549876077}
     ]
   }

@@ -211,7 +211,8 @@ class TunnelScreenUiTest {
         state = BenchPreviewData.split.copy(inspector = InspectorTab.Tunnel)
         waitForIdle()
         onNodeWithText("Benchmark").assertDoesNotExist()
-        onNodeWithContentDescription("Execution trace").assertExists()
+        // A new puzzle: the drawer is collapsed to its strip, which offers the Trace only.
+        onNodeWithContentDescription("Toggle Trace drawer").assertExists()
         onNodeWithText("Tunnel panel for ${stress.case!!.id}").assertDoesNotExist()
         assertTrue(events.none { it is BenchUiEvent.OpenTunnel })
     }

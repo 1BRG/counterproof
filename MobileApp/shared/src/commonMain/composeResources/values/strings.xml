@@ -116,6 +116,10 @@
     <string name="builder_clear_edges">Clear edges</string>
     <string name="builder_edit_weight">Edit weight…</string>
     <string name="builder_delete_edge">Delete edge</string>
+    <string name="builder_delete_interval">Delete interval %1$d</string>
+    <string name="builder_delete_element">Delete %1$s[%2$d]</string>
+    <string name="builder_graph_gestures">Tap to select · Drag to move · Use Link to connect</string>
+    <string name="builder_graph_gestures_link">Drag from one node to another to connect</string>
     <string name="builder_mode_move">Move</string>
     <string name="builder_mode_link">Link</string>
     <string name="builder_reset_zoom">Reset zoom</string>
@@ -691,6 +695,7 @@
     <string name="hint_steps">%1$d steps</string>
     <string name="hint_step1_label">STEP 1 · FREE</string>
     <string name="hint_step2_label">STEP 2 · OPTIONAL</string>
+    <string name="hint_step2_show">Reveal Step 2 (Checkpoint)</string>
     <string name="hint_apply_preset">Apply “%1$s”</string>
     <string name="hint_reveal_checkpoint">Reveal exact checkpoint (%1$d left)</string>
 
@@ -722,6 +727,7 @@
     <string name="solve_status_warmer">Warmer</string>
     <string name="solve_status_cold">Keep exploring</string>
     <string name="solve_status_bug_found">Bug found!</string>
+    <string name="solve_status_edited">Edited — press Run to probe</string>
     <string name="solve_status_minimal">Minimal input · %1$s</string>
     <string name="solve_status_counterexample">Counterexample · %1$s</string>
     <string name="solve_status_shrinking">Shrinking · %1$d → %2$d</string>
@@ -771,6 +777,11 @@
     <string name="hint_no_reveals">No checkpoint reveals remaining</string>
     <string name="hint_revealed">Checkpoint · line %1$d</string>
     <string name="hint_locked">🔒</string>
+    <string name="hint_nudge_show">Show a stronger nudge</string>
+    <string name="hint_case_two_bin_greedy_tip">Give the greedy room to go wrong: use 5 or more jobs, and look for a final split where the two servers end up at least 2 apart (abs(loadA - loadB) >= 2).</string>
+    <string name="hint_case_two_bin_greedy_nudge">Put two identical large jobs next to three medium jobs that add up to the same load. Placing the largest job first can leave the servers lopsided.</string>
+    <string name="hint_case_interval_cover_longest_tip">Longest is not the same as farthest: a bar’s total length also counts the left overhang that sits over ground already covered.</string>
+    <string name="hint_case_interval_cover_longest_nudge">Start with [0, 5], then offer a long bar that overhangs far back to the left beside a shorter bar that reaches the finish.</string>
 
     <!-- North Star (Phase 2): trace, variables and builders -->
     <string name="trace_description">Execution trace</string>
@@ -796,10 +807,9 @@
     <string name="builder_allowed">Allowed:</string>
     <string name="builder_allowed_description">Allowed characters: %1$s</string>
     <string name="cue_bars">Drag bars to resize · Tap value to type</string>
-    <string name="cue_intervals">Drag ends to resize · Drag bar to slide</string>
+    <string name="cue_intervals">Drag ends to resize · Tap a label to type · × to delete</string>
     <string name="cue_string">Tap a tile to edit · + to add characters</string>
     <string name="cue_tree">Tap a node to add a child or remove</string>
-    <string name="cue_graph">Drag nodes · Switch to Link to connect</string>
     <string name="cue_scalar">Drag the slider · Tap the number to type</string>
     <string name="cue_bool">Tap to switch</string>
     <string name="reduction_title">Auto-Shrink</string>

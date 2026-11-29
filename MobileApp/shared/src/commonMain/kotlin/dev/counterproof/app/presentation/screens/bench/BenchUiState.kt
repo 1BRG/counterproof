@@ -55,6 +55,13 @@ data class BenchUiState(
     val lastCapsuleId: String? = null,
     /** A Lineage case opened from the Lineage screen: the pair `(S_i, S_i+1)` being separated; null = any pair. */
     val lineagePair: Int? = null,
+    /** The Hint popover's one-tap brush, chosen for one parameter of one probe; null until the Hint asks for it. */
+    val hintBrush: HintBrushUi? = null,
+    /**
+     * The gauge shows the last Run and the input on the builder has changed since. Only a match vs a bot sets it: there
+     * closeness is never read live, so dragging to 100 % cannot find the bug for free.
+     */
+    val gaugeStale: Boolean = false,
 ) {
     /** Seal needs a stored witness and an idle Bench. */
     val canSeal: Boolean get() = witness != null && busy == BenchBusy.Idle
@@ -114,6 +121,12 @@ data class LaneUi(
 )
 
 data class BrushUi(val id: String, val label: String)
+
+/**
+ * The brush the Hint offers for parameter [param] of [probe]: a valid setup that does not split (never the answer).
+ * [brushId] and [label] are null when no brush qualifies, and the popover then shows no Apply button.
+ */
+data class HintBrushUi(val param: Int, val probe: Probe, val brushId: String?, val label: String?)
 
 data class ParamUi(
     val name: String,
@@ -215,6 +228,9 @@ sealed interface BenchUiEvent {
 
     /** On release: run, store, grade. */
     data object ProbeCommitted : BenchUiEvent
+
+    /** The Hint popover is showing for parameter [param]: choose its one-tap brush for the current probe. */
+    data class HintRequested(val param: Int) : BenchUiEvent
 
     data class BrushApplied(val param: Int, val brushId: String) : BenchUiEvent
     data class ParamSelected(val index: Int) : BenchUiEvent

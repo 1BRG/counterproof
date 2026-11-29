@@ -121,6 +121,12 @@ class BenchEngine(val parallelism: Int = 1, private val guardCheck: GuardCheck =
 
         /** The default seed of Wind Tunnel sweeps and complexity guards. */
         const val SWEEP_SEED = ComplexityGuard.DEFAULT_SEED
+
+        /** The default element count of a [selectHintBrush] preview. */
+        const val HINT_BRUSH_SIZE = 8
+
+        /** The default seed of a [selectHintBrush] preview. */
+        const val HINT_SEED = 1L
     }
 
     /** A fresh session for [case]: preallocated VM state for the Gauge and an empty coverage frontier. */
@@ -349,8 +355,33 @@ class BenchEngine(val parallelism: Int = 1, private val guardCheck: GuardCheck =
      */
     fun checkContract(case: CompiledCase, probe: Probe): ContractResult = admit(case, probe, VmState(), null)
 
-    /** The empty probe a case opens with: every parameter at its schema default. */
-    fun initialProbe(case: CompiledCase): Probe = case.schema.defaultProbe()
+    /** The probe a case opens with: the manifest's `initialProbe`, else every parameter at its schema default. */
+    fun initialProbe(case: CompiledCase): Probe = case.manifest.initialProbe ?: case.schema.defaultProbe()
+
+    /**
+     * The brush the Hint popover offers for parameter [param] of [current]: every brush of [brushes] (featured first)
+     * is previewed in memory with [size] elements and a fresh [rng] each, exactly as [applyBrush] would apply it. A
+     * candidate is discarded when its probe is out of contract or splits (on the Gauge, or as a committed run with
+     * guards), so a hint never hands over the answer; of the rest, the one with the highest Gauge closeness wins
+     * (ties keep the featured order). Null when no brush qualifies.
+     *
+     * Read-only with respect to [session]: its frontier, reveals and context are never changed (its reusable VM state
+     * is, so call it on the session's gauge dispatcher).
+     */
+    fun selectHintBrush(session: GaugeSession, current: Probe, param: Int, size: Int = HINT_BRUSH_SIZE, rng: () -> Rng = { Rng(HINT_SEED) }): HintBrush? {
+        val case = session.case
+        if (param !in case.schema.params.indices) return null
+        var best: HintBrush? = null
+        for (brush in brushes(case, param)) {
+            val probe = applyBrush(case, current, param, brush.id, size, rng()) ?: continue
+            val reading = gauge(case, probe, session)
+            if (!reading.valid || reading.split) continue
+            if (best != null && reading.proximity <= best.reading.proximity) continue
+            if (run(case, probe, RunConfig.Standard).split != null) continue
+            best = HintBrush(brush, probe, reading)
+        }
+        return best
+    }
 
     /** The brushes offered for parameter [param]: the case's featured brushes first, then the rest in registry order. */
     fun brushes(case: CompiledCase, param: Int): List<Brush> = BrushRegistry.forType(case.schema.params[param].type, case.manifest.featuredBrushes)

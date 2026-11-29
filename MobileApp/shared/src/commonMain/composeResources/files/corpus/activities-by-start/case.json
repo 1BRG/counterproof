@@ -15,6 +15,7 @@
   "resilience": 1450,
   "rawWitness": { "values": [ { "type": "intervals", "items": [ { "start": 0, "end": 10 }, { "start": 2, "end": 4 }, { "start": 5, "end": 7 }, { "start": 8, "end": 9 } ] } ] },
   "referenceWitness": { "values": [ { "type": "intervals", "items": [ { "start": 0, "end": 2 }, { "start": 0, "end": 1 }, { "start": 1, "end": 2 } ] } ] },
+  "initialProbe": { "values": [ { "type": "intervals", "items": [ { "start": 0, "end": 2 }, { "start": 2, "end": 4 } ] } ] },
   "referenceSeals": {
     "desktop-jvm": [
       {"lane":0,"resultHex":"0102","steps":12,"fuel":94,"hashHi":-879748131368234955,"hashLo":8766107266268486992},

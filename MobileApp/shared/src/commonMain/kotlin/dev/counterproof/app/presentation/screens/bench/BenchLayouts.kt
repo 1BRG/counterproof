@@ -87,10 +87,10 @@ internal fun BenchMedium(
                 InputStage(state, onUiEvent, radius = CARD_RADIUS, modifier = Modifier.weight(1f).fillMaxWidth())
                 PresetsRow(state, onUiEvent)
                 ClosenessStrip(state, detailed = false, showOutputs = panelMode)
-                DesktopDock(state, onUiEvent, AppWindowClass.Medium, onShowTrace = chrome.showTrace, demote = chrome.demotePrimaryCta)
+                DesktopDock(state, onUiEvent, AppWindowClass.Medium, onShowTrace = chrome.showTrace, onShowResults = chrome.showResults, demote = chrome.demotePrimaryCta)
             }
         }
-        if (!panelMode) TraceDrawer(state, onUiEvent, open = chrome.drawerOpen, onToggle = chrome.toggleDrawer, slots = slots, bodyHeight = 220.dp)
+        if (!panelMode) TraceDrawer(state, onUiEvent, open = chrome.drawerOpen, onToggle = chrome.toggleDrawer, onOpen = chrome.openDrawer, slots = slots, bodyHeight = 220.dp)
     }
 }
 
@@ -136,11 +136,11 @@ internal fun BenchExpanded(
                                     InputStage(state, onUiEvent, radius = CARD_RADIUS, modifier = Modifier.fillMaxWidth().height(if (chrome.drawerOpen) 180.dp else 240.dp))
                                     if (!benchmarkActive) {
                                         PresetsRow(state, onUiEvent)
-                                        DesktopDock(state, onUiEvent, AppWindowClass.Expanded, onShowTrace = chrome.showTrace, demote = chrome.demotePrimaryCta)
+                                        DesktopDock(state, onUiEvent, AppWindowClass.Expanded, onShowTrace = chrome.showTrace, onShowResults = chrome.showResults, demote = chrome.demotePrimaryCta)
                                     }
                                 }
                             }
-                            TraceDrawer(state, onUiEvent, open = chrome.drawerOpen, onToggle = chrome.toggleDrawer, slots = slots, bodyHeight = bodyHeight, onResize = resizeDrawer)
+                            TraceDrawer(state, onUiEvent, open = chrome.drawerOpen, onToggle = chrome.toggleDrawer, onOpen = chrome.openDrawer, slots = slots, bodyHeight = bodyHeight, onResize = resizeDrawer)
                         }
                     },
                     right = { SidePanel(state, onUiEvent, slots, Modifier.fillMaxSize()) },
@@ -163,11 +163,11 @@ internal fun BenchExpanded(
                             InputStage(state, onUiEvent, radius = CARD_RADIUS, modifier = Modifier.weight(1f).fillMaxWidth())
                             PresetsRow(state, onUiEvent)
                             ClosenessStrip(state, detailed = true, showOutputs = false)
-                            DesktopDock(state, onUiEvent, AppWindowClass.Expanded, onShowTrace = chrome.showTrace, demote = chrome.demotePrimaryCta)
+                            DesktopDock(state, onUiEvent, AppWindowClass.Expanded, onShowTrace = chrome.showTrace, onShowResults = chrome.showResults, demote = chrome.demotePrimaryCta)
                         }
                     },
                 )
-                TraceDrawer(state, onUiEvent, open = chrome.drawerOpen, onToggle = chrome.toggleDrawer, slots = slots, bodyHeight = bodyHeight, onResize = resizeDrawer)
+                TraceDrawer(state, onUiEvent, open = chrome.drawerOpen, onToggle = chrome.toggleDrawer, onOpen = chrome.openDrawer, slots = slots, bodyHeight = bodyHeight, onResize = resizeDrawer)
             }
         }
     }
@@ -198,7 +198,7 @@ private fun ColumnScope.ArbitrateStageColumn(
             dockHeader?.invoke()
             InputStage(state, onUiEvent, radius = CARD_RADIUS, modifier = Modifier.weight(1f).fillMaxWidth())
             PresetsRow(state, onUiEvent)
-            DesktopDock(state, onUiEvent, AppWindowClass.Expanded, onShowTrace = chrome.showTrace, demote = true)
+            DesktopDock(state, onUiEvent, AppWindowClass.Expanded, onShowTrace = chrome.showTrace, onShowResults = chrome.showResults, demote = true)
         }
     }
 }

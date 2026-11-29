@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -22,7 +23,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
@@ -311,6 +314,41 @@ class TreeGraphBuilderUiTest {
         waitForIdle()
 
         assertEquals(emptyList(), g.graph.edges)
+        assertEquals(1, g.commits)
+    }
+
+    @Test
+    fun `a tapped node shows Delete node in the toolbar, a tap on empty space clears it, and the pill deletes it`() = runComposeUiTest {
+        val g = graph(ProbeValue.GraphV(3, listOf(EdgeV(0, 1), EdgeV(1, 2)), false))
+        onNodeWithText("Tap to select", substring = true).assertExists()
+        onNodeWithText("Delete node").assertDoesNotExist()
+
+        onNodeWithContentDescription("Structure builder for g").performTouchInput { click(settled(g.graph).at(1)) }
+        waitForIdle()
+        onNodeWithText("Delete node").assertExists()
+
+        // A tap on empty space only clears the selection (no node is added).
+        onNodeWithContentDescription("Structure builder for g").performTouchInput { click(Offset(GRAPH_PAD.toPx() + 2f, height - GRAPH_PAD.toPx() / 2f)) }
+        waitForIdle()
+        onNodeWithText("Delete node").assertDoesNotExist()
+        assertEquals(3, g.graph.n)
+
+        onNodeWithContentDescription("Structure builder for g").performTouchInput { click(settled(g.graph).at(1)) }
+        waitForIdle()
+        onNodeWithText("Delete node").performClick()
+        waitForIdle()
+        assertEquals(ProbeValue.GraphV(2, emptyList(), false), g.graph)
+        assertEquals(1, g.commits)
+    }
+
+    @Test
+    fun `the Delete key removes the tapped node`() = runComposeUiTest {
+        val g = graph(ProbeValue.GraphV(3, listOf(EdgeV(0, 1), EdgeV(1, 2)), false))
+        onNodeWithContentDescription("Structure builder for g").performTouchInput { click(settled(g.graph).at(2)) }
+        waitForIdle()
+        onNodeWithContentDescription("Structure builder for g").performKeyInput { pressKey(Key.Delete) }
+        waitForIdle()
+        assertEquals(ProbeValue.GraphV(2, listOf(EdgeV(0, 1)), false), g.graph)
         assertEquals(1, g.commits)
     }
 

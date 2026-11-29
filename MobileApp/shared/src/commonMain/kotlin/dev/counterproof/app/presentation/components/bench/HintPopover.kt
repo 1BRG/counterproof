@@ -14,6 +14,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,12 +29,18 @@ import androidx.compose.ui.unit.dp
 import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.hint_apply_preset
+import dev.counterproof.app.generated.resources.hint_case_interval_cover_longest_nudge
+import dev.counterproof.app.generated.resources.hint_case_interval_cover_longest_tip
+import dev.counterproof.app.generated.resources.hint_case_two_bin_greedy_nudge
+import dev.counterproof.app.generated.resources.hint_case_two_bin_greedy_tip
 import dev.counterproof.app.generated.resources.hint_locked
 import dev.counterproof.app.generated.resources.hint_no_reveals
+import dev.counterproof.app.generated.resources.hint_nudge_show
 import dev.counterproof.app.generated.resources.hint_reveal_checkpoint
 import dev.counterproof.app.generated.resources.hint_revealed
 import dev.counterproof.app.generated.resources.hint_step1_label
 import dev.counterproof.app.generated.resources.hint_step2_label
+import dev.counterproof.app.generated.resources.hint_step2_show
 import dev.counterproof.app.generated.resources.hint_steps
 import dev.counterproof.app.generated.resources.hint_tip_duplicates
 import dev.counterproof.app.generated.resources.hint_tip_empty_input
@@ -77,11 +87,29 @@ object HintTips {
         "partial-fix" to Res.string.hint_tip_partial_fix,
     )
 
+    /** Puzzles with a Step 1 tip of their own (by case id), used over their family's. */
+    private val caseTips: Map<String, StringResource> = mapOf(
+        "two-bin-greedy" to Res.string.hint_case_two_bin_greedy_tip,
+        "interval-cover-longest" to Res.string.hint_case_interval_cover_longest_tip,
+    )
+
+    /** Puzzles with a stronger Step 2 nudge (by case id), shown only when asked for. */
+    private val caseNudges: Map<String, StringResource> = mapOf(
+        "two-bin-greedy" to Res.string.hint_case_two_bin_greedy_nudge,
+        "interval-cover-longest" to Res.string.hint_case_interval_cover_longest_nudge,
+    )
+
     /** The families that have their own tip. */
     val families: Set<String> get() = tips.keys
 
     /** The tip for [family] (case- and separator-insensitive), else the generic one. */
     fun tipFor(family: String): StringResource = tips[normalise(family)] ?: Res.string.hint_tip_generic
+
+    /** The tip for puzzle [caseId]: its own when it has one, else its [family]'s. */
+    fun tipFor(family: String, caseId: String): StringResource = caseTips[caseId] ?: tipFor(family)
+
+    /** The stronger Step 2 nudge of puzzle [caseId], or null. */
+    fun nudgeFor(caseId: String): StringResource? = caseNudges[caseId]
 
     private fun normalise(family: String): String = family.trim().lowercase().replace('_', '-').replace(' ', '-')
 }
@@ -99,8 +127,11 @@ sealed interface HintCheckpoint {
 
 /**
  * The 2-step Hint popover: a borderless `bgElevated` card. Step 1 is free: [tip] in plain English and, when the input
- * has a preset, a one-tap `Apply "<preset>"` ([onApplyPreset]). Step 2 is optional: an inset row that spends a
- * checkpoint reveal ([onReveal]), shows the revealed checkpoint, or says none are left.
+ * has a preset, a one-tap `Apply "<preset>"` ([onApplyPreset]). Step 2 is optional and folded behind a `Reveal Step 2
+ * (Checkpoint)` row, since a checkpoint already in view (`a.size == 0`) all but names the answer. Once unfolded
+ * ([step2Shown], or a tap that calls [onShowStep2] so the caller can remember it for the puzzle) it is an inset row that
+ * spends a checkpoint reveal ([onReveal]), shows the revealed checkpoint, or says none are left. A puzzle with a [nudge]
+ * adds a row under it that shows the nudge only once tapped.
  */
 @Composable
 fun HintPopover(
@@ -110,8 +141,12 @@ fun HintPopover(
     onApplyPreset: () -> Unit,
     onReveal: () -> Unit,
     modifier: Modifier = Modifier,
+    nudge: StringResource? = null,
+    step2Shown: Boolean = false,
+    onShowStep2: () -> Unit = {},
 ) {
     val title = stringResource(Res.string.hint_title)
+    var shownHere by remember { mutableStateOf(false) }
     Column(
         modifier
             .widthIn(max = 360.dp)
@@ -138,7 +173,57 @@ fun HintPopover(
                 )
             }
         }
-        CheckpointRow(checkpoint, onReveal)
+        if (step2Shown || shownHere) {
+            CheckpointRow(checkpoint, onReveal)
+        } else {
+            FoldedRow(stringResource(Res.string.hint_step2_show)) {
+                shownHere = true
+                onShowStep2()
+            }
+        }
+        if (nudge != null) NudgeRow(nudge)
+    }
+}
+
+/** A folded row: [text] and a chevron, one tap to open. */
+@Composable
+private fun FoldedRow(text: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = CounterproofTokens.MinTouch)
+            .clip(RoundedCornerShape(12.dp))
+            .background(CounterproofColors.bgSurface)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, style = CounterproofTypography.uiBody, color = CounterproofColors.textPrimary, modifier = Modifier.weight(1f))
+        Text("›", style = CounterproofTypography.titleCard, color = CounterproofColors.textSecondary)
+    }
+}
+
+/** A stronger Step 2 nudge, folded until tapped so it never spoils the puzzle unasked. */
+@Composable
+private fun NudgeRow(nudge: StringResource) {
+    var shown by remember(nudge) { mutableStateOf(false) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = CounterproofTokens.MinTouch)
+            .clip(RoundedCornerShape(12.dp))
+            .background(CounterproofColors.bgSurface)
+            .then(if (shown) Modifier else Modifier.clickable(role = Role.Button) { shown = true })
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(if (shown) nudge else Res.string.hint_nudge_show),
+            style = CounterproofTypography.uiBody,
+            color = CounterproofColors.textPrimary,
+            modifier = Modifier.weight(1f),
+        )
+        if (!shown) Text("›", style = CounterproofTypography.titleCard, color = CounterproofColors.textSecondary)
     }
 }
 
@@ -197,7 +282,7 @@ private fun CheckpointRow(checkpoint: HintCheckpoint, onReveal: () -> Unit) {
 private fun HintPopoverPreview() {
     StudioPreviewSurface {
         HintPopover(HintTips.tipFor("graph-structure"), "Cycle", HintCheckpoint.Available(1, enabled = true), onApplyPreset = {}, onReveal = {})
-        HintPopover(HintTips.tipFor("duplicates"), null, HintCheckpoint.Revealed("a[i] == a[i - 1]", 5), onApplyPreset = {}, onReveal = {})
-        HintPopover(HintTips.tipFor("custom"), "All equal", HintCheckpoint.Exhausted, onApplyPreset = {}, onReveal = {})
+        HintPopover(HintTips.tipFor("duplicates"), null, HintCheckpoint.Revealed("a[i] == a[i - 1]", 5), onApplyPreset = {}, onReveal = {}, step2Shown = true)
+        HintPopover(HintTips.tipFor("custom"), "All equal", HintCheckpoint.Exhausted, onApplyPreset = {}, onReveal = {}, step2Shown = true)
     }
 }

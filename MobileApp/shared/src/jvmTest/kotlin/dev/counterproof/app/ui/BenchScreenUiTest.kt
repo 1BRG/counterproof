@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -11,7 +12,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -32,6 +35,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
@@ -43,6 +47,8 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.engine.casefile.LaneRole
+import dev.counterproof.app.engine.probe.Probe
+import dev.counterproof.app.engine.probe.ProbeValue
 import dev.counterproof.app.presentation.components.bench.HintTips
 import dev.counterproof.app.presentation.components.bench.RunBar
 import dev.counterproof.app.presentation.components.bench.SourcePane
@@ -62,11 +68,13 @@ import dev.counterproof.app.presentation.navigation.HIDE_BOTTOM_BAR_WHILE_SOLVIN
 import dev.counterproof.app.presentation.navigation.NavChromeTags
 import dev.counterproof.app.presentation.navigation.TopLevelNavItems
 import dev.counterproof.app.presentation.screens.bench.BenchBusy
+import dev.counterproof.app.presentation.screens.bench.BenchInspectorSlots
 import dev.counterproof.app.presentation.screens.bench.BenchPanel
 import dev.counterproof.app.presentation.screens.bench.BenchPreviewData
 import dev.counterproof.app.presentation.screens.bench.BenchScreen
 import dev.counterproof.app.presentation.screens.bench.BenchUiEvent
 import dev.counterproof.app.presentation.screens.bench.BenchUiState
+import dev.counterproof.app.presentation.screens.bench.HintBrushUi
 import dev.counterproof.app.presentation.screens.bench.InspectorTab
 import dev.counterproof.app.presentation.screens.bench.LaneUi
 import dev.counterproof.app.presentation.screens.bench.SOLVE_CTA_TAG
@@ -247,8 +255,10 @@ class BenchScreenUiTest {
     }
 
     @Test
-    fun `the hint popover gives a free tip for the bug family and applies the first preset`() = runComposeUiTest {
-        val host = bench(BenchPreviewData.gauge)
+    fun `the hint popover gives a free tip for the bug family and applies the chosen non-spoiling brush`() = runComposeUiTest {
+        val state = BenchPreviewData.gauge
+        val probe = Probe(state.params.map { it.value })
+        val host = bench(state.copy(hintBrush = HintBrushUi(0, probe, "all-equal", "All equal")))
 
         onNodeWithText("Hint").performClick()
         onNodeWithText("STEP 1 · FREE").assertIsDisplayed()
@@ -256,8 +266,39 @@ class BenchScreenUiTest {
         onNodeWithText("Repeat a value", substring = true).assertIsDisplayed()
         onNodeWithText("Apply “All equal”").performClick()
 
-        assertEquals(listOf<BenchUiEvent>(BenchUiEvent.BrushApplied(0, "all-equal")), host.events)
+        assertEquals(listOf(BenchUiEvent.HintRequested(0), BenchUiEvent.BrushApplied(0, "all-equal")), host.events)
         onNodeWithText("STEP 1 · FREE").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the hint hides Apply when no brush qualifies or the choice is for another probe`() = runComposeUiTest {
+        val state = BenchPreviewData.gauge
+        val probe = Probe(state.params.map { it.value })
+        val host = bench(state.copy(hintBrush = HintBrushUi(0, probe, null, null)))
+
+        onNodeWithText("Hint").performClick()
+        onNodeWithText("STEP 1 · FREE").assertIsDisplayed()
+        onNodeWithText("Apply", substring = true).assertDoesNotExist()
+        onNodeWithText("STEP 2 · OPTIONAL").assertDoesNotExist()
+        onNodeWithText("Reveal Step 2 (Checkpoint)").assertIsDisplayed()
+        assertEquals(listOf<BenchUiEvent>(BenchUiEvent.HintRequested(0)), host.events)
+
+        // A choice made for an older probe is stale: no Apply until the Bench answers for the probe on screen.
+        host.state = state.copy(hintBrush = HintBrushUi(0, Probe(ProbeValue.IntArrV(listOf(1, 2, 3))), "all-equal", "All equal"))
+        waitForIdle()
+        onNodeWithText("Apply", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a signature puzzle shows its own tip and folds its nudge until tapped`() = runComposeUiTest {
+        val state = BenchPreviewData.gauge
+        bench(state.copy(case = state.case!!.copy(id = "two-bin-greedy", family = "greedy")))
+
+        onNodeWithText("Hint").performClick()
+        onNodeWithText("use 5 or more jobs", substring = true).assertIsDisplayed()
+        onNodeWithText("identical large jobs", substring = true).assertDoesNotExist()
+        onNodeWithText("Show a stronger nudge").performClick()
+        onNodeWithText("identical large jobs", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -266,8 +307,9 @@ class BenchScreenUiTest {
         val host = bench(hidden)
 
         onNodeWithText("Hint").performClick()
+        onNodeWithText("Reveal Step 2 (Checkpoint)").performClick()
         onNodeWithText("Reveal exact checkpoint (1 left)").performClick()
-        assertEquals(listOf<BenchUiEvent>(BenchUiEvent.RevealGate), host.events)
+        assertEquals(listOf(BenchUiEvent.HintRequested(0), BenchUiEvent.RevealGate), host.events)
 
         host.state = BenchPreviewData.gauge
         waitForIdle()
@@ -277,6 +319,31 @@ class BenchScreenUiTest {
         host.state = hidden.copy(revealsLeft = 0)
         waitForIdle()
         onNodeWithText("No checkpoint reveals remaining").assertIsDisplayed()
+    }
+
+    @Test
+    fun `step 2 of the hint stays folded until asked for and then stays open for the puzzle`() = runComposeUiTest {
+        // The checkpoint is already in view (`a[i] == a[i - 1]` at line 5): opening the Hint must not show it.
+        bench(BenchPreviewData.gauge)
+
+        onNodeWithText("Hint").performClick()
+        onNodeWithText("STEP 1 · FREE").assertIsDisplayed()
+        onNodeWithText("STEP 2 · OPTIONAL").assertDoesNotExist()
+        onNodeWithText("a[i] == a[i - 1]").assertDoesNotExist()
+        onNodeWithText("Checkpoint · line 5").assertDoesNotExist()
+
+        onNodeWithText("Reveal Step 2 (Checkpoint)").assertHasClickAction().performClick()
+        onNodeWithText("STEP 2 · OPTIONAL").assertIsDisplayed()
+        onNodeWithText("a[i] == a[i - 1]").assertIsDisplayed()
+        onNodeWithText("Reveal Step 2 (Checkpoint)").assertDoesNotExist()
+
+        // Closed (a tap on the scrim) and opened again on the same puzzle: Step 2 is remembered as asked for.
+        onNode(SemanticsMatcher("the scrim") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Close" }).performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
+        onNodeWithText("STEP 1 · FREE").assertDoesNotExist()
+        onNodeWithText("Hint").performClick()
+        onNodeWithText("a[i] == a[i - 1]").assertIsDisplayed()
+        onNodeWithText("Reveal Step 2 (Checkpoint)").assertDoesNotExist()
     }
 
     @Test
@@ -295,7 +362,9 @@ class BenchScreenUiTest {
         onNodeWithContentDescription("Buggy Code source").assertExists()
         onNodeWithContentDescription("Closeness").assertIsDisplayed()
         onNodeWithText("Find the Bug · Difficulty 950").assertIsDisplayed()
-        onNodeWithContentDescription("Execution trace").assertIsDisplayed()
+        // The drawer opens collapsed to its tab strip.
+        onNodeWithContentDescription("Execution trace").assertDoesNotExist()
+        tab("Trace").assertIsDisplayed()
         onNodeWithText("Votes").assertDoesNotExist()
         onNodeWithText("Benchmark").assertDoesNotExist()
         tab("Results").performClick()
@@ -329,18 +398,86 @@ class BenchScreenUiTest {
     }
 
     @Test
-    fun `ctrl+J and the drawer button collapse and reopen the desktop trace drawer`() = runComposeUiTest {
+    fun `ctrl+J and the drawer button open and collapse the desktop trace drawer`() = runComposeUiTest {
         bench(BenchPreviewData.split, AppWindowClass.Expanded)
-        waitForIdle()
-        onNodeWithContentDescription("Execution trace").assertIsDisplayed()
-
-        onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.J) } }
         waitForIdle()
         onNodeWithContentDescription("Execution trace").assertDoesNotExist()
 
+        onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.J) } }
+        waitForIdle()
+        onNodeWithContentDescription("Execution trace").assertIsDisplayed()
+
+        onNodeWithContentDescription("Toggle Trace drawer").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("Execution trace").assertDoesNotExist()
+    }
+
+    @Test
+    fun `switching puzzles collapses the trace drawer, and a concluded session opens it on Results`() = runComposeUiTest {
+        val split = BenchPreviewData.split
+        val host = bench(split, AppWindowClass.Expanded)
+        waitForIdle()
         onNodeWithContentDescription("Toggle Trace drawer").performClick()
         waitForIdle()
         onNodeWithContentDescription("Execution trace").assertIsDisplayed()
+
+        // Another puzzle (from the Docket, the Daily or a match) starts collapsed again.
+        host.state = split.copy(case = split.case!!.copy(id = "another-case", title = "Another puzzle"))
+        waitForIdle()
+        onNodeWithContentDescription("Execution trace").assertDoesNotExist()
+
+        // Its session concludes: the Results land in the drawer, which opens for them.
+        host.state = host.state.copy(lastSessionId = "s2", inspector = InspectorTab.Debrief)
+        waitForIdle()
+        tab("Results").assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+    }
+
+    @Test
+    fun `on desktop the dock's Results and the collapsed drawer's tabs expand the drawer on their tab`() = runComposeUiTest {
+        // A solved puzzle whose Results already landed in the drawer, which the user then collapsed.
+        var state by mutableStateOf(BenchPreviewData.split.copy(lastSessionId = "s1", inspector = InspectorTab.Debrief))
+        val events = mutableListOf<BenchUiEvent>()
+        setContent {
+            CounterproofPreviewTheme {
+                BenchScreen(
+                    uiState = state,
+                    onUiEvent = { e ->
+                        events += e
+                        when (e) {
+                            is BenchUiEvent.InspectorSelected -> state = state.copy(inspector = e.tab)
+                            is BenchUiEvent.OpenDebrief -> state = state.copy(inspector = InspectorTab.Debrief)
+                            else -> Unit
+                        }
+                    },
+                    windowClass = AppWindowClass.Expanded,
+                    inspectorSlots = BenchInspectorSlots(debrief = { id -> Text("Debrief $id") }),
+                )
+            }
+        }
+        waitForIdle()
+        onNodeWithText("Debrief s1").assertIsDisplayed()
+        onNodeWithContentDescription("Toggle Trace drawer").performClick()
+        waitForIdle()
+        onNodeWithText("Debrief s1").assertDoesNotExist()
+
+        // The dock's tonal Results next to Save Proof (not the drawer tab of the same name).
+        onNode(hasText("Results") and !SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).performClick()
+        waitForIdle()
+        assertTrue(BenchUiEvent.OpenDebrief(AppWindowClass.Expanded) in events)
+        onNodeWithText("Debrief s1").assertIsDisplayed()
+        tab("Results").assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+
+        // Collapsed again, the strip's Trace and Results tabs each expand the drawer on themselves.
+        onNodeWithContentDescription("Toggle Trace drawer").performClick()
+        waitForIdle()
+        tab("Trace").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("Execution trace").assertIsDisplayed()
+        onNodeWithContentDescription("Toggle Trace drawer").performClick()
+        waitForIdle()
+        tab("Results").performClick()
+        waitForIdle()
+        onNodeWithText("Debrief s1").assertIsDisplayed()
     }
 
     @Test

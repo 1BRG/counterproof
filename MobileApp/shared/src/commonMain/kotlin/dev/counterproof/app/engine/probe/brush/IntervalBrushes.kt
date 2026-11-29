@@ -15,6 +15,13 @@ class IntervalContext internal constructor(val n: Int, val lo: Long, val hi: Lon
     /** An interval with both ends clamped into the schema bounds (clamping preserves `start <= end`). */
     fun interval(start: Long, end: Long): IntervalV = IntervalV(start.coerceIn(lo, hi).toInt(), end.coerceIn(lo, hi).toInt())
 
+    /** [interval] that keeps a width of at least 1 (`end >= start + 1`) whenever the bounds leave room for it. */
+    fun wide(start: Long, end: Long): IntervalV {
+        if (hi <= lo) return interval(start, end)
+        val s = start.coerceIn(lo, hi - 1)
+        return IntervalV(s.toInt(), maxOf(end, s + 1).coerceIn(s + 1, hi).toInt())
+    }
+
     fun draw(): Long = window.draw(rng)
 }
 
@@ -69,11 +76,12 @@ object IntervalBrushes {
         IntervalBrush("reverse-order", "Reverse order") { disjoint(this).asReversed().toList() },
     )
 
+    /** Disjoint intervals of width at least 1 (`end >= start + 1`), so none collapses to a point. */
     private fun disjoint(ctx: IntervalContext): List<IntervalV> {
         var p = ctx.start(7L * ctx.n)
         return List(ctx.n) {
-            val len = ctx.rng.nextLong(0L, 3L)
-            ctx.interval(p, p + len).also { p += len + ctx.rng.nextLong(1L, 3L) }
+            val len = maxOf(1L, ctx.rng.nextLong(0L, 3L))
+            ctx.wide(p, p + len).also { p += len + ctx.rng.nextLong(1L, 3L) }
         }
     }
 

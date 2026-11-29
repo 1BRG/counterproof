@@ -72,7 +72,7 @@ class ToolContractTest {
         assertTrue("signature: fun solve(a: IntArray): Int" in text, text)
         assertTrue("""a: "ints", length 1..64, each -1000..1000""" in text, text)
         assertTrue("""example probe: {"values":[{"type":"ints","values":[0]}]}""" in text, text)
-        assertTrue("  a: all-equal, sorted-up," in text, "featured brushes first: $text")
+        assertTrue("  a: distinct, sawtooth, sorted-up," in text, "featured brushes first: $text")
         assertTrue("1| fun contract(a: IntArray) {" in text, text)
         // The directive is stripped and the lines renumbered without a gap.
         assertFalse("//@target" in text, text)

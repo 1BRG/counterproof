@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.engine.casefile.LaneRole
 import dev.counterproof.app.engine.debrief.AttemptGrade
+import dev.counterproof.app.engine.probe.ParamType
 import dev.counterproof.app.engine.proximity.TargetKind
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.bench_arbitrate_hint
@@ -115,6 +116,7 @@ import dev.counterproof.app.generated.resources.solve_results
 import dev.counterproof.app.generated.resources.solve_run_shortcut
 import dev.counterproof.app.generated.resources.solve_save_proof
 import dev.counterproof.app.generated.resources.solve_shrink
+import dev.counterproof.app.generated.resources.solve_status_edited
 import dev.counterproof.app.generated.resources.solve_trace
 import dev.counterproof.app.generated.resources.solve_tries
 import dev.counterproof.app.generated.resources.solve_tries_label
@@ -126,6 +128,7 @@ import dev.counterproof.app.generated.resources.trace_cd_slice
 import dev.counterproof.app.presentation.components.bench.ExecutionLanes
 import dev.counterproof.app.presentation.components.bench.SourcePane
 import dev.counterproof.app.presentation.components.bench.gradeLabel
+import dev.counterproof.app.presentation.components.builder.ARRAY_BARS_CONTROLS
 import dev.counterproof.app.presentation.components.builder.BrushStrip
 import dev.counterproof.app.presentation.components.builder.StructureBuilder
 import dev.counterproof.app.presentation.components.replay.TraceAction
@@ -351,7 +354,10 @@ internal fun CodePanel(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, m
  */
 @Composable
 internal fun ClosenessStrip(state: BenchUiState, detailed: Boolean, showOutputs: Boolean, modifier: Modifier = Modifier) {
-    val status = state.ghost?.let { ClosenessStatus(it.text, null) } ?: closenessWithResults(state, detailed)
+    val edited = stringResource(Res.string.solve_status_edited)
+    // In a match the gauge holds the last Run: once the input moves on, say so instead of the stale detail.
+    val status = state.ghost?.let { ClosenessStatus(it.text, null) }
+        ?: closenessWithResults(state, detailed).let { if (state.gaugeStale) it.copy(detail = edited) else it }
     val percent = state.closenessPercent
     val target = percent / 100f
     val animated = animateFloatAsState(
@@ -441,7 +447,13 @@ internal fun InputStage(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, 
     BoxWithConstraints(modifier.clip(RoundedCornerShape(radius)).background(CounterproofColors.bgSurface)) {
         val pills = if (state.params.size > 1) 42.dp else 0.dp
         val reduction = state.reduction
-        val chrome = STAGE_PADDING * 2 + pills + STAGE_CONTROLS + CUE_BREATHING + when {
+        // The array faders need only their `×` strip and the cue under the canvas: reserving the tree / graph control
+        // row for them left an empty band at the bottom of the card.
+        val controls = when (state.params.getOrNull(state.selectedParam)?.type) {
+            is ParamType.IntArrP, is ParamType.LongArrP -> ARRAY_BARS_CONTROLS
+            else -> STAGE_CONTROLS
+        }
+        val chrome = STAGE_PADDING * 2 + pills + controls + CUE_BREATHING + when {
             reduction == null -> 0.dp
             reduction.done -> SUMMARY_HEADER
             else -> THEATRE_HEADER
@@ -518,6 +530,7 @@ internal fun DesktopDock(
     onUiEvent: (BenchUiEvent) -> Unit,
     windowClass: AppWindowClass,
     onShowTrace: () -> Unit,
+    onShowResults: () -> Unit,
     modifier: Modifier = Modifier,
     demote: Boolean = false,
 ) {
@@ -535,7 +548,10 @@ internal fun DesktopDock(
         }
         contextualActions(state, cta).forEach { action ->
             TonalPillButton(stringResource(action.label), onClick = {
-                if (action == ContextualAction.Trace) onShowTrace() else action.run(onUiEvent, windowClass)
+                when (action) {
+                    ContextualAction.Trace -> onShowTrace()
+                    ContextualAction.Results -> onShowResults()
+                }
             })
         }
         PrimaryCta(state, cta, onUiEvent, windowClass, shortcut = windowClass == AppWindowClass.Expanded, demote = demote)
@@ -759,6 +775,7 @@ internal fun TraceDrawer(
     onUiEvent: (BenchUiEvent) -> Unit,
     open: Boolean,
     onToggle: () -> Unit,
+    onOpen: () -> Unit,
     slots: BenchInspectorSlots,
     modifier: Modifier = Modifier,
     bodyHeight: Dp = DRAWER_BODY,
@@ -768,9 +785,11 @@ internal fun TraceDrawer(
     val toggleDescription = stringResource(Res.string.drawer_toggle)
     val showResults = state.hasResults || tab == InspectorTab.Debrief
     val showProof = state.lastCapsuleId != null || tab == InspectorTab.Capsule
+
+    // A tab never switches silently behind a collapsed drawer: picking one always expands it on that tab.
     fun select(t: InspectorTab) {
         onUiEvent(BenchUiEvent.InspectorSelected(t))
-        if (!open) onToggle()
+        onOpen()
     }
     Column(modifier.fillMaxWidth().background(CounterproofColors.bgRail).topDivider()) {
         if (open && onResize != null) DrawerResizeHandle(onResize)

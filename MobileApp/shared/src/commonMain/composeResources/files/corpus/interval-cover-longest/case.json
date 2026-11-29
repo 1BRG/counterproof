@@ -1,0 +1,25 @@
+{
+  "id": "interval-cover-longest",
+  "title": "Cover the Span by Longest Bar",
+  "claim": "REFUTE",
+  "family": "greedy",
+  "tags": ["R24", "intervals", "greedy"],
+  "statement": "Bars [start, end) lie on a line. Return the fewest bars whose union covers everything from the leftmost start to the rightmost end, or -1 when a gap makes that impossible.",
+  "schema": { "params": [ { "name": "intervals", "type": { "type": "intervals", "minCount": 1, "maxCount": 16, "min": 0, "max": 100 }, "builderMax": 6 } ], "magnitude": 100 },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false },
+    { "file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true }
+  ],
+  "featuredBrushes": ["chain-overlap", "touching", "nested"],
+  "parProbes": 5,
+  "resilience": 1350,
+  "rawWitness": { "values": [ { "type": "intervals", "items": [ { "start": 0, "end": 5 }, { "start": 1, "end": 9 }, { "start": 4, "end": 10 } ] } ] },
+  "referenceWitness": { "values": [ { "type": "intervals", "items": [ { "start": 0, "end": 2 }, { "start": 1, "end": 3 }, { "start": 2, "end": 4 } ] } ] },
+  "initialProbe": { "values": [ { "type": "intervals", "items": [ { "start": 0, "end": 4 }, { "start": 3, "end": 8 } ] } ] },
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"0106","steps":56,"fuel":537,"hashHi":4933929761034406184,"hashLo":-3360794459967675551},
+      {"lane":1,"resultHex":"0104","steps":39,"fuel":371,"hashHi":9116534479938679741,"hashLo":3271722553942168364}
+    ]
+  }
+}

@@ -1,5 +1,6 @@
 fun solve(coins: IntArray, amount: Int): Int {
     val dp = IntArray(amount + 1)
+    dp.fill(20)
     dp[0] = 0
     for (x in 1..amount) {
         for (c in coins) {
@@ -8,5 +9,5 @@ fun solve(coins: IntArray, amount: Int): Int {
             }
         }
     }
-    return if (dp[amount] > amount) -1 else dp[amount]
+    return if (dp[amount] >= 20) -1 else dp[amount]
 }
