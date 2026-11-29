@@ -1,8 +1,13 @@
 package dev.counterproof.app.domain.model
 
-/** The AI providers the Lab can drive. [id] is the value stored in `KEY_AI_PROVIDER`. */
+/**
+ * The AI providers the Lab can drive. [id] is the value stored in `KEY_AI_PROVIDER`. Declaration order is the order
+ * Settings offers them in. [DEMO] is the shared, rate-limited contest demo server: it needs no key of the user's, so it
+ * is not [isCloud] (cloud means "bring your own key").
+ */
 enum class AiProviderKind(val id: String, val isCloud: Boolean) {
     NONE("none", isCloud = false),
+    DEMO("demo", isCloud = false),
     OPENAI("openai", isCloud = true),
     ANTHROPIC("anthropic", isCloud = true),
     GOOGLE("google", isCloud = true),

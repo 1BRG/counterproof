@@ -57,6 +57,9 @@ data class SettingsUiState(
     val isCloud: Boolean get() = provider.isCloud
     val isOllama: Boolean get() = provider == AiProviderKind.OLLAMA
 
+    /** The contest demo server: no key and no model to pick (the proxy forces its own model). */
+    val isDemo: Boolean get() = provider == AiProviderKind.DEMO
+
     /** The selected cloud provider's key, or null. */
     val activeKey: ApiKeyUi? get() = keys.firstOrNull { it.kind == provider }
 

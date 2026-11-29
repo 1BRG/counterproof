@@ -10,6 +10,7 @@ import dev.counterproof.app.data.repository.CaseRepository
 import dev.counterproof.app.data.repository.SettingsRepository
 import dev.counterproof.app.domain.model.AgentKind
 import dev.counterproof.app.domain.model.AgentRun
+import dev.counterproof.app.domain.model.AiProviderKind
 import dev.counterproof.app.domain.model.AiSettings
 import dev.counterproof.app.domain.model.AppSettings
 import dev.counterproof.app.domain.model.CaseSummary
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /**
  * The Lab (blueprint Section 7.1): the configured AI provider, the Adversary launcher with its case selector, the
@@ -35,7 +37,7 @@ import kotlinx.coroutines.flow.stateIn
  */
 class LabViewModel(
     runs: AgentRunRepository,
-    settings: SettingsRepository,
+    private val settings: SettingsRepository,
     cases: CaseRepository,
     benchSession: BenchSessionHolder,
     private val isDesktop: Boolean = getPlatform() == Platform.Desktop,
@@ -74,6 +76,11 @@ class LabViewModel(
             }
 
             LabUiEvent.OpenSettings -> _effects.trySend(LabEffect.OpenSettings)
+
+            // Model ids belong to one provider: the demo starts on its own (forced) model, as Settings does.
+            LabUiEvent.EnableDemo -> viewModelScope.launch {
+                settings.update { it.copy(ai = it.ai.copy(provider = AiProviderKind.DEMO, model = "")) }
+            }
 
             LabUiEvent.OpenFoundry -> _effects.trySend(LabEffect.OpenFoundry)
 

@@ -4,6 +4,7 @@ import ai.koog.http.client.KoogHttpClient
 import ai.koog.http.client.ktor.KtorKoogHttpClient
 import ai.koog.prompt.executor.clients.LLMClient
 import ai.koog.prompt.executor.clients.anthropic.AnthropicLLMClient
+import ai.koog.prompt.executor.clients.google.GoogleClientSettings
 import ai.koog.prompt.executor.clients.google.GoogleLLMClient
 import ai.koog.prompt.executor.clients.openai.OpenAILLMClient
 import ai.koog.prompt.executor.clients.openrouter.OpenRouterLLMClient
@@ -37,12 +38,19 @@ open class ExecutorFactory {
 
             is AiProviderConfig.Ollama -> OllamaClient(httpClientFactory = httpFactory(), baseUrl = config.baseUrl)
 
+            // The proxy speaks the Gemini API; the demo token rides where a Gemini key would (`?key=`).
+            is AiProviderConfig.DemoProxy -> GoogleLLMClient(
+                apiKey = config.clientToken,
+                settings = GoogleClientSettings(baseUrl = config.baseUrl),
+                httpClientFactory = httpFactory(),
+            )
+
             is AiProviderConfig.Cloud -> when (config.kind) {
                 AiProviderKind.OPENAI -> OpenAILLMClient(apiKey = config.apiKey, httpClientFactory = httpFactory())
                 AiProviderKind.ANTHROPIC -> AnthropicLLMClient(apiKey = config.apiKey, httpClientFactory = httpFactory())
                 AiProviderKind.GOOGLE -> GoogleLLMClient(apiKey = config.apiKey, httpClientFactory = httpFactory())
                 AiProviderKind.OPENROUTER -> OpenRouterLLMClient(apiKey = config.apiKey, httpClientFactory = httpFactory())
-                AiProviderKind.NONE, AiProviderKind.OLLAMA -> return null
+                AiProviderKind.NONE, AiProviderKind.DEMO, AiProviderKind.OLLAMA -> return null
             }
         }
         return LiveModel(MultiLLMPromptExecutor(client), ModelCatalog.resolve(config))

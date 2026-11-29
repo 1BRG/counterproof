@@ -17,8 +17,11 @@ data class FormattedToolCallUi(
     val rawResult: String?,
 )
 
-/** The kind of failure [AgentTranscriptFormatter.formatError] recognised. */
-enum class AgentErrorKind { RateLimit, Auth, Network, Generic }
+/**
+ * The kind of failure [AgentTranscriptFormatter.formatError] recognised. [DemoLimit] is the shared contest demo server
+ * out of budget or rate-limited (`DEMO_BUDGET_EXHAUSTED`, `DEMO_RATE_LIMITED`).
+ */
+enum class AgentErrorKind { DemoLimit, RateLimit, Auth, Network, Generic }
 
 /** A calm error notice: [headline] (`API rate limit reached`), one-line [summary], and the raw text behind `Details ▾`. */
 data class FormattedErrorUi(
@@ -335,6 +338,10 @@ object AgentTranscriptFormatter {
 
     private val retryDelay = Regex("""retry(?:Delay|[ _-]?after)?["']?\s*[:=]?\s*["']?(\d+(?:\.\d+)?)\s*s""", RegexOption.IGNORE_CASE)
     private val retryIn = Regex("""retry in (\d+(?:\.\d+)?)\s*s""", RegexOption.IGNORE_CASE)
+    private val paymentRequired = Regex("""\b402\b""")
+
+    /** Where a judge can still see the agents work when the shared demo server cannot answer. */
+    private const val DEMO_FALLBACK = "replay a Bundled Run offline, or add your own key in Settings."
 
     /**
      * A raw failure (Google RPC JSON, `RetryInfo` / `retryDelay`, HTTP 429, auth or network errors) as a calm headline
@@ -343,10 +350,19 @@ object AgentTranscriptFormatter {
     fun formatError(raw: String): FormattedErrorUi {
         val text = raw.trim()
         val lower = text.lowercase()
+        // The contest demo proxy's own reasons come first: its 429 is a shared limit, not the user's provider quota.
+        if ("demo_budget_exhausted" in lower || paymentRequired.containsMatchIn(text)) {
+            return FormattedErrorUi(AgentErrorKind.DemoLimit, "Contest demo is offline", "The shared demo budget is spent — $DEMO_FALLBACK", text)
+        }
+        if ("demo_rate_limited" in lower) {
+            val seconds = retrySeconds(text)
+            val wait = if (seconds != null) "retry in ${seconds}s, " else "retry shortly, "
+            return FormattedErrorUi(AgentErrorKind.DemoLimit, "Contest demo is busy", "The shared demo is at its limit — $wait$DEMO_FALLBACK", text)
+        }
         val rateLimited = "429" in text || "resource_exhausted" in lower || "retryinfo" in lower || "retrydelay" in lower ||
             "rate limit" in lower || "rate-limit" in lower || "quota" in lower || "too many requests" in lower
         if (rateLimited) {
-            val seconds = (retryDelay.find(text) ?: retryIn.find(text))?.groupValues?.get(1)?.toDoubleOrNull()?.let { kotlin.math.ceil(it).toInt() }
+            val seconds = retrySeconds(text)
             // The run halts on a 429 (AgentRunner does not retry): say so, and how to try again.
             val summary = if (seconds != null) {
                 "Provider asked to wait ${seconds}s — tap Run Live to retry."
@@ -363,6 +379,9 @@ object AgentTranscriptFormatter {
         if (network) return FormattedErrorUi(AgentErrorKind.Network, "AI request failed", "Check your network connection and try again", text)
         return FormattedErrorUi(AgentErrorKind.Generic, "AI request failed", "Check your provider key or network connection", text)
     }
+
+    /** The wait a `RetryInfo` / `retryDelay` / `retry in Ns` asks for, rounded up to whole seconds; null when none. */
+    private fun retrySeconds(text: String): Int? = (retryDelay.find(text) ?: retryIn.find(text))?.groupValues?.get(1)?.toDoubleOrNull()?.let { kotlin.math.ceil(it).toInt() }
 
     // endregion
 }

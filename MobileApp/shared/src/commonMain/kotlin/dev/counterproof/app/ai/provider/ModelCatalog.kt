@@ -64,6 +64,7 @@ object ModelCatalog {
      * of Koog's constants in [curated], in the same order (pinned by `ModelCatalogAndProviderTest`).
      */
     private val curatedIds: Map<AiProviderKind, List<String>> = cloudIds + mapOf(
+        AiProviderKind.DEMO to listOf(AiProviderConfig.DemoProxy.DEFAULT_MODEL),
         AiProviderKind.OLLAMA to listOf("llama3.2:latest", "llama3.2:3b", "qwen2.5-coder:32b"),
     )
 
@@ -111,6 +112,7 @@ object ModelCatalog {
      */
     fun providerOf(kind: AiProviderKind): LLMProvider? = when (kind) {
         AiProviderKind.NONE -> null
+        AiProviderKind.DEMO -> LLMProvider.Google
         AiProviderKind.OPENAI -> LLMProvider.OpenAI
         AiProviderKind.ANTHROPIC -> LLMProvider.Anthropic
         AiProviderKind.GOOGLE -> LLMProvider.Google
@@ -127,11 +129,13 @@ object ModelCatalog {
         AiProviderConfig.ReplayOnly -> REPLAY_MODEL
         is AiProviderConfig.Cloud -> resolve(config.kind, config.modelId)
         is AiProviderConfig.Ollama -> resolve(AiProviderKind.OLLAMA, config.modelId)
+        is AiProviderConfig.DemoProxy -> resolve(AiProviderKind.GOOGLE, config.modelId)
     }
 
-    /** [modelId] for [kind]; a blank id resolves to the provider default. */
+    /** [modelId] for [kind]; a blank id resolves to the provider default. The demo proxy speaks Gemini: Google models. */
     fun resolve(kind: AiProviderKind, modelId: String): LLModel {
         if (kind == AiProviderKind.NONE) return REPLAY_MODEL
+        if (kind == AiProviderKind.DEMO) return resolve(AiProviderKind.GOOGLE, modelId.trim().ifEmpty { defaultModelId(AiProviderKind.DEMO) })
         val id = modelId.trim().ifEmpty { defaultModelId(kind) }
         return curated[kind].orEmpty().firstOrNull { it.id == id }
             ?: legacy[kind].orEmpty().firstOrNull { it.id == id }

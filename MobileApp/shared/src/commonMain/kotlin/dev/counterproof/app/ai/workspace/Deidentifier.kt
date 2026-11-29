@@ -95,8 +95,8 @@ class Deidentifier private constructor(
         /** No renaming at all. */
         val Identity: Deidentifier = Deidentifier(emptyMap(), emptyMap())
 
-        /** Whether runs on [config] rename identifiers: only cloud providers, and only with the setting on. */
-        fun enabledFor(config: AiProviderConfig, deidentify: Boolean): Boolean = deidentify && config is AiProviderConfig.Cloud
+        /** Whether runs on [config] rename identifiers: only remote providers (cloud or the demo proxy), and only with the setting on. */
+        fun enabledFor(config: AiProviderConfig, deidentify: Boolean): Boolean = deidentify && (config is AiProviderConfig.Cloud || config is AiProviderConfig.DemoProxy)
 
         /**
          * [source] with every `//@target` directive removed, the same way the Bench shows it: a line holding only a

@@ -85,6 +85,44 @@ class ModelCatalogAndProviderTest {
     }
 
     @Test
+    fun `the demo provider maps to the contest proxy, needs no key and never prints its token`() {
+        // The stored model and any user keys are ignored: the proxy forces its own model and uses the shared token.
+        val settings = AiSettings(provider = AiProviderKind.DEMO, model = "claude-custom", keys = mapOf(AiProviderKind.GOOGLE to key))
+        for (isDesktop in listOf(true, false)) {
+            val config = settings.toProviderConfig(isDesktop)
+            assertIs<AiProviderConfig.DemoProxy>(config)
+            assertEquals(AiProviderConfig.DemoProxy(), config)
+            assertEquals("demo", config.providerId)
+            assertEquals("gemini-3.8-flash", config.modelId)
+            assertEquals("https://counterproof-contest-demo.counterproof-app.workers.dev", config.baseUrl)
+            assertEquals("counterproof-kmp-contest-2026", config.clientToken)
+        }
+
+        val config = AiProviderConfig.DemoProxy()
+        assertFalse(config.clientToken in config.toString(), config.toString())
+        assertTrue("token=set" in config.toString(), config.toString())
+        assertEquals("DemoProxy(baseUrl=x, model=m, token=none)", AiProviderConfig.DemoProxy("x", "", "m").toString())
+        assertFalse(AiProviderKind.DEMO.isCloud)
+        assertFalse(AiProviderKind.DEMO in AiProviderKind.cloud)
+        assertEquals(AiProviderKind.DEMO, AiProviderKind.fromId("demo"))
+    }
+
+    @Test
+    fun `the demo proxy resolves to a tool-calling gemini model and builds a live executor`() {
+        val model = ModelCatalog.resolve(AiProviderConfig.DemoProxy())
+        assertEquals(LLMProvider.Google, model.provider)
+        assertEquals("gemini-3.8-flash", model.id)
+        assertTrue(LLMCapability.Tools in model.capabilities.orEmpty())
+        assertEquals(model, ModelCatalog.resolve(AiProviderKind.DEMO, ""))
+        assertEquals(LLMProvider.Google, ModelCatalog.providerOf(AiProviderKind.DEMO))
+
+        val live = assertNotNull(ExecutorFactory().create(AiProviderConfig.DemoProxy()))
+        assertEquals("gemini-3.8-flash", live.model.id)
+        assertFalse(AiProviderConfig.DemoProxy.DEFAULT_TOKEN in live.toString(), live.toString())
+        live.executor.close()
+    }
+
+    @Test
     fun `no config or settings string ever shows an api key`() {
         val settings = AiSettings(provider = AiProviderKind.OPENROUTER, keys = mapOf(AiProviderKind.OPENROUTER to key))
         val config = settings.toProviderConfig(isDesktop = true)

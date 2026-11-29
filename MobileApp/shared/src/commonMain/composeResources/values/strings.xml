@@ -199,6 +199,10 @@
     <string name="lab_case_label">Puzzle</string>
     <string name="lab_case_none">No puzzles installed</string>
     <string name="lab_start_adversary">Start Bug Hunter</string>
+    <string name="lab_demo_title">Run the agents live</string>
+    <string name="lab_demo_body">Use the shared contest demo server (rate-limited Gemini, no key) or your own key. Bundled runs replay offline either way.</string>
+    <string name="lab_demo_enable">Enable Contest Demo (No Key)</string>
+    <string name="lab_demo_own_key">Use Own Key</string>
     <string name="lab_replay_only_note">Replay only: Start replays the newest saved run for this puzzle, if there is one.</string>
     <string name="lab_open_foundry">Open Puzzle Creator</string>
     <string name="lab_bundled_title">Bundled runs</string>
@@ -499,12 +503,14 @@
     <string name="settings_section_data">Data</string>
     <string name="settings_loading">Loading settings…</string>
     <string name="settings_provider_none">None (replay only)</string>
+    <string name="settings_provider_demo">Contest Demo Server (No Key Needed)</string>
     <string name="settings_provider_openai">OpenAI</string>
     <string name="settings_provider_anthropic">Anthropic</string>
     <string name="settings_provider_google">Google Gemini</string>
     <string name="settings_provider_openrouter">OpenRouter</string>
     <string name="settings_provider_ollama">Ollama (local)</string>
     <string name="settings_provider_none_hint">Without a provider, AI Lab replays recorded AI runs. Every tool still runs live on this device.</string>
+    <string name="settings_provider_demo_hint">A shared, rate-limited Gemini proxy (%1$s) for contest judges. No key needed. If it is busy or out of budget, replay a Bundled Run or add your own key here.</string>
     <string name="settings_ollama_desktop_only">Ollama runs on desktop only.</string>
     <string name="settings_model_label">Model</string>
     <string name="settings_model_default">Default: %1$s</string>

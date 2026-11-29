@@ -85,6 +85,8 @@ import dev.counterproof.app.generated.resources.settings_ollama_desktop_only
 import dev.counterproof.app.generated.resources.settings_ollama_empty
 import dev.counterproof.app.generated.resources.settings_ollama_pick
 import dev.counterproof.app.generated.resources.settings_provider_anthropic
+import dev.counterproof.app.generated.resources.settings_provider_demo
+import dev.counterproof.app.generated.resources.settings_provider_demo_hint
 import dev.counterproof.app.generated.resources.settings_provider_google
 import dev.counterproof.app.generated.resources.settings_provider_none
 import dev.counterproof.app.generated.resources.settings_provider_none_hint
@@ -241,6 +243,7 @@ private fun Hint(text: String, color: Color = CounterproofColors.textMuted) {
 
 private fun providerLabel(kind: AiProviderKind): StringResource = when (kind) {
     AiProviderKind.NONE -> Res.string.settings_provider_none
+    AiProviderKind.DEMO -> Res.string.settings_provider_demo
     AiProviderKind.OPENAI -> Res.string.settings_provider_openai
     AiProviderKind.ANTHROPIC -> Res.string.settings_provider_anthropic
     AiProviderKind.GOOGLE -> Res.string.settings_provider_google
@@ -264,12 +267,14 @@ private fun AiSection(state: SettingsUiState, onUiEvent: (SettingsUiEvent) -> Un
         }
         when {
             state.provider == AiProviderKind.NONE -> Hint(stringResource(Res.string.settings_provider_none_hint))
+            state.isDemo -> Hint(stringResource(Res.string.settings_provider_demo_hint, state.defaultModel), CounterproofColors.textSecondary)
             state.isCloud -> CloudKeyPanel(state, onUiEvent)
             state.isOllama -> OllamaPanel(state, onUiEvent)
         }
         if (!state.isDesktop) Hint(stringResource(Res.string.settings_ollama_desktop_only))
-        if (state.provider != AiProviderKind.NONE) ModelPanel(state, onUiEvent)
-        if (state.isCloud) {
+        if (state.provider != AiProviderKind.NONE && !state.isDemo) ModelPanel(state, onUiEvent)
+        // The demo proxy relays code to Google just like a cloud key does, so redaction applies to it too.
+        if (state.isCloud || state.isDemo) {
             SwitchRow(
                 title = stringResource(Res.string.settings_deidentify),
                 hint = stringResource(Res.string.settings_deidentify_hint),

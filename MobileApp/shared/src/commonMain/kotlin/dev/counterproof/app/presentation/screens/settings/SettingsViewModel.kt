@@ -249,6 +249,7 @@ class SettingsViewModel(
 
         fun providerName(kind: AiProviderKind): String = when (kind) {
             AiProviderKind.NONE -> "None"
+            AiProviderKind.DEMO -> "Contest Demo"
             AiProviderKind.OPENAI -> "OpenAI"
             AiProviderKind.ANTHROPIC -> "Anthropic"
             AiProviderKind.GOOGLE -> "Google"
