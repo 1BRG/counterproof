@@ -247,13 +247,15 @@ fun BenchScreen(
     var overlay by rememberSaveable { mutableStateOf(BenchOverlay.None) }
     // Every puzzle (from the Docket, the Daily or a match vs a bot) opens with the Trace drawer collapsed to its
     // `▲ Trace · ⌘J` strip; it opens itself only when an outcome lands in it (Results once a session concludes, Proof
-    // once one is saved), or when it already holds one.
+    // once one is saved), or when it already holds one. A fresh outcome on the tab already showing (another session,
+    // another proof) reopens a drawer the user collapsed too.
     val tabNow = drawerTab(uiState)
+    val outcome = Triple(tabNow, uiState.lastSessionId, uiState.lastCapsuleId)
     var drawerOpen by rememberSaveable(case.id, case.claim) { mutableStateOf(tabNow != InspectorTab.Trace) }
-    var lastTab by remember(case.id, case.claim) { mutableStateOf(tabNow) }
-    LaunchedEffect(tabNow) {
-        if (tabNow != lastTab) {
-            lastTab = tabNow
+    var lastOutcome by remember(case.id, case.claim) { mutableStateOf(outcome) }
+    LaunchedEffect(outcome) {
+        if (outcome != lastOutcome) {
+            lastOutcome = outcome
             if (tabNow != InspectorTab.Trace) drawerOpen = true
         }
     }
@@ -270,9 +272,16 @@ fun BenchScreen(
         open = { overlay = it },
         drawerOpen = drawerOpen,
         toggleDrawer = { drawerOpen = !drawerOpen },
+        openDrawer = { drawerOpen = true },
         showTrace = {
             drawerOpen = true
             onUiEvent(BenchUiEvent.InspectorSelected(InspectorTab.Trace))
+        },
+        // The tab may already be Results (a concluded session the user collapsed), so the tab-change effect above
+        // would not reopen it: expand explicitly. Medium and phone keep the Debrief sheet.
+        showResults = {
+            if (windowClass == AppWindowClass.Expanded) drawerOpen = true
+            onUiEvent(BenchUiEvent.OpenDebrief(windowClass))
         },
         // One warm-white CTA per viewport: the caller's (a settled match's Done), or the open drawer's Results / Proof
         // (`Next Puzzle`, `Save .cproof File`) outrank the dock's.

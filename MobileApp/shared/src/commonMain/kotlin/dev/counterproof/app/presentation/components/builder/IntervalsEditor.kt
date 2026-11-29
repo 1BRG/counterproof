@@ -539,7 +539,7 @@ fun IntervalsEditor(
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(Modifier.size(24.dp).clip(CircleShape).background(BuilderStyle.Tile), contentAlignment = Alignment.Center) {
-                            Text("\u00d7", style = CounterproofTypography.uiBody, color = CounterproofColors.textSecondary)
+                            DeleteCross()
                         }
                     }
                 }

@@ -1,5 +1,6 @@
 package dev.counterproof.app.presentation.components.builder
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -36,6 +37,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
@@ -468,12 +470,26 @@ private fun DeleteStrip(count: Int, tail: Boolean, label: String, onDelete: (Int
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(Modifier.size(20.dp).clip(CircleShape).background(BuilderStyle.Tile), contentAlignment = Alignment.Center) {
-                        Text("\u00d7", style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary)
+                        DeleteCross()
                     }
                 }
             }
         }
         if (tail) Spacer(Modifier.weight(1f))
+    }
+}
+
+/**
+ * The `×` of a round delete button, drawn as two round-capped diagonals so it sits dead-centre in its circle on every
+ * platform (a `×` glyph rides the font's baseline and side bearings). Decorative: the button carries the semantics.
+ */
+@Composable
+internal fun DeleteCross(modifier: Modifier = Modifier, size: Dp = 8.dp) {
+    val color = CounterproofColors.textSecondary
+    Canvas(modifier.size(size)) {
+        val stroke = 1.4.dp.toPx()
+        drawLine(color, Offset.Zero, Offset(this.size.width, this.size.height), strokeWidth = stroke, cap = StrokeCap.Round)
+        drawLine(color, Offset(0f, this.size.height), Offset(this.size.width, 0f), strokeWidth = stroke, cap = StrokeCap.Round)
     }
 }
 

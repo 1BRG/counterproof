@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -67,6 +68,7 @@ import dev.counterproof.app.presentation.navigation.HIDE_BOTTOM_BAR_WHILE_SOLVIN
 import dev.counterproof.app.presentation.navigation.NavChromeTags
 import dev.counterproof.app.presentation.navigation.TopLevelNavItems
 import dev.counterproof.app.presentation.screens.bench.BenchBusy
+import dev.counterproof.app.presentation.screens.bench.BenchInspectorSlots
 import dev.counterproof.app.presentation.screens.bench.BenchPanel
 import dev.counterproof.app.presentation.screens.bench.BenchPreviewData
 import dev.counterproof.app.presentation.screens.bench.BenchScreen
@@ -428,6 +430,54 @@ class BenchScreenUiTest {
         host.state = host.state.copy(lastSessionId = "s2", inspector = InspectorTab.Debrief)
         waitForIdle()
         tab("Results").assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+    }
+
+    @Test
+    fun `on desktop the dock's Results and the collapsed drawer's tabs expand the drawer on their tab`() = runComposeUiTest {
+        // A solved puzzle whose Results already landed in the drawer, which the user then collapsed.
+        var state by mutableStateOf(BenchPreviewData.split.copy(lastSessionId = "s1", inspector = InspectorTab.Debrief))
+        val events = mutableListOf<BenchUiEvent>()
+        setContent {
+            CounterproofPreviewTheme {
+                BenchScreen(
+                    uiState = state,
+                    onUiEvent = { e ->
+                        events += e
+                        when (e) {
+                            is BenchUiEvent.InspectorSelected -> state = state.copy(inspector = e.tab)
+                            is BenchUiEvent.OpenDebrief -> state = state.copy(inspector = InspectorTab.Debrief)
+                            else -> Unit
+                        }
+                    },
+                    windowClass = AppWindowClass.Expanded,
+                    inspectorSlots = BenchInspectorSlots(debrief = { id -> Text("Debrief $id") }),
+                )
+            }
+        }
+        waitForIdle()
+        onNodeWithText("Debrief s1").assertIsDisplayed()
+        onNodeWithContentDescription("Toggle Trace drawer").performClick()
+        waitForIdle()
+        onNodeWithText("Debrief s1").assertDoesNotExist()
+
+        // The dock's tonal Results next to Save Proof (not the drawer tab of the same name).
+        onNode(hasText("Results") and !SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).performClick()
+        waitForIdle()
+        assertTrue(BenchUiEvent.OpenDebrief(AppWindowClass.Expanded) in events)
+        onNodeWithText("Debrief s1").assertIsDisplayed()
+        tab("Results").assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+
+        // Collapsed again, the strip's Trace and Results tabs each expand the drawer on themselves.
+        onNodeWithContentDescription("Toggle Trace drawer").performClick()
+        waitForIdle()
+        tab("Trace").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("Execution trace").assertIsDisplayed()
+        onNodeWithContentDescription("Toggle Trace drawer").performClick()
+        waitForIdle()
+        tab("Results").performClick()
+        waitForIdle()
+        onNodeWithText("Debrief s1").assertIsDisplayed()
     }
 
     @Test

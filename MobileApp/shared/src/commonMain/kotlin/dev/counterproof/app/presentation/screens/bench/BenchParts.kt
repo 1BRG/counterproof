@@ -530,6 +530,7 @@ internal fun DesktopDock(
     onUiEvent: (BenchUiEvent) -> Unit,
     windowClass: AppWindowClass,
     onShowTrace: () -> Unit,
+    onShowResults: () -> Unit,
     modifier: Modifier = Modifier,
     demote: Boolean = false,
 ) {
@@ -547,7 +548,10 @@ internal fun DesktopDock(
         }
         contextualActions(state, cta).forEach { action ->
             TonalPillButton(stringResource(action.label), onClick = {
-                if (action == ContextualAction.Trace) onShowTrace() else action.run(onUiEvent, windowClass)
+                when (action) {
+                    ContextualAction.Trace -> onShowTrace()
+                    ContextualAction.Results -> onShowResults()
+                }
             })
         }
         PrimaryCta(state, cta, onUiEvent, windowClass, shortcut = windowClass == AppWindowClass.Expanded, demote = demote)
@@ -771,6 +775,7 @@ internal fun TraceDrawer(
     onUiEvent: (BenchUiEvent) -> Unit,
     open: Boolean,
     onToggle: () -> Unit,
+    onOpen: () -> Unit,
     slots: BenchInspectorSlots,
     modifier: Modifier = Modifier,
     bodyHeight: Dp = DRAWER_BODY,
@@ -780,9 +785,11 @@ internal fun TraceDrawer(
     val toggleDescription = stringResource(Res.string.drawer_toggle)
     val showResults = state.hasResults || tab == InspectorTab.Debrief
     val showProof = state.lastCapsuleId != null || tab == InspectorTab.Capsule
+
+    // A tab never switches silently behind a collapsed drawer: picking one always expands it on that tab.
     fun select(t: InspectorTab) {
         onUiEvent(BenchUiEvent.InspectorSelected(t))
-        if (!open) onToggle()
+        onOpen()
     }
     Column(modifier.fillMaxWidth().background(CounterproofColors.bgRail).topDivider()) {
         if (open && onResize != null) DrawerResizeHandle(onResize)

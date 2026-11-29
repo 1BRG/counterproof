@@ -96,7 +96,11 @@ internal class SolveChrome(
     val open: (BenchOverlay) -> Unit,
     val drawerOpen: Boolean,
     val toggleDrawer: () -> Unit,
+    /** Expands the Desktop drawer (never collapses it): its tabs and the dock's actions open it on the tab they pick. */
+    val openDrawer: () -> Unit,
     val showTrace: () -> Unit,
+    /** The dock's `Results`: the Desktop drawer expanded on its Results tab, the Debrief sheet elsewhere. */
+    val showResults: () -> Unit,
     /** Another surface owns the single warm-white CTA (a settled match, the drawer's Results / Proof): the dock's is tonal. */
     val demotePrimaryCta: Boolean = false,
     /** The Hint's Step 2 was unfolded for this puzzle: it opens unfolded from then on. */
