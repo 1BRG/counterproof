@@ -360,7 +360,9 @@ class BenchScreenUiTest {
         onNodeWithContentDescription("Buggy Code source").assertExists()
         onNodeWithContentDescription("Closeness").assertIsDisplayed()
         onNodeWithText("Find the Bug · Difficulty 950").assertIsDisplayed()
-        onNodeWithContentDescription("Execution trace").assertIsDisplayed()
+        // The drawer opens collapsed to its tab strip.
+        onNodeWithContentDescription("Execution trace").assertDoesNotExist()
+        tab("Trace").assertIsDisplayed()
         onNodeWithText("Votes").assertDoesNotExist()
         onNodeWithText("Benchmark").assertDoesNotExist()
         tab("Results").performClick()
@@ -394,18 +396,38 @@ class BenchScreenUiTest {
     }
 
     @Test
-    fun `ctrl+J and the drawer button collapse and reopen the desktop trace drawer`() = runComposeUiTest {
+    fun `ctrl+J and the drawer button open and collapse the desktop trace drawer`() = runComposeUiTest {
         bench(BenchPreviewData.split, AppWindowClass.Expanded)
-        waitForIdle()
-        onNodeWithContentDescription("Execution trace").assertIsDisplayed()
-
-        onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.J) } }
         waitForIdle()
         onNodeWithContentDescription("Execution trace").assertDoesNotExist()
 
+        onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.J) } }
+        waitForIdle()
+        onNodeWithContentDescription("Execution trace").assertIsDisplayed()
+
+        onNodeWithContentDescription("Toggle Trace drawer").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("Execution trace").assertDoesNotExist()
+    }
+
+    @Test
+    fun `switching puzzles collapses the trace drawer, and a concluded session opens it on Results`() = runComposeUiTest {
+        val split = BenchPreviewData.split
+        val host = bench(split, AppWindowClass.Expanded)
+        waitForIdle()
         onNodeWithContentDescription("Toggle Trace drawer").performClick()
         waitForIdle()
         onNodeWithContentDescription("Execution trace").assertIsDisplayed()
+
+        // Another puzzle (from the Docket, the Daily or a match) starts collapsed again.
+        host.state = split.copy(case = split.case!!.copy(id = "another-case", title = "Another puzzle"))
+        waitForIdle()
+        onNodeWithContentDescription("Execution trace").assertDoesNotExist()
+
+        // Its session concludes: the Results land in the drawer, which opens for them.
+        host.state = host.state.copy(lastSessionId = "s2", inspector = InspectorTab.Debrief)
+        waitForIdle()
+        tab("Results").assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
     }
 
     @Test

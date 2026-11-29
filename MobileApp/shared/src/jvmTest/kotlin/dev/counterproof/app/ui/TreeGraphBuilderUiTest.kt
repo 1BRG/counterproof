@@ -320,7 +320,7 @@ class TreeGraphBuilderUiTest {
     @Test
     fun `a tapped node shows Delete node in the toolbar, a tap on empty space clears it, and the pill deletes it`() = runComposeUiTest {
         val g = graph(ProbeValue.GraphV(3, listOf(EdgeV(0, 1), EdgeV(1, 2)), false))
-        onNodeWithText("Click to select", substring = true).assertExists()
+        onNodeWithText("Tap to select", substring = true).assertExists()
         onNodeWithText("Delete node").assertDoesNotExist()
 
         onNodeWithContentDescription("Structure builder for g").performTouchInput { click(settled(g.graph).at(1)) }

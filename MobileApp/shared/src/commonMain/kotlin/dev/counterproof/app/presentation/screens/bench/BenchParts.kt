@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.engine.casefile.LaneRole
 import dev.counterproof.app.engine.debrief.AttemptGrade
+import dev.counterproof.app.engine.probe.ParamType
 import dev.counterproof.app.engine.proximity.TargetKind
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.bench_arbitrate_hint
@@ -127,6 +128,7 @@ import dev.counterproof.app.generated.resources.trace_cd_slice
 import dev.counterproof.app.presentation.components.bench.ExecutionLanes
 import dev.counterproof.app.presentation.components.bench.SourcePane
 import dev.counterproof.app.presentation.components.bench.gradeLabel
+import dev.counterproof.app.presentation.components.builder.ARRAY_BARS_CONTROLS
 import dev.counterproof.app.presentation.components.builder.BrushStrip
 import dev.counterproof.app.presentation.components.builder.StructureBuilder
 import dev.counterproof.app.presentation.components.replay.TraceAction
@@ -445,7 +447,13 @@ internal fun InputStage(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, 
     BoxWithConstraints(modifier.clip(RoundedCornerShape(radius)).background(CounterproofColors.bgSurface)) {
         val pills = if (state.params.size > 1) 42.dp else 0.dp
         val reduction = state.reduction
-        val chrome = STAGE_PADDING * 2 + pills + STAGE_CONTROLS + CUE_BREATHING + when {
+        // The array faders need only their `×` strip and the cue under the canvas: reserving the tree / graph control
+        // row for them left an empty band at the bottom of the card.
+        val controls = when (state.params.getOrNull(state.selectedParam)?.type) {
+            is ParamType.IntArrP, is ParamType.LongArrP -> ARRAY_BARS_CONTROLS
+            else -> STAGE_CONTROLS
+        }
+        val chrome = STAGE_PADDING * 2 + pills + controls + CUE_BREATHING + when {
             reduction == null -> 0.dp
             reduction.done -> SUMMARY_HEADER
             else -> THEATRE_HEADER

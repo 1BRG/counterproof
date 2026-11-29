@@ -382,7 +382,7 @@ fun ArrayBarsEditor(
                                     else -> FaderGrip
                                 }
                                 drawRoundRect(grip, Offset(geo.center(i) - gripW / 2f, gripTops[i]), gripSize, gripRadius)
-                                valueLayouts[i]?.let { t -> drawText(t, topLeft = Offset(geo.center(i) - t.size.width / 2f, geo.bottom + 2f)) }
+                                valueLayouts[i]?.let { t -> drawText(t, topLeft = Offset(geo.center(i) - t.size.width / 2f, geo.bottom + 1f)) }
                             }
                             if (geo.hasTail) {
                                 val left = geo.barLeft(n)
@@ -467,7 +467,7 @@ private fun DeleteStrip(count: Int, tail: Boolean, label: String, onDelete: (Int
                         .semantics { contentDescription = description },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(Modifier.size(22.dp).clip(CircleShape).background(BuilderStyle.Tile), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(20.dp).clip(CircleShape).background(BuilderStyle.Tile), contentAlignment = Alignment.Center) {
                         Text("\u00d7", style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary)
                     }
                 }
@@ -477,8 +477,8 @@ private fun DeleteStrip(count: Int, tail: Boolean, label: String, onDelete: (Int
     }
 }
 
-/** The height of the row of `×` delete buttons under the bars. */
-private val DELETE_STRIP = 32.dp
+/** The height of the row of `×` delete buttons under the bars (kept tight under the value readouts). */
+private val DELETE_STRIP = 26.dp
 
 /** Candidate values a dragged bar snaps to: its neighbours, zero, and the bounds. */
 private fun snapCandidates(values: List<Long>, index: Int, scale: BarScale): List<Long> = buildList {
@@ -498,13 +498,16 @@ private val FaderBaseline = Color(0x1AFFFFFF)
 /** The resting grip pill (`textSecondary` #C2C1CC); the dragged bar's grip turns `buggyAccent`. */
 private val FaderGrip = CounterproofColors.textSecondary
 
-/** Slot arithmetic shared by drawing and hit-testing. Value labels sit above the plot, index labels below. */
+/**
+ * Slot arithmetic shared by drawing and hit-testing. A slim [PLOT_TOP] band above the plot leaves room for a grip at
+ * the top of its range; the value readouts sit in the [VALUE_BAND] under it.
+ */
 private class BarGeometry(width: Float, height: Float, val count: Int, val hasTail: Boolean, density: Density) {
     val slots = (count + if (hasTail) 1 else 0).coerceAtLeast(1)
     val slot = width / slots
     val barWidth = slot * 0.7f
-    val top = with(density) { 18.dp.toPx() }
-    val bottom = height - with(density) { 18.dp.toPx() }
+    val top = with(density) { PLOT_TOP.toPx() }
+    val bottom = height - with(density) { VALUE_BAND.toPx() }
 
     fun barLeft(i: Int): Float = i * slot + (slot - barWidth) / 2f
     fun center(i: Int): Float = i * slot + slot / 2f
@@ -546,6 +549,15 @@ private const val WHEEL_COMMIT_DELAY_MS = 450L
 
 /** The height of a value readout's tap target, measured from the bar's end. */
 private val LABEL_BAND = 20.dp
+
+/** Above the plot: half a grip and a little air. */
+private val PLOT_TOP = 8.dp
+
+/** Under the plot: one `codeInline` value readout (16 dp line) and a 1 dp gap. */
+private val VALUE_BAND = 17.dp
+
+/** What the bars editor adds under its canvas on a Bench stage: the `×` strip, the builder's 10 dp gap and the micro-cue. */
+internal val ARRAY_BARS_CONTROLS = DELETE_STRIP + 10.dp + 16.dp
 
 @Preview
 @Composable

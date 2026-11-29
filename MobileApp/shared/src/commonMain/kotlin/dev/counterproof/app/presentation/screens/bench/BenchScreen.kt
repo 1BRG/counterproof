@@ -245,9 +245,18 @@ fun BenchScreen(
     // Text fields in the side panel (the vote card's expected output, the proof token) take every key while focused.
     val textEntry = remember { TextEntryGate() }
     var overlay by rememberSaveable { mutableStateOf(BenchOverlay.None) }
-    // The Trace drawer starts open beside Find the Bug / Version History, and collapsed to its `▲ Trace · ⌘J` strip
-    // beside the Votes or Benchmark side panel.
-    var drawerOpen by rememberSaveable(case.id, case.claim) { mutableStateOf(!uiState.isArbitrate && !uiState.isStress) }
+    // Every puzzle (from the Docket, the Daily or a match vs a bot) opens with the Trace drawer collapsed to its
+    // `▲ Trace · ⌘J` strip; it opens itself only when an outcome lands in it (Results once a session concludes, Proof
+    // once one is saved), or when it already holds one.
+    val tabNow = drawerTab(uiState)
+    var drawerOpen by rememberSaveable(case.id, case.claim) { mutableStateOf(tabNow != InspectorTab.Trace) }
+    var lastTab by remember(case.id, case.claim) { mutableStateOf(tabNow) }
+    LaunchedEffect(tabNow) {
+        if (tabNow != lastTab) {
+            lastTab = tabNow
+            if (tabNow != InspectorTab.Trace) drawerOpen = true
+        }
+    }
     // The Hint's Step 2 stays folded until asked for, then stays open for the rest of this puzzle.
     var hintStep2Shown by rememberSaveable(case.id) { mutableStateOf(false) }
     // Back on the workspace (an overlay closed): take the keyboard again.

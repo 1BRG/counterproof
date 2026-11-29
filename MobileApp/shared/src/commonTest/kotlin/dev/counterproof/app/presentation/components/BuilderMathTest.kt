@@ -196,7 +196,23 @@ class BuilderMathTest {
         assertEquals(null, IntervalMath.labelEndAt(180f, 100f, 70f, 40f, 4f))
         // After the end handle when it fits before the limit, else before the start handle.
         assertEquals(60f, IntervalMath.labelLeft(10f, 50f, 70f, 10f, 200f))
-        assertEquals(0f, IntervalMath.labelLeft(10f, 150f, 70f, 10f, 200f))
         assertEquals(20f, IntervalMath.labelLeft(100f, 150f, 70f, 10f, 200f))
+        // Room on neither side (a full-width bar): centred inside it, never over the start handle at x = 10.
+        assertEquals(45f, IntervalMath.labelLeft(10f, 150f, 70f, 10f, 200f))
+        assertEquals(45f, IntervalMath.labelLeft(10f, 150f, 70f, 10f, 200f, inner = 20f))
+    }
+
+    @Test
+    fun `a centred interval label clears both handles and its tap target follows it`() {
+        // `[0, 100]` on a full-width bar from 16 to 300 (limit 304): 80 px wide, `[0, ` 40 px of it.
+        val left = IntervalMath.labelLeft(16f, 300f, 80f, 10f, 304f, inner = 20f)
+        assertEquals(118f, left)
+        assertTrue(left >= 16f + 20f && left + 80f <= 300f - 20f)
+        // Taps on the label's left half edit the start, its right half the end; the old corner spot misses it.
+        assertEquals(true, IntervalMath.labelEndAt(left + 10f, left, 80f, 40f, 4f))
+        assertEquals(false, IntervalMath.labelEndAt(left + 70f, left, 80f, 40f, 4f))
+        assertEquals(null, IntervalMath.labelEndAt(5f, left, 80f, 40f, 4f))
+        // A bar too short for the label and its clearance centres it on the bar, inside the line.
+        assertEquals(0f, IntervalMath.labelLeft(10f, 40f, 70f, 10f, 60f, inner = 20f))
     }
 }

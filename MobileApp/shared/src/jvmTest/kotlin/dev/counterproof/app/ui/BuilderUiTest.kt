@@ -287,7 +287,7 @@ class BuilderUiTest {
         return left + (v + 100) / 200f * (width - 2 * left - 40.dp.toPx())
     }
 
-    private fun TouchInjectionScope.rowY(row: Int): Float = 32.dp.toPx() + 48.dp.toPx() * row + 24.dp.toPx()
+    private fun TouchInjectionScope.rowY(row: Int): Float = 32.dp.toPx() + 40.dp.toPx() * row + 20.dp.toPx()
 
     @Test
     fun `dragging an interval end near a neighbour snaps it there and makes touching intervals`() = runComposeUiTest {
@@ -351,6 +351,25 @@ class BuilderUiTest {
         waitForIdle()
         assertEquals(intervals(0 to 50, 40 to 60, 60 to 80), b.value)
         assertEquals(4, b.commits)
+    }
+
+    @Test
+    fun `a full-width interval's label sits centred inside the bar and a tap on it still opens the keypad`() = runComposeUiTest {
+        val b = built(ParamUi("intervals", intervalsType, intervals(-100 to 100), builderMax = 8))
+
+        // `[-100, 100]` has room on neither side of the bar, so it is centred on the line: its left half (`[-100, `)
+        // edits the start, its right half the end.
+        onNodeWithContentDescription("Structure builder for intervals").performTouchInput { click(Offset(lineX(0), rowY(0))) }
+        waitForIdle()
+        onNodeWithContentDescription("intervals[0].start").assertExists()
+        type("1", "0")
+        assertEquals(ProbeValue.IntervalsV(listOf(IntervalV(10, 100))), b.value)
+
+        // `[10, 100]` now fits left of the start handle: the label and its tap target move there together (its end
+        // number, `100]`, is the part nearest the handle).
+        onNodeWithContentDescription("Structure builder for intervals").performTouchInput { click(Offset(lineX(10) - 10.dp.toPx() - 8.dp.toPx(), rowY(0))) }
+        waitForIdle()
+        onNodeWithContentDescription("intervals[0].end").assertExists()
     }
 
     @Test

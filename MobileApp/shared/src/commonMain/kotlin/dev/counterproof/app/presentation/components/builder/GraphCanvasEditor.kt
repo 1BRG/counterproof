@@ -83,6 +83,7 @@ import dev.counterproof.app.generated.resources.builder_description
 import dev.counterproof.app.generated.resources.builder_directed
 import dev.counterproof.app.generated.resources.builder_edit_weight
 import dev.counterproof.app.generated.resources.builder_graph_gestures
+import dev.counterproof.app.generated.resources.builder_graph_gestures_link
 import dev.counterproof.app.generated.resources.builder_graph_state
 import dev.counterproof.app.generated.resources.builder_graph_summary
 import dev.counterproof.app.generated.resources.builder_mode_link
@@ -216,8 +217,8 @@ internal object GraphEditorMath {
  * - Tap a node or an edge to select it: the toolbar then offers `Delete node` (above `minNodes`), or `Edit weight…`
  *   ([NumericKeypad], `weightMin..weightMax`) and `Delete edge`, and Delete / Backspace removes it on desktop. A tap on
  *   empty space clears a selection (and adds a node when nothing was selected). Long-press (right-click on desktop) a
- *   node for Delete node, Unpin, Add node and Clear edges; an edge for Edit weight… and Delete edge. A one-line hint
- *   under the canvas says so.
+ *   node for Delete node, Unpin, Add node and Clear edges; an edge for Edit weight… and Delete edge. A one-line hint,
+ *   under the canvas, follows the mode (Move: tap to select, drag to move, use Link to connect; Link: drag to connect).
  * - Pinch (Ctrl / Cmd + wheel on desktop) zooms; a chip resets it.
  * - [readOnly] for the Slice, rulings and the reduction theatre; [highlight] marks EDGES by index (a graph's
  *   `InputRef.index` names an edge). With [readOnly] or [reduceMotion] the layout settles synchronously; otherwise it
@@ -749,7 +750,8 @@ fun GraphCanvasEditor(
                 )
             }
         }
-        if (interactive) BuilderMicroCue(stringResource(Res.string.builder_graph_gestures), Modifier.padding(top = 6.dp))
+        // The hint follows the mode: in Move a drag moves the node, so it points at Link for connecting.
+        if (interactive) BuilderMicroCue(stringResource(if (linkMode) Res.string.builder_graph_gestures_link else Res.string.builder_graph_gestures), Modifier.padding(top = 6.dp))
     }
 }
 

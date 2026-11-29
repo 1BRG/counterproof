@@ -207,12 +207,20 @@ internal object IntervalMath {
     fun labelPrefix(iv: IntervalV): String = "[${iv.start}, "
 
     /**
-     * Where a label [width] wide starts: just after the end handle at [xe] when it fits before [limit], else just before
-     * the start handle at [xs] (never left of 0). [gap] is the handle radius plus its margin.
+     * Where a label [width] wide starts, never over a handle: just after the end handle at [xe] when it fits before
+     * [limit]; else just before the start handle at [xs] when it fits after 0; else centred inside the bar, kept [inner]
+     * clear of both handles (a full-width `[0, 100]`). A bar too short for even that centres it on the bar, in bounds.
+     * [gap] is the handle radius plus its margin; [inner] defaults to it. The tap target is computed from the same left.
      */
-    fun labelLeft(xs: Float, xe: Float, width: Float, gap: Float, limit: Float): Float {
+    fun labelLeft(xs: Float, xe: Float, width: Float, gap: Float, limit: Float, inner: Float = gap): Float {
         val after = xe + gap
-        return if (after + width <= limit) after else (xs - gap - width).coerceAtLeast(0f)
+        if (after + width <= limit) return after
+        val before = xs - gap - width
+        if (before >= 0f) return before
+        val centred = (xs + xe - width) / 2f
+        val minLeft = xs + inner
+        val maxLeft = xe - inner - width
+        return if (minLeft <= maxLeft) centred.coerceIn(minLeft, maxLeft) else centred.coerceAtMost(limit - width).coerceAtLeast(0f)
     }
 
     /**
@@ -226,7 +234,7 @@ internal object IntervalMath {
 }
 
 /**
- * A number line with one bar per interval, each on its own 48 dp row (blueprint Section 7.2).
+ * A number line with one bar per interval, each on its own 40 dp row (blueprint Section 7.2).
  *
  * - Drag an end handle to resize it, the body to move it (`start <= end` and `lo..hi` always hold). A dragged end
  *   snaps, within 6 dp and with a haptic tick and a dashed guide, to the other intervals' starts and ends, to 0 and to
@@ -346,6 +354,7 @@ fun IntervalsEditor(
                                 val padPx = PAD.toPx()
                                 val gutterPx = gutter.toPx()
                                 val labelGap = LABEL_GAP.toPx()
+                                val labelInner = LABEL_INNER.toPx()
                                 val labelSlop = 6.dp.toPx()
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -378,7 +387,7 @@ fun IntervalsEditor(
                                             val iv = snapshot[row]
                                             val label = measurer.measure(IntervalMath.label(iv), labelStyle)
                                             val width = label.size.width.toFloat()
-                                            val labelLeft = IntervalMath.labelLeft(xOf(iv.start), xOf(iv.end), width, labelGap, size.width - gutterPx)
+                                            val labelLeft = IntervalMath.labelLeft(xOf(iv.start), xOf(iv.end), width, labelGap, size.width - gutterPx, labelInner)
                                             val prefix = measurer.measure(IntervalMath.labelPrefix(iv), labelStyle).size.width.toFloat()
                                             val start = IntervalMath.labelEndAt(down.position.x, labelLeft, width, prefix, labelSlop)
                                             if (start != null) {
@@ -454,10 +463,11 @@ fun IntervalsEditor(
                         val labels = arrayOfNulls<TextLayoutResult>(n)
                         val labelX = FloatArray(n)
                         val labelGap = LABEL_GAP.toPx()
+                        val labelInner = LABEL_INNER.toPx()
                         for (i in 0 until n) {
                             val t = measurer.measure(IntervalMath.label(items[i]), labelStyle)
                             labels[i] = t
-                            labelX[i] = IntervalMath.labelLeft(xs[i], xe[i], t.size.width.toFloat(), labelGap, limit)
+                            labelX[i] = IntervalMath.labelLeft(xs[i], xe[i], t.size.width.toFloat(), labelGap, limit, labelInner)
                         }
                         val zero = 0.coerceIn(lo, hi)
                         val tickValues = listOf(lo, zero, hi).distinct()
@@ -473,7 +483,7 @@ fun IntervalsEditor(
                         val axisPx = AXIS.toPx()
                         val guideWidth = 1.dp.toPx()
                         val addRowTop = axisPx + rowPx * n
-                        val addInset = 6.dp.toPx()
+                        val addInset = 5.dp.toPx()
                         val plus = if (canAdd) measurer.measure(ghostText, ghostStyle) else null
                         onDrawBehind {
                             drawLine(CounterproofColors.textMuted, Offset(left, axisY), Offset(right, axisY))
@@ -625,7 +635,7 @@ private suspend fun AwaitPointerEventScope.awaitSlopOrRelease(id: PointerId, sta
 }
 
 private val AXIS = 32.dp
-private val ROW = 48.dp
+private val ROW = 40.dp
 private val PAD = 16.dp
 private val HANDLE = 16.dp
 private val SNAP = 6.dp
@@ -635,6 +645,12 @@ private val DELETE_GUTTER = 40.dp
 
 /** From a handle's centre to its label: the handle radius and a margin. */
 private val LABEL_GAP = 10.dp
+
+/**
+ * A label centred inside its bar keeps this clear of both handle centres: past [HANDLE]'s grab zone, so a drag that
+ * starts on the label moves the bar rather than an end.
+ */
+private val LABEL_INNER = 20.dp
 
 @Preview
 @Composable
