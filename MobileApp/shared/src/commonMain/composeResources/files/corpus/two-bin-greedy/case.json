@@ -1,0 +1,25 @@
+{
+  "id": "two-bin-greedy",
+  "title": "Two-Server Load Balancing",
+  "claim": "REFUTE",
+  "family": "greedy",
+  "tags": ["R23", "arrays", "greedy"],
+  "statement": "Assign every job to one of two servers so the busier server finishes as early as possible, and return that server's total load.",
+  "schema": { "params": [ { "name": "a", "type": { "type": "ints", "minLength": 1, "maxLength": 12, "min": 1, "max": 20 }, "builderMax": 6 } ], "magnitude": 240 },
+  "lanes": [
+    { "file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false },
+    { "file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true }
+  ],
+  "featuredBrushes": ["all-equal", "dup-pairs", "sorted-down"],
+  "parProbes": 6,
+  "resilience": 1400,
+  "rawWitness": { "values": [ { "type": "ints", "values": [3, 3, 2, 2, 2] } ] },
+  "referenceWitness": { "values": [ { "type": "ints", "values": [2, 2, 2, 3, 3] } ] },
+  "initialProbe": { "values": [ { "type": "ints", "values": [6, 4, 3, 2] } ] },
+  "referenceSeals": {
+    "desktop-jvm": [
+      {"lane":0,"resultHex":"010e","steps":20,"fuel":151,"hashHi":-8027431286884221052,"hashLo":8159612821771549729},
+      {"lane":1,"resultHex":"010c","steps":98,"fuel":834,"hashHi":318772271103647777,"hashLo":4467985629655384106}
+    ]
+  }
+}

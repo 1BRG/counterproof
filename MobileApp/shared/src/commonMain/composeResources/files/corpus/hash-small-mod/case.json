@@ -16,7 +16,7 @@
     { "file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false },
     { "file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true }
   ],
-  "featuredBrushes": ["collision-pair", "random"],
+  "featuredBrushes": ["random", "collision-pair"],
   "hashHint": { "base": 131, "modulus": 1000000007 },
   "parProbes": 6,
   "resilience": 1750,

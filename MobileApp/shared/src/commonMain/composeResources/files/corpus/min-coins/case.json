@@ -16,19 +16,20 @@
     { "file": "lane_0.kite", "label": "Bottom-up DP", "role": "VARIANT", "sealed": false, "truthCorrect": true },
     { "file": "lane_1.kite", "label": "BFS shortest path", "role": "VARIANT", "sealed": false, "truthCorrect": true },
     { "file": "lane_2.kite", "label": "Greedy largest", "role": "VARIANT", "sealed": false, "truthCorrect": false },
-    { "file": "lane_3.kite", "label": "Zero-init DP", "role": "VARIANT", "sealed": false, "truthCorrect": false },
+    { "file": "lane_3.kite", "label": "Sentinel 20 DP", "role": "VARIANT", "sealed": false, "truthCorrect": false },
     { "file": "lane_4.kite", "label": "No zero amount", "role": "VARIANT", "sealed": false, "truthCorrect": false }
   ],
   "featuredBrushes": ["sorted-up", "two-values"],
   "parProbes": 6,
   "resilience": 1350,
   "referenceWitness": { "values": [ { "type": "ints", "values": [3, 4] }, { "type": "int", "value": 6 } ] },
+  "initialProbe": { "values": [ { "type": "ints", "values": [1, 5, 10] }, { "type": "int", "value": 12 } ] },
   "referenceSeals": {
     "desktop-jvm": [
       {"lane":0,"resultHex":"0104","steps":37,"fuel":545,"hashHi":6654845467759923280,"hashLo":7038912648564388584},
       {"lane":1,"resultHex":"0104","steps":53,"fuel":422,"hashHi":1985857400862296387,"hashLo":8110465244478689454},
       {"lane":2,"resultHex":"0101","steps":12,"fuel":86,"hashHi":-1314656126464147926,"hashLo":-5215009979862232630},
-      {"lane":3,"resultHex":"0100","steps":33,"fuel":497,"hashHi":-4103592631091185562,"hashLo":5453061308589048824},
+      {"lane":3,"resultHex":"0104","steps":37,"fuel":543,"hashHi":2497091962657635911,"hashLo":-8304342622410175964},
       {"lane":4,"resultHex":"0104","steps":38,"fuel":549,"hashHi":-2756252523012502780,"hashLo":-6685210825986959904}
     ]
   }

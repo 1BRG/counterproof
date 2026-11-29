@@ -16,7 +16,7 @@
     { "file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false },
     { "file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true }
   ],
-  "featuredBrushes": ["thue-morse", "alternating"],
+  "featuredBrushes": ["alternating", "thue-morse"],
   "hashHint": { "base": 131, "modulus": 0 },
   "parProbes": 6,
   "resilience": 1800,

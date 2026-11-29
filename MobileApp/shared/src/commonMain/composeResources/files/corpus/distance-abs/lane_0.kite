@@ -1,4 +1,4 @@
 fun solve(x1: Int, x2: Int): Long {
-    //@target x1.toLong() - x2.toLong() < -2147483647L || x1.toLong() - x2.toLong() > 2147483647L
+    //@target abs(x1.toLong() - x2.toLong()) > 2147483647L
     return abs(x1 - x2).toLong()
 }

@@ -56,10 +56,12 @@ class GaugeSession(val case: CompiledCase) {
  * 1. **Contract** for an invalid probe: the failed rule's satisfying chains, read with [DistanceMode.Last].
  * 2. **Budget** for a Stress claim: `min(1, fuel / budget(n))` of the costliest stressed lane.
  * 3. **Authored** when any lane has a `//@target`: the best chain over every such lane.
- * 4. **Frontier** otherwise: the uncovered `(lane, atom, outcome)` with the highest chain proximity.
+ * 4. **Frontier** otherwise: the `(lane, atom, outcome)` with the highest chain proximity that neither the session's
+ *    frontier nor this probe has produced; the closeness blends coverage with that proximity.
  *
- * Proximity is the maximum over the target's alternative chains; it is exactly 1.0 when the probe splits and capped
- * at 0.99 otherwise.
+ * Proximity is the maximum over the target's alternative chains; it is exactly 1.0 when the probe splits and otherwise
+ * capped at [GaugeReading.NO_SPLIT_CAP] (Contract, Budget), [GaugeReading.REACHED_NO_SPLIT_CAP] (Authored) or
+ * [GaugeReading.FRONTIER_CAP] (Frontier).
  */
 object ProximityEngine {
     /** The best chain of a target on one run: its proximity and progress, or null when there are no chains. */
@@ -134,6 +136,8 @@ object ProximityEngine {
                     val outcome = slot % 2 == 1
                     if (frontier != null && frontier.isCovered(lane.index, atom, outcome)) continue
                     val aim = best(lane.outcomeChains[slot], s, DistanceMode.Minimum, case.magnitude) ?: continue
+                    // An outcome this probe already produced is no longer a target: aim at one still out of reach.
+                    if (aim.progress.reached) continue
                     if (bestAim == null || aim.proximity > bestAim.proximity) {
                         bestAim = aim
                         bestLane = lane.index
@@ -143,15 +147,28 @@ object ProximityEngine {
         }
 
         val aim = bestAim
+        val frontierProximity = if (kind == TargetKind.Frontier) frontierProximity(case, stats, frontier, aim) else 0.0
         if (aim == null) {
-            return GaugeReading(true, if (isSplit) 1f else 0f, 0, 0, null, null, null, kind, isSplit, outputs)
+            val proximity = if (kind == TargetKind.Frontier) {
+                cap(frontierProximity, isSplit, GaugeReading.FRONTIER_CAP)
+            } else if (isSplit) {
+                1f
+            } else {
+                0f
+            }
+            return GaugeReading(true, proximity, 0, 0, null, null, null, kind, isSplit, outputs)
         }
         val chain = aim.progress.chain
         val gate = aim.progress.gate ?: chain.gates.lastOrNull()
         val chunk = case.lanes[bestLane].chunk
         return GaugeReading(
             valid = true,
-            proximity = cap(aim.proximity, isSplit),
+            // An authored target never reads above the cap of a reached target that does not split, so reaching it
+            // never moves the bar down.
+            proximity = when (kind) {
+                TargetKind.Frontier -> cap(frontierProximity, isSplit, GaugeReading.FRONTIER_CAP)
+                else -> cap(aim.proximity, isSplit, GaugeReading.REACHED_NO_SPLIT_CAP)
+            },
             gateIndex = aim.progress.index,
             gateCount = chain.size,
             gateText = if (gate != null && isRevealed(bestLane)) gateText(chunk, gate) else null,
@@ -275,9 +292,38 @@ object ProximityEngine {
         )
     }
 
-    private fun cap(proximity: Double, split: Boolean): Float = when {
+    /**
+     * The Frontier closeness `0.50 * coverage + 0.40 * unreached` (at most [GaugeReading.FRONTIER_CAP]): `coverage` is
+     * the share of `(lane, atom, outcome)` triples covered by [frontier] or produced by this run ([stats]), and
+     * `unreached` the chain proximity of [aim], the nearest triple neither covers (1.0 when none is left). Read-only:
+     * nothing is absorbed into [frontier], and nothing is allocated.
+     */
+    private fun frontierProximity(case: CompiledCase, stats: List<AtomStats?>, frontier: CoverageFrontier?, aim: Aim?): Double {
+        var total = 0
+        var covered = 0
+        for (lane in case.lanes) {
+            val s = stats.getOrNull(lane.index)
+            val seenAtoms = if (frontier != null && lane.index < frontier.laneCount) frontier.atomCount(lane.index) else 0
+            for (slot in 0 until lane.chunk.atoms.size * 2) {
+                val atom = slot / 2
+                val outcome = slot % 2 == 1
+                total++
+                val seen = atom < seenAtoms && frontier != null && frontier.isCovered(lane.index, atom, outcome)
+                if (seen || (s != null && s.distance(atom, outcome) == 0L)) covered++
+            }
+        }
+        if (total == 0) return 0.0
+        val coverage = covered.toDouble() / total.toDouble()
+        val unreached = aim?.proximity ?: 1.0
+        return FRONTIER_COVERAGE_WEIGHT * coverage + FRONTIER_UNREACHED_WEIGHT * unreached
+    }
+
+    private const val FRONTIER_COVERAGE_WEIGHT = 0.50
+    private const val FRONTIER_UNREACHED_WEIGHT = 0.40
+
+    private fun cap(proximity: Double, split: Boolean, limit: Float = GaugeReading.NO_SPLIT_CAP): Float = when {
         split -> 1f
-        proximity >= GaugeReading.NO_SPLIT_CAP -> GaugeReading.NO_SPLIT_CAP
+        proximity >= limit -> limit
         proximity <= 0.0 -> 0f
         else -> proximity.toFloat()
     }

@@ -10,11 +10,12 @@
     { "file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false },
     { "file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true }
   ],
-  "featuredBrushes": ["empty", "single"],
+  "featuredBrushes": ["single", "sorted-up"],
   "parProbes": 3,
   "resilience": 850,
   "rawWitness": { "values": [ { "type": "ints", "values": [] } ] },
   "referenceWitness": { "values": [ { "type": "ints", "values": [] } ] },
+  "initialProbe": { "values": [ { "type": "ints", "values": [4, 8, 6] } ] },
   "referenceSeals": {
     "desktop-jvm": [
       {"lane":0,"trapKind":"DivideByZero","steps":3,"fuel":17,"hashHi":-3952603447006926564,"hashLo":9083158772388030080},

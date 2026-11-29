@@ -771,6 +771,11 @@
     <string name="hint_no_reveals">No checkpoint reveals remaining</string>
     <string name="hint_revealed">Checkpoint · line %1$d</string>
     <string name="hint_locked">🔒</string>
+    <string name="hint_nudge_show">Show a stronger nudge</string>
+    <string name="hint_case_two_bin_greedy_tip">Give the greedy room to go wrong: use 5 or more jobs, and look for a final split where the two servers end up at least 2 apart (abs(loadA - loadB) >= 2).</string>
+    <string name="hint_case_two_bin_greedy_nudge">Put two identical large jobs next to three medium jobs that add up to the same load. Placing the largest job first can leave the servers lopsided.</string>
+    <string name="hint_case_interval_cover_longest_tip">Longest is not the same as farthest: a bar’s total length also counts the left overhang that sits over ground already covered.</string>
+    <string name="hint_case_interval_cover_longest_nudge">Start with [0, 5], then offer a long bar that overhangs far back to the left beside a shorter bar that reaches the finish.</string>
 
     <!-- North Star (Phase 2): trace, variables and builders -->
     <string name="trace_description">Execution trace</string>

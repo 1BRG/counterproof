@@ -1,7 +1,7 @@
 fun solve(a: IntArray): Long {
     var sum = 0
     for (x in a) {
-        //@target sum.toLong() + x.toLong() > 2147483647L || sum.toLong() + x.toLong() < -2147483648L
+        //@target abs(sum.toLong() + x.toLong()) > 2147483647L
         sum += x
     }
     return sum.toLong()

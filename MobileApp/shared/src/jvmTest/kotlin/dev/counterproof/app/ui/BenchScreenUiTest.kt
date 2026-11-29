@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.engine.casefile.LaneRole
+import dev.counterproof.app.engine.probe.Probe
+import dev.counterproof.app.engine.probe.ProbeValue
 import dev.counterproof.app.presentation.components.bench.HintTips
 import dev.counterproof.app.presentation.components.bench.RunBar
 import dev.counterproof.app.presentation.components.bench.SourcePane
@@ -67,6 +69,7 @@ import dev.counterproof.app.presentation.screens.bench.BenchPreviewData
 import dev.counterproof.app.presentation.screens.bench.BenchScreen
 import dev.counterproof.app.presentation.screens.bench.BenchUiEvent
 import dev.counterproof.app.presentation.screens.bench.BenchUiState
+import dev.counterproof.app.presentation.screens.bench.HintBrushUi
 import dev.counterproof.app.presentation.screens.bench.InspectorTab
 import dev.counterproof.app.presentation.screens.bench.LaneUi
 import dev.counterproof.app.presentation.screens.bench.SOLVE_CTA_TAG
@@ -247,8 +250,10 @@ class BenchScreenUiTest {
     }
 
     @Test
-    fun `the hint popover gives a free tip for the bug family and applies the first preset`() = runComposeUiTest {
-        val host = bench(BenchPreviewData.gauge)
+    fun `the hint popover gives a free tip for the bug family and applies the chosen non-spoiling brush`() = runComposeUiTest {
+        val state = BenchPreviewData.gauge
+        val probe = Probe(state.params.map { it.value })
+        val host = bench(state.copy(hintBrush = HintBrushUi(0, probe, "all-equal", "All equal")))
 
         onNodeWithText("Hint").performClick()
         onNodeWithText("STEP 1 · FREE").assertIsDisplayed()
@@ -256,8 +261,38 @@ class BenchScreenUiTest {
         onNodeWithText("Repeat a value", substring = true).assertIsDisplayed()
         onNodeWithText("Apply “All equal”").performClick()
 
-        assertEquals(listOf<BenchUiEvent>(BenchUiEvent.BrushApplied(0, "all-equal")), host.events)
+        assertEquals(listOf(BenchUiEvent.HintRequested(0), BenchUiEvent.BrushApplied(0, "all-equal")), host.events)
         onNodeWithText("STEP 1 · FREE").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the hint hides Apply when no brush qualifies or the choice is for another probe`() = runComposeUiTest {
+        val state = BenchPreviewData.gauge
+        val probe = Probe(state.params.map { it.value })
+        val host = bench(state.copy(hintBrush = HintBrushUi(0, probe, null, null)))
+
+        onNodeWithText("Hint").performClick()
+        onNodeWithText("STEP 1 · FREE").assertIsDisplayed()
+        onNodeWithText("Apply", substring = true).assertDoesNotExist()
+        onNodeWithText("STEP 2 · OPTIONAL").assertIsDisplayed()
+        assertEquals(listOf<BenchUiEvent>(BenchUiEvent.HintRequested(0)), host.events)
+
+        // A choice made for an older probe is stale: no Apply until the Bench answers for the probe on screen.
+        host.state = state.copy(hintBrush = HintBrushUi(0, Probe(ProbeValue.IntArrV(listOf(1, 2, 3))), "all-equal", "All equal"))
+        waitForIdle()
+        onNodeWithText("Apply", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a signature puzzle shows its own tip and folds its nudge until tapped`() = runComposeUiTest {
+        val state = BenchPreviewData.gauge
+        bench(state.copy(case = state.case!!.copy(id = "two-bin-greedy", family = "greedy")))
+
+        onNodeWithText("Hint").performClick()
+        onNodeWithText("use 5 or more jobs", substring = true).assertIsDisplayed()
+        onNodeWithText("identical large jobs", substring = true).assertDoesNotExist()
+        onNodeWithText("Show a stronger nudge").performClick()
+        onNodeWithText("identical large jobs", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -267,7 +302,7 @@ class BenchScreenUiTest {
 
         onNodeWithText("Hint").performClick()
         onNodeWithText("Reveal exact checkpoint (1 left)").performClick()
-        assertEquals(listOf<BenchUiEvent>(BenchUiEvent.RevealGate), host.events)
+        assertEquals(listOf(BenchUiEvent.HintRequested(0), BenchUiEvent.RevealGate), host.events)
 
         host.state = BenchPreviewData.gauge
         waitForIdle()

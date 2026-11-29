@@ -24,6 +24,7 @@ import dev.counterproof.app.engine.probe.ProbeValue
 import dev.counterproof.app.engine.probe.Rng
 import dev.counterproof.app.engine.proximity.GaugeReading
 import dev.counterproof.app.engine.run.BenchEngine
+import dev.counterproof.app.engine.run.HintBrush
 import dev.counterproof.app.engine.run.RunOutcome
 import dev.counterproof.app.engine.run.Split
 import dev.counterproof.app.engine.shrink.ShrinkFrame
@@ -129,6 +130,16 @@ class RunController(
 
     /** Applies a brush with an RNG derived from the session seed and the number of brushes applied so far. */
     fun applyBrush(probe: Probe, param: Int, brushId: String, size: Int): Probe? = engine.applyBrush(case, probe, param, brushId, size, Rng(sessionSeed).fork(brushCount++))
+
+    /**
+     * The Hint's one-tap brush for [param] of [probe] (see [BenchEngine.selectHintBrush]), previewed with the RNG the
+     * next [applyBrush] will use, so applying it puts exactly the previewed probe on the Bench. Never changes the
+     * coverage frontier; runs on the gauge dispatcher, which owns the session's VM state.
+     */
+    suspend fun selectHintBrush(probe: Probe, param: Int, size: Int): HintBrush? = withContext(gaugeDispatcher) {
+        val next = brushCount
+        engine.selectHintBrush(gaugeSession, probe, param, size) { Rng(sessionSeed).fork(next) }
+    }
 
     /** Gauge readings for every probe [probes] publishes; stale ones are dropped. */
     fun readings(probes: Flow<Probe>): Flow<GaugeReading> = probes.mapLatest { gaugeNow(it) }.flowOn(gaugeDispatcher)

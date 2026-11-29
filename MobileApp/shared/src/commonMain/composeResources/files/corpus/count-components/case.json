@@ -14,7 +14,7 @@
     {"file": "lane_4.kite", "label": "Isolated + 1", "role": "VARIANT", "sealed": false, "truthCorrect": false}
   ],
   "guards": [{"type": "order-insensitive", "param": "g"}],
-  "featuredBrushes": ["two-components", "cycle", "triangle-plus-isolated", "connected"],
+  "featuredBrushes": ["connected", "bipartite"],
   "parProbes": 6,
   "resilience": 1450,
   "referenceWitness": {"values": [{"type": "graph", "n": 4, "edges": [{"u": 0, "v": 1, "w": 1}, {"u": 2, "v": 3, "w": 1}], "directed": false}]},
@@ -23,7 +23,7 @@
       {"lane":0,"resultHex":"0104","steps":54,"fuel":360,"hashHi":6997216434588603509,"hashLo":-6413205559341313163},
       {"lane":1,"resultHex":"0104","steps":37,"fuel":217,"hashHi":-7126535719157706946,"hashLo":-5782139436084677163},
       {"lane":2,"resultHex":"0106","steps":24,"fuel":159,"hashHi":-7498776241782799088,"hashLo":-1987944734400233240},
-      {"lane":3,"resultHex":"0104","steps":1,"fuel":8,"hashHi":1520405219527339723,"hashLo":2533017853438530805},
+      {"lane":3,"resultHex":"0104","steps":1,"fuel":17,"hashHi":1498401792827933366,"hashLo":2113322152665392073},
       {"lane":4,"resultHex":"0102","steps":10,"fuel":89,"hashHi":-6187142159271279483,"hashLo":-379313297439402875}
     ]
   }

@@ -1,0 +1,23 @@
+fun solve(a: IntArray): Int {
+    var total = 0
+    for (x in a) {
+        total += x
+    }
+    val half = total / 2
+    val reachable = BooleanArray(half + 1)
+    reachable[0] = true
+    for (x in a) {
+        for (s in half downTo x) {
+            if (reachable[s - x]) {
+                reachable[s] = true
+            }
+        }
+    }
+    var bestHalf = 0
+    for (s in 0..half) {
+        if (reachable[s]) {
+            bestHalf = s
+        }
+    }
+    return total - bestHalf
+}

@@ -10,14 +10,15 @@
     { "file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false },
     { "file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true }
   ],
-  "featuredBrushes": ["sorted-up", "single", "all-equal"],
+  "featuredBrushes": ["sorted-up", "single"],
   "parProbes": 3,
   "resilience": 900,
-  "rawWitness": { "values": [ { "type": "ints", "values": [1, 2, 2, 5, 5, 9] } ] },
+  "rawWitness": { "values": [ { "type": "ints", "values": [0, 0, 3, 7, 7, 9] } ] },
   "referenceWitness": { "values": [ { "type": "ints", "values": [0] } ] },
+  "initialProbe": { "values": [ { "type": "ints", "values": [1, 2, 2, 5] } ] },
   "referenceSeals": {
     "desktop-jvm": [
-      {"lane":0,"resultHex":"0100","steps":3,"fuel":21,"hashHi":2124956518448517677,"hashLo":4217341510178061658},
+      {"lane":0,"resultHex":"0100","steps":5,"fuel":35,"hashHi":-8334567445257784799,"hashLo":-6298908721689506327},
       {"lane":1,"resultHex":"0102","steps":3,"fuel":21,"hashHi":4615972788582038923,"hashLo":1264733029714855358}
     ]
   }

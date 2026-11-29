@@ -43,6 +43,8 @@ data class CaseManifest(
     val referenceRecipe: ProbeRecipe? = null,
     val pairWitnesses: List<Probe> = emptyList(),
     val referenceSeals: Map<String, List<LaneSeal>> = emptyMap(),
+    /** The probe the Bench opens with (a clean, non-splitting setup); null = every parameter at its schema default. */
+    val initialProbe: Probe? = null,
 )
 
 /** The JSON form of manifests: sealed types use a `"type"` discriminator, as in [dev.counterproof.app.engine.probe.ProbeJson]. */

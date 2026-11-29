@@ -1,0 +1,26 @@
+fun solve(intervals: List<Interval>): Int {
+    var pos = intervals[0].start
+    var maxEnd = intervals[0].end
+    for (iv in intervals) {
+        pos = minOf(pos, iv.start)
+        maxEnd = maxOf(maxEnd, iv.end)
+    }
+    var count = 0
+    while (pos < maxEnd) {
+        var bestStart = -1
+        var bestEnd = -1
+        for (iv in intervals) {
+            if (iv.start <= pos && iv.end > pos && iv.end - iv.start > bestEnd - bestStart) {
+                bestStart = iv.start
+                bestEnd = iv.end
+            }
+        }
+        if (bestEnd < 0) {
+            return -1
+        }
+        //@target count >= 1 && bestStart < pos && bestEnd < maxEnd
+        count++
+        pos = bestEnd
+    }
+    return count
+}

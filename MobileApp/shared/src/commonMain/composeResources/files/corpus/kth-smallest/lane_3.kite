@@ -1,5 +1,19 @@
 fun solve(a: IntArray, k: Int): Int {
-    val b = a.copyOf()
+    val kept = mutableListOf<Int>()
+    for (i in a.indices) {
+        if (i == 0) {
+            kept.add(a[i])
+        } else if (a[i] != a[i - 1]) {
+            kept.add(a[i])
+        }
+    }
+    val b = IntArray(kept.size)
+    for (i in kept.indices) {
+        b[i] = kept[i]
+    }
     b.sort()
-    return b[k]
+    if (k > b.size) {
+        return -1
+    }
+    return b[k - 1]
 }

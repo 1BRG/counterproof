@@ -7,7 +7,7 @@
   "statement": "Versions 1 to n are good before version bad and bad from it onward. Return the first bad version. Each revision fixes one fault of the one before.",
   "schema": {"params": [{"name": "n", "type": {"type": "int", "min": 1, "max": 2147483647}}, {"name": "bad", "type": {"type": "int", "min": 1, "max": 2147483647}}]},
   "lanes": [
-    {"file": "lane_0.kite", "label": "S1 linear scan", "role": "REVISION", "sealed": false},
+    {"file": "lane_0.kite", "label": "S1 hi = n - 1", "role": "REVISION", "sealed": false},
     {"file": "lane_1.kite", "label": "S2 binary search", "role": "REVISION", "sealed": false},
     {"file": "lane_2.kite", "label": "S3 safe midpoint", "role": "REVISION", "sealed": false}
   ],
@@ -15,14 +15,15 @@
   "parProbes": 6,
   "resilience": 1600,
   "pairWitnesses": [
-    {"values": [{"type": "int", "value": 1000000}, {"type": "int", "value": 1000000}]},
+    {"values": [{"type": "int", "value": 10}, {"type": "int", "value": 10}]},
     {"values": [{"type": "int", "value": 2147483647}, {"type": "int", "value": 2147483647}]}
   ],
+  "initialProbe": { "values": [ { "type": "int", "value": 10 }, { "type": "int", "value": 5 } ] },
   "referenceSeals": {
     "desktop-jvm": [
-      {"lane":0,"trapKind":"OutOfFuel","steps":333333,"fuel":2000001,"hashHi":-513213132499329861,"hashLo":2678944298314972996},
-      {"lane":1,"resultHex":"0180897a","steps":99,"fuel":466,"hashHi":6894431407914158291,"hashLo":-4971437885444901857},
-      {"lane":2,"resultHex":"0180897a","steps":99,"fuel":504,"hashHi":6869424115447047157,"hashLo":-1559112462510106912}
+      {"lane":0,"resultHex":"0112","steps":19,"fuel":84,"hashHi":-2202504999490588803,"hashLo":6100796030075131975},
+      {"lane":1,"resultHex":"0114","steps":19,"fuel":82,"hashHi":-7008413405103759214,"hashLo":-1988376680403963437},
+      {"lane":2,"resultHex":"0114","steps":19,"fuel":88,"hashHi":-7002643168080043236,"hashLo":-321506998267005379}
     ]
   }
 }

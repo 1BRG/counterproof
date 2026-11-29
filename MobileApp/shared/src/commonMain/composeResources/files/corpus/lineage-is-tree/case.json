@@ -11,7 +11,7 @@
     {"file": "lane_1.kite", "label": "S2 no isolated node", "role": "REVISION", "sealed": false},
     {"file": "lane_2.kite", "label": "S3 connected", "role": "REVISION", "sealed": false}
   ],
-  "featuredBrushes": ["triangle-plus-isolated", "two-components", "cycle"],
+  "featuredBrushes": ["connected", "two-components", "cycle"],
   "parProbes": 6,
   "resilience": 1500,
   "pairWitnesses": [

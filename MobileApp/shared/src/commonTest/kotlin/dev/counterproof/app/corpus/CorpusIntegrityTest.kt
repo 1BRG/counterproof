@@ -106,19 +106,21 @@ class CorpusIntegrityTest {
     @Test
     fun indexListsEachBundledCaseOnceAndIdsMatchFolders() = runTest {
         val ids = CaseFixtures.corpusIds()
-        assertEquals(5, CaseFixtures.corpusVersion())
-        assertEquals(40, ids.size)
+        assertEquals(6, CaseFixtures.corpusVersion())
+        assertEquals(42, ids.size)
         assertEquals(ids.distinct(), ids, "duplicate ids in index.json")
         assertEquals(
             listOf(
+                // The showcase: the first seven puzzles the Docket lists.
+                "first-occurrence", "interval-cover-longest", "two-bin-greedy", "anagrams", "quicksort-first-pivot", "bipartite-from-zero", "tree-height-recursive",
                 "max-zero-seed", "mean-empty", "second-largest-equal", "window-last", "midpoint-overflow", "sum-int", // R01-R06
                 "fraction-compare", "distance-abs", "floor-midpoint", "longest-run", "distinct-sorted", // R07-R11
-                "first-occurrence", "two-sum-self", "coins-greedy", "activities-by-start", "knapsack-density", // R12-R16
-                "connected-by-degree", "tree-by-edge-count", "bipartite-from-zero", "bfs-on-weights", // R17-R20
+                "two-sum-self", "coins-greedy", "activities-by-start", "knapsack-density", // R13-R16
+                "connected-by-degree", "tree-by-edge-count", "bfs-on-weights", // R17, R18, R20
                 "hash-overflow-64", "hash-small-mod", // R21, R22
-                "merge-intervals", "kth-smallest", "min-coins", "anagrams", "lower-bound", "sort-variants", "dedup-keep-order", // A01-A07
+                "merge-intervals", "kth-smallest", "min-coins", "lower-bound", "sort-variants", "dedup-keep-order", // A01-A03, A05-A07
                 "count-components", // A08
-                "quicksort-first-pivot", "ancestor-walk", "tree-height-recursive", "range-sum-recompute", "string-build", "distinct-nested-scan", // S01-S06
+                "ancestor-walk", "range-sum-recompute", "string-build", "distinct-nested-scan", // S02, S04-S06
                 "lineage-merge-intervals", "lineage-first-bad", "lineage-max-subarray", "lineage-is-tree", // L01-L04
             ),
             ids,
@@ -470,7 +472,7 @@ class CorpusIntegrityTest {
     /**
      * L01-L04: `pairWitnesses[i]` is schema valid, passes the contract and separates revisions `(i, i + 1)` under both
      * Standard and Fuzz fuel; with `lineagePair = i` the split detector reports exactly that pair. L02's first pair is
-     * separated by fuel alone: the linear scan runs out of fuel at n = 1,000,000 under both configurations.
+     * `bad = n = 10`: S1's search starts with `hi = n - 1`, so it never returns version n.
      */
     @Test
     fun lineagePairWitnessesSeparateTheirAdjacentPair() = runTest(timeout = 5.minutes) {
@@ -496,8 +498,7 @@ class CorpusIntegrityTest {
         val (firstBadSpec, firstBad) = cases.first { it.first.id == "lineage-first-bad" }
         for (config in listOf(RunConfig.Standard, RunConfig.Fuzz)) {
             val runs = engine.run(firstBad, firstBadSpec.manifest.pairWitnesses[0], config).lanes
-            assertEquals(TrapKind.OutOfFuel, runs[0].trap?.kind, "S1 scans a million versions")
-            assertEquals(listOf("1000000", "1000000"), runs.drop(1).map { it.valueText })
+            assertEquals(listOf("9", "10", "10"), runs.map { it.valueText }, "S1's hi = n - 1 never tries version n")
         }
         val overflow = engine.run(firstBad, firstBadSpec.manifest.pairWitnesses[1]).lanes
         assertEquals("2147483647", overflow[2].valueText, "S3's safe midpoint finds the last version")
@@ -540,7 +541,8 @@ class CorpusIntegrityTest {
             val (brush, n) = brushAndSize
             val spec = CaseFixtures.loadSpec(id)
             val case = CaseFixtures.compile(spec)
-            assertTrue(brush in spec.manifest.featuredBrushes, "$id features $brush")
+            // Featured slot 0 is a clean setup (never the answer), but the fault brush stays one tap away.
+            assertTrue(engine.brushes(case, 0).any { it.id == brush }, "$id offers $brush")
             val probe = assertNotNull(engine.applyBrush(case, engine.initialProbe(case), 0, brush, n, Rng(FUZZ_SEED)), "$id $brush")
             val outcome = engine.run(case, probe)
             assertTrue(outcome.valid, "$id $brush: ${outcome.contract}")

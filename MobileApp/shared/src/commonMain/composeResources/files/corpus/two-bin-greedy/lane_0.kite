@@ -1,0 +1,15 @@
+fun solve(a: IntArray): Int {
+    val jobs = a.copyOf()
+    jobs.sort()
+    var loadA = 0
+    var loadB = 0
+    for (i in jobs.size - 1 downTo 0) {
+        if (loadA <= loadB) {
+            loadA += jobs[i]
+        } else {
+            loadB += jobs[i]
+        }
+    }
+    //@target a.size >= 5 && abs(loadA - loadB) >= 2
+    return maxOf(loadA, loadB)
+}

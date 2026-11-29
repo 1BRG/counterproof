@@ -164,7 +164,7 @@ class BenchViewModelTest {
         assertTrue(s.lanes[0].lines.first().startsWith("fun solve"))
         assertTrue(s.lanes[1].lines.isEmpty(), "a sealed lane shows no source")
         assertEquals(ints(0), s.params.single().value)
-        assertEquals("all-equal", s.params.single().brushes.first().id, "featured brushes come first")
+        assertEquals("distinct", s.params.single().brushes.first().id, "featured brushes come first")
         assertEquals(TargetKind.Authored, s.gauge.targetKind)
         assertEquals(2, s.gauge.gateCount)
         assertTrue(s.history.isEmpty())
@@ -180,7 +180,7 @@ class BenchViewModelTest {
 
         val s = e.vm.uiState.value
         assertEquals(ints(3, 9, 4), s.params.single().value)
-        assertEquals(0.88f, s.gauge.proximity, 0.01f) // the blueprint's worked example
+        assertEquals(0.80f, s.gauge.proximity, 0.01f) // the blueprint's worked example
         assertEquals(1, s.gauge.gateIndex)
         assertEquals(5, s.gauge.gateLine)
         assertTrue(s.history.isEmpty(), "a drag is not a probe")
@@ -239,7 +239,7 @@ class BenchViewModelTest {
         val s = e.vm.uiState.value
         assertEquals(1, s.history.size)
         assertEquals(ints(3, 9, 4), s.params.single().value)
-        assertEquals(0.88f, s.gauge.proximity, 0.01f, "the gauge reads the probe on the builder, not the committed one")
+        assertEquals(0.80f, s.gauge.proximity, 0.01f, "the gauge reads the probe on the builder, not the committed one")
     }
 
     @Test

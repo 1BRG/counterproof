@@ -14,7 +14,7 @@
     { "file": "lane_4.kite", "label": "Merge dedup", "role": "VARIANT", "sealed": false, "truthCorrect": false }
   ],
   "guards": [ { "type": "complexity", "bound": "N_LOG_N", "sizeParam": "a" }, { "type": "length-preserving", "param": "a" }, { "type": "idempotent" } ],
-  "featuredBrushes": ["all-equal", "sorted-up", "sorted-down", "dup-pairs"],
+  "featuredBrushes": ["distinct", "sorted-up", "sorted-down"],
   "parProbes": 6,
   "resilience": 1500,
   "referenceWitness": { "values": [ { "type": "ints", "values": [0, 0] } ] },

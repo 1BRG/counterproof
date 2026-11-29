@@ -13,7 +13,7 @@
     { "file": "lane_3.kite", "label": "Sort then dedup", "role": "VARIANT", "sealed": false, "truthCorrect": false }
   ],
   "guards": [ { "type": "idempotent" }, { "type": "length-preserving", "param": "a", "allowShorter": true } ],
-  "featuredBrushes": ["dup-pairs", "two-values", "sorted-down"],
+  "featuredBrushes": ["sorted-up", "all-equal"],
   "parProbes": 6,
   "resilience": 1300,
   "referenceWitness": { "values": [ { "type": "ints", "values": [1, 0] } ] },

@@ -15,7 +15,7 @@
     { "file": "lane_0.kite", "label": "Suspect", "role": "SUSPECT", "sealed": false },
     { "file": "lane_1.kite", "label": "Reference", "role": "REFERENCE", "sealed": true }
   ],
-  "featuredBrushes": ["minus-one", "zero", "min"],
+  "featuredBrushes": ["min", "zero"],
   "parProbes": 4,
   "resilience": 1250,
   "rawWitness": { "values": [ { "type": "int", "value": -1 }, { "type": "int", "value": -6 } ] },

@@ -95,7 +95,7 @@ class DetectiveToolsTest {
         val deidentified = workspace("first-occurrence", deidentify = true).firstDivergence()
         assertTrue("`while (v3 <= v4)` (line 4) vs `sealed`" in deidentified, deidentified)
         val visible = workspace("min-coins", deidentify = true).firstDivergence()
-        assertTrue("`v2.fill(p2 + 1)` (line 3) vs `v2[0] = 0` (line 3)" in visible, visible)
+        assertTrue("what: v2 = [7, 7, 7, 7, 7, 7, 7] vs [20, 20, 20, 20, 20, 20, 20]" in visible, visible)
 
         assertEquals(FirstDivergenceTool.NOT_ALIGNED, workspace("midpoint-overflow").firstDivergence())
         assertEquals(FirstDivergenceTool.NOT_ALIGNED, workspace("midpoint-overflow", deidentify = true).firstDivergence())

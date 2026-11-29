@@ -259,6 +259,9 @@ class BoutViewModel(
 
             is BenchUiEvent.BrushApplied -> if (live) onBrush(event.param, event.brushId)
 
+            // A bout offers no one-tap hint brush.
+            is BenchUiEvent.HintRequested -> Unit
+
             is BenchUiEvent.ParamSelected -> updateBench { it.copy(selectedParam = event.index.coerceIn(0, max(0, it.params.size - 1))) }
 
             is BenchUiEvent.LaneSelected -> updateBench { it.copy(selectedLane = event.index.coerceIn(0, max(0, it.lanes.size - 1))) }
