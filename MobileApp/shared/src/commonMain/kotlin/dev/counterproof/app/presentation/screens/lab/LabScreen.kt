@@ -80,6 +80,10 @@ import dev.counterproof.app.generated.resources.lab_case_label
 import dev.counterproof.app.generated.resources.lab_case_none
 import dev.counterproof.app.generated.resources.lab_configure
 import dev.counterproof.app.generated.resources.lab_deidentify_on
+import dev.counterproof.app.generated.resources.lab_demo_body
+import dev.counterproof.app.generated.resources.lab_demo_enable
+import dev.counterproof.app.generated.resources.lab_demo_own_key
+import dev.counterproof.app.generated.resources.lab_demo_title
 import dev.counterproof.app.generated.resources.lab_foundry_description
 import dev.counterproof.app.generated.resources.lab_foundry_title
 import dev.counterproof.app.generated.resources.lab_loading
@@ -131,6 +135,10 @@ object LabTags {
     const val CASE_SELECTOR = "lab_case_selector"
     const val START_ADVERSARY = "lab_start_adversary"
     const val FOUNDRY = "lab_foundry"
+
+    /** The no-provider card's one-tap switch to the contest demo server, and its `Use Own Key` (opens Settings). */
+    const val ENABLE_DEMO = "lab_enable_demo"
+    const val USE_OWN_KEY = "lab_use_own_key"
 
     /** The provider pill when no provider is ready: tapping it opens Settings (the Lab has no Settings button). */
     const val OPEN_SETTINGS = "lab_open_settings"
@@ -213,8 +221,9 @@ fun LabScreen(
                     .padding(horizontal = if (compact) 16.dp else 28.dp, vertical = if (compact) 16.dp else 28.dp),
                 verticalArrangement = Arrangement.spacedBy(if (compact) 20.dp else 28.dp),
             ) {
+                if (compact) ProviderStatus(uiState, onUiEvent)
+                if (!uiState.loading && uiState.provider.kind == AiProviderKind.NONE) DemoOfferCard(onUiEvent)
                 if (compact) {
-                    ProviderStatus(uiState, onUiEvent)
                     BugHunterCard(uiState, onUiEvent, Modifier.fillMaxWidth())
                     PuzzleCreatorCard(onUiEvent, Modifier.fillMaxWidth())
                 } else {
@@ -329,6 +338,42 @@ private fun ProviderStatus(state: LabUiState, onUiEvent: (LabUiEvent) -> Unit) {
 
 /** The widest the provider summary (`Anthropic · claude-sonnet-5-5`) grows before it ellipsizes. */
 private val PROVIDER_SUMMARY_MAX = 280.dp
+
+/**
+ * Shown only while no provider is chosen: a compact tonal card offering the contest demo server in one tap, or the
+ * user's own key (Settings). Bundled runs below stay one tap away and replay offline either way.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DemoOfferCard(onUiEvent: (LabUiEvent) -> Unit) {
+    val title = stringResource(Res.string.lab_demo_title)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(CounterproofColors.bgSurface)
+            .semantics { contentDescription = title }
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(title, style = CounterproofTypography.titleCard, color = CounterproofColors.textPrimary)
+        Text(stringResource(Res.string.lab_demo_body), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryPillButton(
+                text = stringResource(Res.string.lab_demo_enable),
+                onClick = { onUiEvent(LabUiEvent.EnableDemo) },
+                modifier = Modifier.testTag(LabTags.ENABLE_DEMO),
+                height = 40.dp,
+            )
+            TonalPillButton(
+                stringResource(Res.string.lab_demo_own_key),
+                { onUiEvent(LabUiEvent.OpenSettings) },
+                Modifier.testTag(LabTags.USE_OWN_KEY),
+                height = 40.dp,
+            )
+        }
+    }
+}
 
 /**
  * A launch card on `bgSurface` with a 1 dp [accent]-tinted hairline ([borderAlpha]) and a 3 dp [accent] bar inset

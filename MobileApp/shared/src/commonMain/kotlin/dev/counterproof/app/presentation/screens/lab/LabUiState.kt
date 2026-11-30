@@ -73,6 +73,9 @@ sealed interface LabUiEvent {
 
     data object OpenSettings : LabUiEvent
 
+    /** Switches the AI provider to the contest demo server (no key needed). */
+    data object EnableDemo : LabUiEvent
+
     data object OpenTelemetry : LabUiEvent
 
     /** Desktop only: data import and the thesis export. */

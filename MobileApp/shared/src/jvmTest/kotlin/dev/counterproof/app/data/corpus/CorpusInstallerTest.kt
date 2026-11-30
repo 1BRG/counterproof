@@ -69,7 +69,7 @@ class CorpusInstallerTest {
         val report = installer(settings).install { installedOrder += it }
 
         assertEquals(42, ids.size)
-        assertEquals(6, version)
+        assertEquals(7, version)
         assertEquals(false, report.upToDate)
         assertTrue(report.skipped.isEmpty(), "skipped: ${report.skipped}")
         assertEquals(CorpusInstaller.FIRST_CASE_ID, report.installed.first())

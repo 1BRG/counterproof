@@ -175,10 +175,13 @@ class AgentRunDaoTest {
         val runs = AgentRunRepository(database.agentRunDao(), executor)
         val index = """{"corpusVersion":${CaseFixtures.corpusVersion()},"cases":["longest-run"]}"""
         val readBytes: suspend (String) -> ByteArray = { path ->
-            if (path == CorpusInstaller.INDEX_FILE) index.encodeToByteArray() else readBundledBytes(path)
+            when (path) {
+                CorpusInstaller.INDEX_FILE -> index.encodeToByteArray()
+                CorpusInstaller.AGENT_RUN_INDEX_FILE -> """{"runs": []}""".encodeToByteArray()
+                else -> readBundledBytes(path)
+            }
         }
 
-        // The real bundled index is `{"runs": []}`.
         val report = CorpusInstaller(BenchEngine(), cases, settings, readBytes, agentRuns = runs).install()
         assertTrue(report.agentRunsInstalled.isEmpty())
         assertTrue(report.agentRunsSkipped.isEmpty())

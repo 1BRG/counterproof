@@ -9,7 +9,10 @@ import dev.counterproof.app.domain.model.AiSettings
  * only place an API key travels on its way into [ExecutorFactory]; no [toString] here ever prints one.
  */
 sealed interface AiProviderConfig {
-    /** The provider id stored with runs and recordings: `openai`, `anthropic`, `google`, `openrouter`, `ollama`, `replay`. */
+    /**
+     * The provider id stored with runs and recordings: `openai`, `anthropic`, `google`, `openrouter`, `ollama`, `demo`,
+     * `replay`.
+     */
     val providerId: String
 
     /** The model id sent to the provider; empty for [ReplayOnly]. */
@@ -35,6 +38,30 @@ sealed interface AiProviderConfig {
         override fun toString(): String = "Cloud(kind=${kind.id}, model=$modelId, key=${if (apiKey.isBlank()) "none" else "set"})"
     }
 
+    /**
+     * The contest demo server: a rate-limited proxy that speaks the Gemini `generateContent` API and relays to Google
+     * with a server-held key and a forced model. [clientToken] is a shared demo token sent where a Gemini key would go;
+     * it is not secret in the way a user's key is, but it is still kept out of [toString], logs and failure messages.
+     */
+    data class DemoProxy(
+        val baseUrl: String = DEFAULT_URL,
+        val clientToken: String = DEFAULT_TOKEN,
+        override val modelId: String = DEFAULT_MODEL,
+    ) : AiProviderConfig {
+        override val providerId: String get() = AiProviderKind.DEMO.id
+
+        override fun toString(): String = "DemoProxy(baseUrl=$baseUrl, model=$modelId, token=${if (clientToken.isBlank()) "none" else "set"})"
+
+        companion object {
+            /** No trailing slash: Koog's Ktor client appends one before joining `v1beta/models/...`. */
+            const val DEFAULT_URL = "https://counterproof-contest-demo.counterproof-app.workers.dev"
+            const val DEFAULT_TOKEN = "counterproof-kmp-contest-2026"
+
+            /** The model the proxy forces upstream, whatever the client asks for. */
+            const val DEFAULT_MODEL = "gemini-4-hydrogen"
+        }
+    }
+
     /** A local Ollama server (desktop only). */
     data class Ollama(val baseUrl: String, override val modelId: String) : AiProviderConfig {
         override val providerId: String get() = AiProviderKind.OLLAMA.id
@@ -46,7 +73,9 @@ sealed interface AiProviderConfig {
 }
 
 /**
- * The executor config for these settings. Falls back to [AiProviderConfig.ReplayOnly] when no provider is chosen, when
+ * The executor config for these settings. [AiProviderKind.DEMO] always maps to the default [AiProviderConfig.DemoProxy]
+ * (the proxy forces its own model, so the model field is ignored). Falls back to [AiProviderConfig.ReplayOnly] when no
+ * provider is chosen, when
  * the chosen cloud provider has no key, or when Ollama is chosen on a device that is not a desktop. A blank model id
  * selects the provider's default ([ModelCatalog.defaultModelId]).
  */
@@ -54,6 +83,8 @@ fun AiSettings.toProviderConfig(isDesktop: Boolean): AiProviderConfig {
     val model = model.trim()
     return when {
         provider == AiProviderKind.NONE -> AiProviderConfig.ReplayOnly
+
+        provider == AiProviderKind.DEMO -> AiProviderConfig.DemoProxy()
 
         provider == AiProviderKind.OLLAMA -> if (isDesktop) {
             AiProviderConfig.Ollama(

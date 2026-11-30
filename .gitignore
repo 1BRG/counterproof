@@ -32,3 +32,8 @@ CLAUDE.local.md
 *.db-wal
 *.jsonl
 /MobileApp/distribution/store_screenshots
+
+# Secrets for local Worker dev and env files (never committed)
+.dev.vars*
+.env*
+.wrangler/

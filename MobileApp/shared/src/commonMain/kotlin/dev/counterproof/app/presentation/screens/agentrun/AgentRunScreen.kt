@@ -113,6 +113,7 @@ import dev.counterproof.app.presentation.components.agent.FoundryVariantCard
 import dev.counterproof.app.presentation.components.agent.StrategyGraphNodes
 import dev.counterproof.app.presentation.components.agent.StrategyGraphView
 import dev.counterproof.app.presentation.components.agent.ToolCallTone
+import dev.counterproof.app.presentation.components.agent.rememberAgentProse
 import dev.counterproof.app.presentation.components.studio.AccentCard
 import dev.counterproof.app.presentation.components.studio.ClosenessBar
 import dev.counterproof.app.presentation.components.studio.ColumnDivider
@@ -658,10 +659,10 @@ private fun ReportCard(report: AgentDetectiveReport, onUiEvent: (AgentRunUiEvent
     ) {
         Overline(stringResource(Res.string.agent_run_report_title))
         Text(stringResource(Res.string.agent_run_report_root_line, report.rootCauseLine), style = CounterproofTypography.uiLabel, color = CounterproofColors.rootCause)
-        Text(AgentTranscriptFormatter.formatProse(report.summary), style = CounterproofTypography.bodySpecDesktop, color = CounterproofColors.textPrimary)
+        Text(rememberAgentProse(report.summary), style = CounterproofTypography.bodySpecDesktop, color = CounterproofColors.textPrimary)
         Spacer(Modifier.height(4.dp))
         Overline(stringResource(Res.string.agent_run_report_fix))
-        Text(AgentTranscriptFormatter.formatProse(report.suggestedFix), style = CounterproofTypography.uiBody, color = CounterproofColors.textPrimary)
+        Text(rememberAgentProse(report.suggestedFix), style = CounterproofTypography.uiBody, color = CounterproofColors.textPrimary)
         Spacer(Modifier.height(4.dp))
         Overline(stringResource(Res.string.agent_run_report_evidence))
         report.evidence.forEach { item -> EvidenceRow(item, onUiEvent) }
@@ -684,7 +685,7 @@ private fun EvidenceRow(item: AgentEvidenceItem, onUiEvent: (AgentRunUiEvent) ->
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(where, style = CounterproofTypography.uiCaption, color = CounterproofColors.buggyAccent, maxLines = 1)
-        Text(AgentTranscriptFormatter.formatProse(item.claim), style = CounterproofTypography.uiBody, color = CounterproofColors.textPrimary)
+        Text(rememberAgentProse(item.claim), style = CounterproofTypography.uiBody, color = CounterproofColors.textPrimary)
     }
 }
 
@@ -732,7 +733,7 @@ private fun TranscriptItem(item: AgentTranscriptItemUi) {
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(stringResource(Res.string.agent_run_turn, item.index), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 1)
-            val prose = remember(item.text) { AgentTranscriptFormatter.formatProse(item.text) }
+            val prose = rememberAgentProse(item.text)
             Text(prose, style = CounterproofTypography.bodySpecDesktop, color = CounterproofColors.textPrimary)
         }
 

@@ -245,7 +245,10 @@ class AgentRunner(
         }
         val spec = cases.loadSpec(caseId).getOrThrow() ?: return sink(AgentEvent.Failed("Case $caseId is not installed"))
         val case = compile(spec) ?: return sink(AgentEvent.Failed("Case $caseId does not compile"))
-        val keys = storedKeys(app) + listOfNotNull((config as? AiProviderConfig.Cloud)?.apiKey?.takeIf { it.isNotBlank() })
+        val keys = storedKeys(app) + listOfNotNull(
+            (config as? AiProviderConfig.Cloud)?.apiKey?.takeIf { it.isNotBlank() },
+            (config as? AiProviderConfig.DemoProxy)?.clientToken?.takeIf { it.isNotBlank() },
+        )
         val live = try {
             executors.create(config)
         } catch (e: CancellationException) {
@@ -337,7 +340,10 @@ class AgentRunner(
         val probe = witness.minimalProbe
         val forensic = withContext(engineDispatcher) { engine.record(case, probe) }
         if (!forensic.valid) return sink(AgentEvent.Failed(WITNESS_OUT_OF_CONTRACT))
-        val keys = storedKeys(app) + listOfNotNull((config as? AiProviderConfig.Cloud)?.apiKey?.takeIf { it.isNotBlank() })
+        val keys = storedKeys(app) + listOfNotNull(
+            (config as? AiProviderConfig.Cloud)?.apiKey?.takeIf { it.isNotBlank() },
+            (config as? AiProviderConfig.DemoProxy)?.clientToken?.takeIf { it.isNotBlank() },
+        )
         val live = try {
             executors.create(config)
         } catch (e: CancellationException) {
@@ -434,7 +440,10 @@ class AgentRunner(
             val chosen = sameStatement ?: stored.firstOrNull() ?: return sink(AgentEvent.Failed(NO_PROVIDER_FOUNDRY))
             return replay(chosen.id, sink)
         }
-        val keys = storedKeys(app) + listOfNotNull((config as? AiProviderConfig.Cloud)?.apiKey?.takeIf { it.isNotBlank() })
+        val keys = storedKeys(app) + listOfNotNull(
+            (config as? AiProviderConfig.Cloud)?.apiKey?.takeIf { it.isNotBlank() },
+            (config as? AiProviderConfig.DemoProxy)?.clientToken?.takeIf { it.isNotBlank() },
+        )
         val live = try {
             executors.create(config)
         } catch (e: CancellationException) {

@@ -183,6 +183,34 @@ class AgentTranscriptFormatterTest {
     }
 
     @Test
+    fun `the contest demo proxy's budget and rate limits point to bundled runs or an own key`() {
+        // The exact bodies `contest-proxy/worker.js` returns, as Koog surfaces them after the status line.
+        val budget = "Error from GoogleAI API: 402 Payment Required: " +
+            """{"error":{"code":402,"message":"DEMO_BUDGET_EXHAUSTED: the shared contest demo is offline. Add your own Gemini key in Settings.",""" +
+            """"status":"FAILED_PRECONDITION","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"DEMO_BUDGET_EXHAUSTED","domain":"counterproof.dev"}]}}"""
+        val exhausted = f.formatError(budget)
+        assertEquals(AgentErrorKind.DemoLimit, exhausted.kind)
+        assertEquals("Contest demo is offline", exhausted.headline)
+        assertTrue("Bundled Run" in exhausted.summary && "Settings" in exhausted.summary, exhausted.summary)
+        assertEquals(budget, exhausted.details)
+        // A bare 402 (no reason) still reads as the demo's budget.
+        assertEquals(AgentErrorKind.DemoLimit, f.formatError("HTTP 402 Payment Required").kind)
+
+        val busy = "Error from GoogleAI API: 429 Too Many Requests: " +
+            """{"error":{"code":429,"message":"DEMO_RATE_LIMITED: the shared contest demo is busy. Retry in 30s.","status":"RESOURCE_EXHAUSTED",""" +
+            """"details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"DEMO_RATE_LIMITED","domain":"counterproof.dev"},""" +
+            """{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"30s"}]}}"""
+        val limited = f.formatError(busy)
+        assertEquals(AgentErrorKind.DemoLimit, limited.kind)
+        assertEquals("Contest demo is busy", limited.headline)
+        assertEquals("The shared demo is at its limit — retry in 30s, replay a Bundled Run offline, or add your own key in Settings.", limited.summary)
+
+        // A provider's own 429 is still a plain rate limit, and a number that merely contains 402 is not a demo limit.
+        assertEquals(AgentErrorKind.RateLimit, f.formatError("""{"error":{"code":429,"status":"RESOURCE_EXHAUSTED"}}""").kind)
+        assertEquals(AgentErrorKind.Generic, f.formatError("Lane 14020 failed").kind)
+    }
+
+    @Test
     fun `auth, network and unknown failures read as plain advice`() {
         assertEquals(AgentErrorKind.Auth, f.formatError("""{"error":{"code":401,"status":"UNAUTHENTICATED"}}""").kind)
         val network = f.formatError("java.net.UnknownHostException: Unable to resolve host")
