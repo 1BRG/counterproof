@@ -60,7 +60,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowState
-import dev.counterproof.app.presentation.components.brand.FaultLineCLogo
+import dev.counterproof.app.presentation.components.brand.CounterproofLogo
 import dev.counterproof.app.presentation.theme.CounterproofFonts
 import java.awt.Cursor
 import java.awt.Frame
@@ -211,7 +211,7 @@ private fun FrameWindowScope.DesktopTitleBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                FaultLineCLogo(Modifier.size(18.dp))
+                CounterproofLogo(Modifier.size(18.dp))
                 FileMenuButton(fileActions, sans)
             }
             // Everything between the menu and the window controls drags the window; a double-click maximizes.

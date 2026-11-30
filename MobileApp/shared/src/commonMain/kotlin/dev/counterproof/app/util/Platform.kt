@@ -18,4 +18,7 @@ internal expect fun onApplicationStartPlatformSpecific()
 internal expect val isAndroid: Boolean
 internal expect val isDebug: Boolean
 
+/** True on a macOS desktop (shortcut labels use ⌘ glyphs there, `Ctrl+` elsewhere); always false on Android. */
+internal expect val isMacOs: Boolean
+
 expect val defaultAsyncDispatcher: CoroutineDispatcher

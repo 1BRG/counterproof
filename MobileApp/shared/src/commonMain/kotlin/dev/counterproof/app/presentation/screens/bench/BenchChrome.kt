@@ -63,7 +63,6 @@ import dev.counterproof.app.generated.resources.solve_browse_puzzles
 import dev.counterproof.app.generated.resources.solve_close
 import dev.counterproof.app.generated.resources.solve_more
 import dev.counterproof.app.generated.resources.solve_quick_actions
-import dev.counterproof.app.generated.resources.solve_quick_actions_shortcut
 import dev.counterproof.app.generated.resources.solve_save_proof
 import dev.counterproof.app.generated.resources.solve_shrink
 import dev.counterproof.app.generated.resources.solve_trace
@@ -71,6 +70,8 @@ import dev.counterproof.app.generated.resources.solve_tries_title
 import dev.counterproof.app.presentation.components.bench.HintCheckpoint
 import dev.counterproof.app.presentation.components.bench.HintPopover
 import dev.counterproof.app.presentation.components.bench.HintTips
+import dev.counterproof.app.presentation.components.common.DesktopShortcut
+import dev.counterproof.app.presentation.components.common.DesktopShortcuts
 import dev.counterproof.app.presentation.components.guide.GuidePage
 import dev.counterproof.app.presentation.components.guide.LocalGuideActions
 import dev.counterproof.app.presentation.components.guide.TourAnchorId
@@ -141,7 +142,7 @@ internal fun PhoneTopBar(chrome: SolveChrome, modifier: Modifier = Modifier) {
 
 /**
  * Desktop: a 52 dp header over a `borderDivider`: the Newsreader title, a tonal mode pill (`Find the Bug ·
- * Difficulty 1283`), and on the right `[? Hint]`, `[⌘K]` and `[⋯]`.
+ * Difficulty 1283`), and on the right `[? Hint]`, the quick-actions key (`[⌘K]` on a Mac, `[Ctrl+K]` elsewhere) and `[⋯]`.
  */
 @Composable
 internal fun DesktopHeader(chrome: SolveChrome, meta: String?, modifier: Modifier = Modifier) {
@@ -167,9 +168,9 @@ internal fun DesktopHeader(chrome: SolveChrome, meta: String?, modifier: Modifie
         Row(Modifier.tourAnchor(TourAnchorId.TopBarTools), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             HintPill(onClick = { chrome.open(BenchOverlay.Hint) })
             val quick = stringResource(Res.string.solve_quick_actions)
-            // The `⌘K` key label is Desktop's; Android tablets get the plain words.
+            // The `⌘K` / `Ctrl+K` key label is Desktop's; Android tablets get the plain words.
             TonalPillButton(
-                if (isDesktop()) stringResource(Res.string.solve_quick_actions_shortcut) else quick,
+                if (isDesktop()) DesktopShortcuts.label(DesktopShortcut.QuickActions) else quick,
                 onClick = { chrome.open(BenchOverlay.QuickActions) },
                 height = 36.dp,
                 modifier = Modifier.semantics { contentDescription = quick },
@@ -326,8 +327,11 @@ private fun PopoverList(title: String? = null, content: @Composable ColumnScope.
     }
 }
 
-/** Keyboard shortcut labels (`⌘O`, `⌘K` …) are Desktop's: Android, tablets included, never shows them. */
-private fun isDesktop(): Boolean = getPlatform() == Platform.Desktop
+/**
+ * Keyboard shortcut labels ([DesktopShortcuts]: `⌘O` on a Mac, `Ctrl+O` elsewhere …) are Desktop's: Android, tablets
+ * included, never shows them.
+ */
+internal fun isDesktop(): Boolean = getPlatform() == Platform.Desktop
 
 @Composable
 private fun MenuItem(text: String, shortcut: String? = null, enabled: Boolean = true, color: Color = CounterproofColors.textPrimary, onClick: () -> Unit) {
@@ -363,13 +367,13 @@ private fun OverflowMenu(
         if (!inBout && !state.isArbitrate && onStartRace != null) MenuItem(stringResource(Res.string.menu_race)) { act { onStartRace(case.id, DEFAULT_RACE_PROBER) } }
         if (onAskBugHunter != null) MenuItem(stringResource(Res.string.menu_ask_ai)) { act { onAskBugHunter(case.id) } }
         if (state.isLineage) MenuItem(stringResource(Res.string.menu_version_ladder)) { act { onUiEvent(BenchUiEvent.OpenLineage) } }
-        MenuItem(stringResource(Res.string.menu_import_proof), shortcut = "⌘O".takeIf { isDesktop() }) { act { onUiEvent(BenchUiEvent.ImportCapsule) } }
+        MenuItem(stringResource(Res.string.menu_import_proof), shortcut = DesktopShortcuts.label(DesktopShortcut.ImportProof)) { act { onUiEvent(BenchUiEvent.ImportCapsule) } }
         GuideMenuItems(inBout, ::act)
         if (!inBout) MenuItem(stringResource(Res.string.menu_abandon), color = CounterproofColors.error) { act { onUiEvent(BenchUiEvent.AbandonCase) } }
     }
 }
 
-/** `⌘K`: the quick actions with their shortcuts. */
+/** `⌘K` / `Ctrl+K`: the quick actions with their shortcuts ([MenuItem] prints them on Desktop only). */
 @Composable
 private fun QuickActionsMenu(state: BenchUiState, inBout: Boolean, windowClass: AppWindowClass, onUiEvent: (BenchUiEvent) -> Unit, onDismiss: () -> Unit, chrome: SolveChrome) {
     fun act(block: () -> Unit) {
@@ -377,16 +381,16 @@ private fun QuickActionsMenu(state: BenchUiState, inBout: Boolean, windowClass: 
         block()
     }
     PopoverList(title = stringResource(Res.string.solve_quick_actions)) {
-        MenuItem(stringResource(Res.string.run_bar_run), "⌘↵", enabled = state.canRun) { act { onUiEvent(BenchUiEvent.RunPressed) } }
+        MenuItem(stringResource(Res.string.run_bar_run), DesktopShortcuts.label(DesktopShortcut.Run), enabled = state.canRun) { act { onUiEvent(BenchUiEvent.RunPressed) } }
         if (state.canReduce) MenuItem(stringResource(Res.string.solve_shrink), "R") { act { onUiEvent(BenchUiEvent.ReducePressed) } }
         if (state.canSeal) MenuItem(stringResource(Res.string.solve_save_proof), "S") { act { onUiEvent(BenchUiEvent.SealPressed(windowClass)) } }
         MenuItem(stringResource(Res.string.hint_title)) { chrome.open(BenchOverlay.Hint) }
         if (windowClass != AppWindowClass.Compact && !state.isArbitrate && !state.isStress) {
-            MenuItem(stringResource(Res.string.menu_toggle_trace), "⌘J") { act { chrome.toggleDrawer() } }
+            MenuItem(stringResource(Res.string.menu_toggle_trace), DesktopShortcuts.label(DesktopShortcut.ToggleTrace)) { act { chrome.toggleDrawer() } }
         }
-        MenuItem(stringResource(Res.string.run_bar_undo), "⌘Z", enabled = state.canUndo) { act { onUiEvent(BenchUiEvent.Undo) } }
-        MenuItem(stringResource(Res.string.run_bar_redo), "⇧⌘Z", enabled = state.canRedo) { act { onUiEvent(BenchUiEvent.Redo) } }
-        MenuItem(stringResource(Res.string.menu_import_proof), "⌘O") { act { onUiEvent(BenchUiEvent.ImportCapsule) } }
+        MenuItem(stringResource(Res.string.run_bar_undo), DesktopShortcuts.label(DesktopShortcut.Undo), enabled = state.canUndo) { act { onUiEvent(BenchUiEvent.Undo) } }
+        MenuItem(stringResource(Res.string.run_bar_redo), DesktopShortcuts.label(DesktopShortcut.Redo), enabled = state.canRedo) { act { onUiEvent(BenchUiEvent.Redo) } }
+        MenuItem(stringResource(Res.string.menu_import_proof), DesktopShortcuts.label(DesktopShortcut.ImportProof)) { act { onUiEvent(BenchUiEvent.ImportCapsule) } }
         GuideMenuItems(inBout, ::act)
     }
 }

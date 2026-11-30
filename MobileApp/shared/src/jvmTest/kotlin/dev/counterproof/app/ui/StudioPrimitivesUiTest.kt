@@ -154,7 +154,7 @@ class StudioPrimitivesUiTest {
     }
 
     @Test
-    fun `desktop rail has the monogram, four tabs and a pinned settings gear`() = runComposeUiTest {
+    fun `desktop rail has four tabs and a pinned settings gear but no duplicate logo`() = runComposeUiTest {
         var settings = 0
         setContent {
             AppTheme(isDarkMode = true) {
@@ -168,10 +168,28 @@ class StudioPrimitivesUiTest {
             }
         }
         onNodeWithTag(NavChromeTags.RAIL).assertIsDisplayed()
-        onNode(hasContentDescription("Counterproof")).assertIsDisplayed()
+        // The Desktop title bar shows the logo; the rail does not repeat it.
+        onNode(hasContentDescription("Counterproof")).assertDoesNotExist()
         onNodeWithText("Solve").assertIsSelected()
         onNodeWithTag(NavChromeTags.RAIL_SETTINGS).assertIsNotSelected().performClick()
         assertEquals(1, settings)
         onNodeWithTag(NavChromeTags.BOTTOM_BAR).assertDoesNotExist()
+    }
+
+    @Test
+    fun `tablet rail keeps the logo it has no title bar for`() = runComposeUiTest {
+        setContent {
+            AppTheme(isDarkMode = true) {
+                AdaptiveNavChrome(
+                    windowClass = AppWindowClass.Medium,
+                    items = TopLevelNavItems,
+                    selectedIndex = 0,
+                    onSelect = {},
+                    onOpenSettings = {},
+                    showRailLogo = true,
+                ) { Box(Modifier.fillMaxSize()) }
+            }
+        }
+        onNode(hasContentDescription("Counterproof")).assertIsDisplayed()
     }
 }

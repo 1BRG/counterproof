@@ -112,9 +112,9 @@ internal fun LaunchOverlayHost(
 
 /**
  * The V3 continuous launch choreography (Figma "Counterproof — Launch Animation V3"): two lanes trace their stepped
- * runways in lockstep, glide through a coral split hairline, curl into the two-tone hero C as their tails tuck in, and
+ * runways in lockstep, glide through a crimson split hairline, curl into the two-tone hero C as their tails tuck in, and
  * that C glides onto the Newsreader "C" of "Counterproof" and crossfades into it while the rest of the word unmasks
- * behind a blue-top / amber-bottom leading band. The word settles in warm off-white (plus the tagline on desktop),
+ * behind a blue-top / gold-bottom leading band. The word settles in warm off-white (plus the tagline on desktop),
  * holds, and fades into the live app. Desktop (Medium and Expanded widths) runs 3800 ms + 450 ms hold + 300 ms fade;
  * the phone (Compact) 3200 + 350 + 250 — all × [SPEED_SCALE] (1.4: 5320 / 4480 ms of motion). Before the clock starts,
  * 4 frames render and the empty canvas holds still for 450 ms (desktop) or 300 ms (phone).
@@ -346,7 +346,7 @@ private class LaunchFrame(
         val dot = timeline.dotScale(t)
         if (dot > 0f && trimStart <= 0f) {
             drawCircle(Blue, g.stroke / 2f * dot, blueStart)
-            drawCircle(Amber, g.stroke / 2f * dot, amberStart)
+            drawCircle(Gold, g.stroke / 2f * dot, amberStart)
         }
 
         val heroAlpha = 1f - timeline.cCrossfade(t)
@@ -358,14 +358,14 @@ private class LaunchFrame(
                 scale(heroScale, heroScale, pivot = Offset(g.heroCx, g.heroCy))
             }) {
                 drawSegment(blueMeasure, blueLength * trimStart, blueLength * trimEnd, Blue, heroAlpha)
-                drawSegment(amberMeasure, amberLength * trimStart, amberLength * trimEnd, Amber, heroAlpha)
+                drawSegment(amberMeasure, amberLength * trimStart, amberLength * trimEnd, Gold, heroAlpha)
             }
         }
 
         val coral = timeline.coral(t)
         if (coral > 0f) {
             drawLine(
-                color = Coral,
+                color = Crimson,
                 start = Offset(g.splitX, g.hairlineTop),
                 end = Offset(g.splitX, g.hairlineBottom),
                 strokeWidth = g.hairlineWidth,
@@ -376,7 +376,7 @@ private class LaunchFrame(
 
     /**
      * The C crossfades in on the hero's footprint; "ounterproof" slides home behind a left-to-right clip whose leading
-     * band is blue on top and amber below, resolving to off-white behind it. Settled, it is one solid glyph run.
+     * band is blue on top and gold below, resolving to off-white behind it. Settled, it is one solid glyph run.
      */
     private fun DrawScope.drawWordmark(t: Float) {
         val cross = timeline.cCrossfade(t)
@@ -403,7 +403,7 @@ private class LaunchFrame(
         val bandLeft = max(cRight, solidRight)
         if (front > bandLeft) {
             clipRect(bandLeft, clipTop, front, midline - seamHalf) { drawText(word, color = Blue, topLeft = origin) }
-            clipRect(bandLeft, midline + seamHalf, front, clipBottom) { drawText(word, color = Amber, topLeft = origin) }
+            clipRect(bandLeft, midline + seamHalf, front, clipBottom) { drawText(word, color = Gold, topLeft = origin) }
         }
     }
 
@@ -442,7 +442,9 @@ private const val CLIP_PAD_EM = 0.15f
 
 private val Background = CounterproofColors.bgCanvas
 private val Blue = Color(0xFF67B7FF)
-private val Amber = Color(0xFFF2BE63)
-private val Coral = Color(0xFFFF5A36)
+
+// The lower lane and the split share the app mark's brushed gold and crimson mismatch slice.
+private val Gold = Color(0xFFD89A1C)
+private val Crimson = Color(0xFFD63638)
 private val OffWhite = Color(0xFFF4F3F6)
 private val Tagline = Color(0xFF8A94A3)

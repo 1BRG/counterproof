@@ -58,10 +58,12 @@ import dev.counterproof.app.generated.resources.nav_lab
 import dev.counterproof.app.generated.resources.nav_ledger
 import dev.counterproof.app.generated.resources.nav_monogram
 import dev.counterproof.app.generated.resources.nav_settings
-import dev.counterproof.app.presentation.components.brand.FaultLineCLogo
+import dev.counterproof.app.presentation.components.brand.CounterproofLogo
 import dev.counterproof.app.presentation.theme.CounterproofTokens
 import dev.counterproof.app.presentation.theme.CounterproofTypography
 import dev.counterproof.app.presentation.theme.ModeAccents
+import dev.counterproof.app.util.Platform
+import dev.counterproof.app.util.getPlatform
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
@@ -99,9 +101,11 @@ object NavChromeTags {
  *   [hideBottomBar] removes it (pushed full-screen routes, and from Phase 2 an open puzzle on Solve, whose `←` returns
  *   to Puzzles). [showPhoneSettingsAction] offers the ⚙ Settings button to top-level Progress and AI Lab through
  *   [LocalPhoneSettingsAction]; their headers place it with [PhoneSettingsAction].
- * - **Medium / Expanded:** a 64 dp `bgRail` left rail with a 1 dp `borderDivider` right edge: the `C` monogram, the
- *   four tabs, then the How It Works guide ([onOpenGuide]) directly above ⚙ Settings, pinned at the bottom (Settings'
- *   one permanent home on Desktop).
+ * - **Medium / Expanded:** a 64 dp `bgRail` left rail with a 1 dp `borderDivider` right edge: the app logo (only when
+ *   [showRailLogo]), the four tabs, then the How It Works guide ([onOpenGuide]) directly above ⚙ Settings, pinned at the
+ *   bottom (Settings' one permanent home on Desktop). Desktop's title bar already shows the logo in the top-left
+ *   corner, so its rail starts straight at `Solve`, level with the 52 dp screen headers; an Android tablet has no title
+ *   bar and keeps the logo atop the rail.
  *
  * The chrome owns the navigation-bar insets on the side it occupies, so [content] does not pad for them again.
  */
@@ -117,6 +121,7 @@ fun AdaptiveNavChrome(
     settingsSelected: Boolean = false,
     showPhoneSettingsAction: Boolean = false,
     onOpenGuide: () -> Unit = {},
+    showRailLogo: Boolean = getPlatform() == Platform.Android,
     content: @Composable () -> Unit,
 ) {
     when (windowClass) {
@@ -145,6 +150,7 @@ fun AdaptiveNavChrome(
                 settingsSelected = settingsSelected,
                 onOpenSettings = onOpenSettings,
                 onOpenGuide = onOpenGuide,
+                showLogo = showRailLogo,
             )
             Box(
                 modifier = Modifier
@@ -168,6 +174,7 @@ private fun NavRail(
     settingsSelected: Boolean,
     onOpenSettings: () -> Unit,
     onOpenGuide: () -> Unit,
+    showLogo: Boolean,
 ) {
     Column(
         modifier = Modifier
@@ -180,12 +187,14 @@ private fun NavRail(
                 drawLine(CounterproofColors.borderDivider, Offset(x, 0f), Offset(x, size.height), strokeWidth = stroke)
             }
             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
-            .padding(vertical = 14.dp)
+            .padding(top = if (showLogo) 14.dp else 0.dp, bottom = 14.dp)
             .testTag(NavChromeTags.RAIL),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Monogram()
-        Spacer(Modifier.height(20.dp))
+        if (showLogo) {
+            RailLogo()
+            Spacer(Modifier.height(20.dp))
+        }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             items.forEachIndexed { index, item ->
                 NavTab(
@@ -234,9 +243,9 @@ private fun NavRail(
 }
 
 @Composable
-private fun Monogram() {
+private fun RailLogo() {
     val name = stringResource(Res.string.nav_monogram)
-    FaultLineCLogo(modifier = Modifier.size(36.dp).semantics { contentDescription = name })
+    CounterproofLogo(modifier = Modifier.size(36.dp).semantics { contentDescription = name })
 }
 
 // ── Phone bottom bar ────────────────────────────────────────────────────────────
@@ -367,7 +376,7 @@ private fun AdaptiveNavChromeCompactPreview() {
 @Composable
 private fun AdaptiveNavChromeExpandedPreview() {
     AppTheme(isDarkMode = true) {
-        AdaptiveNavChrome(windowClass = AppWindowClass.Expanded, items = TopLevelNavItems, selectedIndex = 0, onSelect = {}, onOpenSettings = {}) {
+        AdaptiveNavChrome(windowClass = AppWindowClass.Expanded, items = TopLevelNavItems, selectedIndex = 0, onSelect = {}, onOpenSettings = {}, showRailLogo = false) {
             Box(Modifier.fillMaxSize())
         }
     }

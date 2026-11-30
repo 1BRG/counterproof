@@ -42,4 +42,6 @@ internal actual val isDebug: Boolean
     get() = System.getProperty("app.debug") == "true" ||
         System.getenv("APP_DEBUG") == "true"
 
+internal actual val isMacOs: Boolean = System.getProperty("os.name").orEmpty().startsWith("Mac", ignoreCase = true)
+
 actual val defaultAsyncDispatcher: CoroutineDispatcher = Dispatchers.IO

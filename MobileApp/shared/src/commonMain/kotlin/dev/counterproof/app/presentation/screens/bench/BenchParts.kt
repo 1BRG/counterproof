@@ -84,7 +84,9 @@ import dev.counterproof.app.generated.resources.bench_trace_pending
 import dev.counterproof.app.generated.resources.capsule_import_title
 import dev.counterproof.app.generated.resources.closeness_label
 import dev.counterproof.app.generated.resources.drawer_collapse
+import dev.counterproof.app.generated.resources.drawer_collapse_keyed
 import dev.counterproof.app.generated.resources.drawer_expand
+import dev.counterproof.app.generated.resources.drawer_expand_keyed
 import dev.counterproof.app.generated.resources.drawer_proof
 import dev.counterproof.app.generated.resources.drawer_resize
 import dev.counterproof.app.generated.resources.drawer_toggle
@@ -115,7 +117,6 @@ import dev.counterproof.app.generated.resources.solve_percent
 import dev.counterproof.app.generated.resources.solve_redo_glyph
 import dev.counterproof.app.generated.resources.solve_resize_columns
 import dev.counterproof.app.generated.resources.solve_results
-import dev.counterproof.app.generated.resources.solve_run_shortcut
 import dev.counterproof.app.generated.resources.solve_save_proof
 import dev.counterproof.app.generated.resources.solve_shrink
 import dev.counterproof.app.generated.resources.solve_status_edited
@@ -133,6 +134,8 @@ import dev.counterproof.app.presentation.components.bench.gradeLabel
 import dev.counterproof.app.presentation.components.builder.ARRAY_BARS_CONTROLS
 import dev.counterproof.app.presentation.components.builder.BrushStrip
 import dev.counterproof.app.presentation.components.builder.StructureBuilder
+import dev.counterproof.app.presentation.components.common.DesktopShortcut
+import dev.counterproof.app.presentation.components.common.DesktopShortcuts
 import dev.counterproof.app.presentation.components.guide.GuidePage
 import dev.counterproof.app.presentation.components.guide.PageGuideButton
 import dev.counterproof.app.presentation.components.guide.TourAnchorId
@@ -657,7 +660,7 @@ internal fun PrimaryCta(
         PrimaryPillButton(
             text = label,
             enabled = enabled,
-            shortcut = if (shortcut && cta == SolveCta.Run) stringResource(Res.string.solve_run_shortcut) else null,
+            shortcut = if (shortcut && cta == SolveCta.Run && isDesktop()) DesktopShortcuts.label(DesktopShortcut.Run) else null,
             modifier = modifier.testTag(SOLVE_CTA_TAG),
             onClick = onClick,
         )
@@ -837,8 +840,14 @@ internal fun TraceDrawer(
             OutputsRow(state, Modifier.weight(1f))
             // Open, the drawer's `?` explains the tab it shows (Trace, Results or Proof Card) in one tap.
             if (open) PageGuideButton(drawerGuidePage(tab))
+            // The `⌘J` / `Ctrl+J` key rides along on Desktop only; an Android tablet's drawer shows the plain label.
+            val drawerKey = DesktopShortcuts.label(DesktopShortcut.ToggleTrace)
             TonalPillButton(
-                stringResource(if (open) Res.string.drawer_collapse else Res.string.drawer_expand),
+                when {
+                    !isDesktop() -> stringResource(if (open) Res.string.drawer_collapse else Res.string.drawer_expand)
+                    open -> stringResource(Res.string.drawer_collapse_keyed, drawerKey)
+                    else -> stringResource(Res.string.drawer_expand_keyed, drawerKey)
+                },
                 onClick = onToggle,
                 height = CounterproofTokens.PillHeightCompact,
                 modifier = Modifier.semantics { contentDescription = toggleDescription },

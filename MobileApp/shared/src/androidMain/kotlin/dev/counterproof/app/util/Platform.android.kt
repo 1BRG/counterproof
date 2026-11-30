@@ -52,4 +52,5 @@ actual fun getPlatform(): Platform = Platform.Android
 
 internal actual val isAndroid = true
 internal actual val isDebug = BuildConfig.DEBUG
+internal actual val isMacOs = false
 actual val defaultAsyncDispatcher: CoroutineDispatcher = Dispatchers.IO

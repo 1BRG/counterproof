@@ -30,6 +30,8 @@ import dev.counterproof.app.presentation.audio.LocalStudioSound
 import dev.counterproof.app.presentation.audio.PresetShape
 import dev.counterproof.app.presentation.audio.StudioCue
 import dev.counterproof.app.presentation.audio.StudioSoundEngine
+import dev.counterproof.app.presentation.components.common.DesktopShortcut
+import dev.counterproof.app.presentation.components.common.DesktopShortcuts
 import dev.counterproof.app.presentation.components.guide.LocalTourRegistry
 import dev.counterproof.app.presentation.components.guide.SpotlightOverlay
 import dev.counterproof.app.presentation.components.guide.TourAnchorId
@@ -291,13 +293,14 @@ class TourUiTest {
         assertTitle("Forensic Trace & What-If")
         assertSpotlight("Highlighting the Trace drawer")
         onNodeWithTag(TourTags.DESKTOP_HINT).assertIsDisplayed()
-        onNodeWithText("Press ⌘J anytime to toggle Trace.").assertIsDisplayed()
+        // ⌘J on a Mac, Ctrl+J on Windows and Linux: whichever this JVM runs on.
+        onNodeWithText("Press ${DesktopShortcuts.label(DesktopShortcut.ToggleTrace)} anytime to toggle Trace.").assertIsDisplayed()
         onNodeWithTag(TourTags.KEYS).assertIsDisplayed()
 
         next()
         assertTitle("Hint & Quick Actions")
         assertSpotlight("Highlighting the Hint and menu buttons")
-        onNodeWithText("Press ⌘K anytime for quick actions.").assertIsDisplayed()
+        onNodeWithText("Press ${DesktopShortcuts.label(DesktopShortcut.QuickActions)} anytime for quick actions.").assertIsDisplayed()
         onNodeWithText("Finish").assertIsDisplayed()
 
         next()
@@ -453,7 +456,7 @@ class TourUiTest {
         onNodeWithTag(TourTags.KEYS).assertDoesNotExist()
         onNodeWithTag(TourTags.DESKTOP_HINT).assertDoesNotExist()
         onNodeWithText("→ Next · ← Back · Esc Skip").assertDoesNotExist()
-        onNodeWithText("Press ⌘J anytime to toggle Trace.").assertDoesNotExist()
+        onNodeWithText("Press ${DesktopShortcuts.label(DesktopShortcut.ToggleTrace)} anytime to toggle Trace.").assertDoesNotExist()
     }
 
     @Test

@@ -21,7 +21,7 @@ compose.desktop {
             packageName = "dev.counterproof.app"
             packageVersion = "1.0.0"
 
-            // Fault-Line C · Coral Edition, rendered from the locked Figma master.
+            // Obsidian & Gold · Mismatch Slice, rendered from the Figma master with the mark centred on the tile.
             windows { iconFile.set(project.file("packaging/counterproof_icon.ico")) }
             macOS { iconFile.set(project.file("packaging/counterproof_icon.icns")) }
             linux { iconFile.set(project.file("packaging/counterproof_icon.png")) }

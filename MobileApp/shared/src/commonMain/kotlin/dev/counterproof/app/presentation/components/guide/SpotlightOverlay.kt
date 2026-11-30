@@ -94,6 +94,7 @@ import dev.counterproof.app.generated.resources.tour_start
 import dev.counterproof.app.presentation.audio.LaunchBeat
 import dev.counterproof.app.presentation.audio.LocalStudioSound
 import dev.counterproof.app.presentation.audio.PresetShape
+import dev.counterproof.app.presentation.components.common.DesktopShortcuts
 import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
 import dev.counterproof.app.presentation.components.studio.TonalPillButton
 import dev.counterproof.app.presentation.navigation.AppWindowClass
@@ -397,7 +398,9 @@ private fun CoachCard(
                     Text(stringResource(step.body), style = CounterproofTypography.uiBody, color = CounterproofColors.textSecondary)
                     val hint = step.desktopHint
                     if (showKeys && hint != null) {
-                        Text(stringResource(hint), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, modifier = Modifier.testTag(TourTags.DESKTOP_HINT))
+                        val key = step.desktopHintKey
+                        val text = if (key != null) stringResource(hint, DesktopShortcuts.label(key)) else stringResource(hint)
+                        Text(text, style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, modifier = Modifier.testTag(TourTags.DESKTOP_HINT))
                     }
                 }
             }

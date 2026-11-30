@@ -169,6 +169,8 @@ import dev.counterproof.app.generated.resources.output_expected
 import dev.counterproof.app.generated.resources.rating_provisional
 import dev.counterproof.app.presentation.components.capsule.CapsuleVerifyStatus
 import dev.counterproof.app.presentation.components.capsule.SealGlyph
+import dev.counterproof.app.presentation.components.common.DesktopShortcut
+import dev.counterproof.app.presentation.components.common.DesktopShortcuts
 import dev.counterproof.app.presentation.components.studio.AccentCard
 import dev.counterproof.app.presentation.components.studio.ClosenessBar
 import dev.counterproof.app.presentation.components.studio.KotlinSyntax
@@ -347,13 +349,13 @@ private fun Modes() {
     }
 }
 
-/** The Desktop keys, two columns of `key · what it does`. */
+/** The Desktop keys, two columns of `key · what it does`; modified keys read `⌘K` on a Mac and `Ctrl+K` elsewhere. */
 private val SHORTCUTS: List<Pair<String, StringResource>> = listOf(
-    "⌘↵" to Res.string.guide_shortcut_run,
-    "⌘K" to Res.string.guide_shortcut_quick,
-    "⌘J" to Res.string.guide_shortcut_trace,
-    "⌘Z  ⇧⌘Z" to Res.string.guide_shortcut_undo,
-    "⌘O" to Res.string.guide_shortcut_import,
+    DesktopShortcuts.label(DesktopShortcut.Run) to Res.string.guide_shortcut_run,
+    DesktopShortcuts.label(DesktopShortcut.QuickActions) to Res.string.guide_shortcut_quick,
+    DesktopShortcuts.label(DesktopShortcut.ToggleTrace) to Res.string.guide_shortcut_trace,
+    "${DesktopShortcuts.label(DesktopShortcut.Undo)}  ${DesktopShortcuts.label(DesktopShortcut.Redo)}" to Res.string.guide_shortcut_undo,
+    DesktopShortcuts.label(DesktopShortcut.ImportProof) to Res.string.guide_shortcut_import,
     "R" to Res.string.guide_shortcut_shrink,
     "S" to Res.string.guide_shortcut_seal,
     "F" to Res.string.guide_shortcut_fuzz,

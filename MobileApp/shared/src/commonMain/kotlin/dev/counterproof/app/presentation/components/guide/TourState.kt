@@ -173,6 +173,7 @@ import dev.counterproof.app.generated.resources.tour_tunnel_verdict_body
 import dev.counterproof.app.generated.resources.tour_tunnel_verdict_title
 import dev.counterproof.app.generated.resources.tour_welcome_body
 import dev.counterproof.app.generated.resources.tour_welcome_title
+import dev.counterproof.app.presentation.components.common.DesktopShortcut
 import dev.counterproof.app.presentation.navigation.BenchScreenRoute
 import dev.counterproof.app.presentation.navigation.DocketScreenRoute
 import dev.counterproof.app.presentation.navigation.LabScreenRoute
@@ -211,7 +212,8 @@ enum class TourKind {
 /**
  * One stop of a tour: the tab it shows ([route]; null keeps the tour in place on whatever screen is showing), what it
  * spotlights (null = a centered card) and its platform-neutral copy. [desktopHint] is an extra keyboard line the card
- * shows only on Desktop, never on Android or a Compact window.
+ * shows only on Desktop, never on Android or a Compact window; when it names a modified key, its `%1$s` is filled with
+ * [desktopHintKey]'s platform-native label (`⌘J` on a Mac, `Ctrl+J` on Windows and Linux).
  */
 data class TourStep(
     val route: TopLevelScreenRoute? = null,
@@ -219,6 +221,7 @@ data class TourStep(
     val title: StringResource,
     val body: StringResource,
     val desktopHint: StringResource? = null,
+    val desktopHintKey: DesktopShortcut? = null,
 )
 
 /** The scripts: the ~25 second Quick Overview and one 2–5 step page tour per screen. */
@@ -247,10 +250,23 @@ object TourScript {
     }
 
     /** A step that shows [route] first. */
-    private fun on(route: TopLevelScreenRoute, anchor: TourAnchorId?, title: StringResource, body: StringResource, desktopHint: StringResource? = null) = TourStep(route = route, anchor = anchor, title = title, body = body, desktopHint = desktopHint)
+    private fun on(
+        route: TopLevelScreenRoute,
+        anchor: TourAnchorId?,
+        title: StringResource,
+        body: StringResource,
+        desktopHint: StringResource? = null,
+        desktopHintKey: DesktopShortcut? = null,
+    ) = TourStep(route = route, anchor = anchor, title = title, body = body, desktopHint = desktopHint, desktopHintKey = desktopHintKey)
 
     /** A step that stays on the screen already showing. */
-    private fun here(anchor: TourAnchorId, title: StringResource, body: StringResource, desktopHint: StringResource? = null) = TourStep(route = null, anchor = anchor, title = title, body = body, desktopHint = desktopHint)
+    private fun here(
+        anchor: TourAnchorId,
+        title: StringResource,
+        body: StringResource,
+        desktopHint: StringResource? = null,
+        desktopHintKey: DesktopShortcut? = null,
+    ) = TourStep(route = null, anchor = anchor, title = title, body = body, desktopHint = desktopHint, desktopHintKey = desktopHintKey)
 
     // ── Cross-tab ──
 
@@ -268,8 +284,8 @@ object TourScript {
         on(BenchScreenRoute, TourAnchorId.SpecAndCode, Res.string.tour_solve_spec_title, Res.string.tour_solve_spec_body),
         on(BenchScreenRoute, TourAnchorId.InputStage, Res.string.tour_solve_input_title, Res.string.tour_solve_input_body),
         on(BenchScreenRoute, TourAnchorId.ClosenessAndRun, Res.string.tour_solve_run_title, Res.string.tour_solve_run_body),
-        on(BenchScreenRoute, TourAnchorId.TraceDrawer, Res.string.tour_solve_trace_title, Res.string.tour_solve_trace_body, Res.string.tour_solve_trace_desktop),
-        on(BenchScreenRoute, TourAnchorId.TopBarTools, Res.string.tour_solve_tools_title, Res.string.tour_solve_tools_body, Res.string.tour_solve_tools_desktop),
+        on(BenchScreenRoute, TourAnchorId.TraceDrawer, Res.string.tour_solve_trace_title, Res.string.tour_solve_trace_body, Res.string.tour_solve_trace_desktop, DesktopShortcut.ToggleTrace),
+        on(BenchScreenRoute, TourAnchorId.TopBarTools, Res.string.tour_solve_tools_title, Res.string.tour_solve_tools_body, Res.string.tour_solve_tools_desktop, DesktopShortcut.QuickActions),
     )
 
     private val puzzles = listOf(
@@ -294,7 +310,7 @@ object TourScript {
     // ── Sub-screens (always in place) ──
 
     private val replay = listOf(
-        here(TourAnchorId.ReplayTimeline, Res.string.tour_replay_timeline_title, Res.string.tour_replay_timeline_body, Res.string.tour_replay_timeline_desktop),
+        here(TourAnchorId.ReplayTimeline, Res.string.tour_replay_timeline_title, Res.string.tour_replay_timeline_body, Res.string.tour_replay_timeline_desktop, DesktopShortcut.Shift),
         here(TourAnchorId.ReplayLanes, Res.string.tour_replay_lanes_title, Res.string.tour_replay_lanes_body),
         here(TourAnchorId.ReplaySlice, Res.string.tour_replay_slice_title, Res.string.tour_replay_slice_body, Res.string.tour_replay_slice_desktop),
         here(TourAnchorId.ReplayWatch, Res.string.tour_replay_watch_title, Res.string.tour_replay_watch_body),
@@ -338,7 +354,7 @@ object TourScript {
 
     private val capsule = listOf(
         here(TourAnchorId.CapsuleCard, Res.string.tour_capsule_card_title, Res.string.tour_capsule_card_body),
-        here(TourAnchorId.CapsuleImport, Res.string.tour_capsule_import_title, Res.string.tour_capsule_import_body, Res.string.tour_capsule_import_desktop),
+        here(TourAnchorId.CapsuleImport, Res.string.tour_capsule_import_title, Res.string.tour_capsule_import_body, Res.string.tour_capsule_import_desktop, DesktopShortcut.ImportProof),
     )
 
     private val agentRun = listOf(

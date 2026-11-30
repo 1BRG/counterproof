@@ -1,26 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Themed (Android 13+) single-tone Fault-Line C: the same geometry as ic_launcher_foreground, one fill. Artwork paths are in the icon's 1024 px space; the outer group
-     scales them to 76% about the artwork centre so the whole mark sits inside the 66 dp adaptive-icon safe zone. -->
+<!-- Themed (Android 13+) single-tone Counterproof mark: ic_launcher_foreground's geometry in one fill (the
+     system tints it). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="1024"
     android:viewportHeight="1024">
     <group
-        android:pivotX="504"
-        android:pivotY="506.5"
-        android:scaleX="0.76"
-        android:scaleY="0.76"
-        android:translateX="8"
-        android:translateY="5.5">
-        <group android:name="upper_c" android:translateX="192" android:translateY="150">
-            <path android:fillColor="#FF000000" android:pathData="M223.2861,23.1141C288.9916,-2.1082 360.8007,-6.8144 429.2363,9.615C497.672,26.0445 559.5183,62.8373 606.6123,115.1395L490.6816,219.5301C464.6993,190.6725 430.5773,170.371 392.8193,161.3055C355.0615,152.2401 315.4423,154.8364 279.1904,168.7518C242.9386,182.6671 211.7579,207.2475 189.7637,239.2488C167.7694,271.2503 155.9951,309.1689 155.9951,347.9998C155.9951,376.4118 162.2998,404.3348 174.2979,429.8094L38.9414,507.9568C13.4508,458.7057 0,403.8742 0,347.9998C0,277.6197 21.3396,208.8936 61.2031,150.8914C101.0668,92.8891 157.5807,48.3364 223.2861,23.1141Z" />
+        android:pivotX="512"
+        android:pivotY="512"
+        android:scaleX="0.78"
+        android:scaleY="0.78">
+        <group android:name="gold" android:translateX="312.922" android:translateY="596.128">
+            <path android:fillColor="#FF000000" android:pathData="M358.081 24.648C382.577 -4.543 426.099 -8.35 455.291 16.145C484.483 40.641 488.289 84.163 463.794 113.355C424.088 160.673 370.784 194.63 311.118 210.617C251.452 226.603 188.313 223.846 130.268 202.718C79.171 184.12 34.203 152.078 0 110.158L122.457 39.458C138.292 54.124 156.969 65.58 177.467 73.041C208.9 84.482 243.093 85.975 275.403 77.318C307.714 68.661 336.579 50.272 358.081 24.648Z" />
         </group>
-        <group android:name="lower_c_shifted" android:translateX="295.43" android:translateY="643.47">
-            <path android:fillColor="#FF000000" android:pathData="M520.1797,104.3896C473.0856,156.6918 411.2394,193.4856 342.8037,209.915C274.368,226.3445 202.559,221.6374 136.8535,196.415C83.9914,176.1229 37.0791,143.319 0,101.0654L140.0674,20.1982C155.8037,33.0582 173.5698,43.413 192.7578,50.7783C229.0096,64.6936 268.629,67.29 306.3867,58.2246C344.1446,49.1591 378.2667,28.8575 404.249,0L520.1797,104.3896Z" />
+        <group android:name="band" android:translateX="288.614" android:translateY="602.797">
+            <path android:fillColor="#FF000000" android:pathData="M119.558 0C120.982 2.264 122.463 4.497 124.003 6.695C130.678 16.228 138.318 24.965 146.766 32.789L24.308 103.489C19.656 97.788 15.201 91.906 10.96 85.849C7.111 80.352 3.458 74.741 0 69.027L119.558 0Z" />
         </group>
-        <group android:name="fracture_bar" android:translateX="263.94" android:translateY="624.53">
-            <path android:fillColor="#FF000000" android:pathData="M135.3584,0C145.6018,14.7483 157.8031,27.9029 171.5566,39.1426L31.4893,120.0098C22.4806,109.7439 14.0518,98.9206 6.2598,87.583C4.1196,84.469 2.0329,81.3238 0,78.1494L135.3584,0Z" />
+        <group android:name="obsidian" android:translateX="231.139" android:translateY="207.000">
+            <path android:fillColor="#FF000000" android:pathData="M198.05 18.154C256.095 -2.974 319.235 -5.731 378.9 10.255C438.566 26.242 491.87 60.198 531.576 107.517C556.072 136.708 552.265 180.231 523.073 204.727C493.882 229.222 450.359 225.415 425.863 196.224C404.361 170.6 375.496 152.211 343.186 143.554C310.875 134.897 276.682 136.39 245.249 147.831C213.816 159.272 186.664 180.107 167.478 207.508C148.291 234.909 138 267.55 138 301C138 324.372 143.026 347.349 152.598 368.419L32.781 437.594C11.324 395.46 0 348.677 0 301C0 239.23 19.005 178.954 54.435 128.355C89.865 77.755 140.005 39.281 198.05 18.154Z" />
         </group>
     </group>
 </vector>

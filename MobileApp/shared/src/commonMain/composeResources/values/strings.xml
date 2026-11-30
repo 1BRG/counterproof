@@ -720,7 +720,6 @@
     <!-- North Star (Phase 2): Solve workspace -->
     <string name="solve_browse_puzzles">Browse Puzzles</string>
     <string name="solve_quick_actions">Quick actions</string>
-    <string name="solve_quick_actions_shortcut">⌘K</string>
     <string name="solve_meta">%1$s · Difficulty %2$d</string>
     <string name="solve_meta_provisional">%1$s · Difficulty %2$d · Provisional</string>
     <string name="solve_percent">%1$d%</string>
@@ -739,7 +738,6 @@
     <string name="solve_status_shrinking">Shrinking · %1$d → %2$d</string>
     <string name="solve_status_invalid">Invalid input · %1$s</string>
     <string name="solve_status_hidden_checkpoint">Checkpoint hidden</string>
-    <string name="solve_run_shortcut">⌘↵</string>
     <string name="solve_versions_hint">Tell each version apart from the next</string>
     <string name="solve_version_label">v%1$d</string>
     <string name="solve_hidden_code">Hidden until the puzzle is solved</string>
@@ -757,10 +755,11 @@
     <string name="menu_abandon">Abandon Puzzle</string>
     <string name="menu_toggle_trace">Show or hide Trace</string>
     <string name="drawer_toggle">Toggle Trace drawer</string>
-    <string name="drawer_shortcut">⌘J</string>
     <string name="drawer_proof">Proof</string>
-    <string name="drawer_expand">▲ Trace · ⌘J</string>
-    <string name="drawer_collapse">⤓ ⌘J</string>
+    <string name="drawer_expand">▲ Trace</string>
+    <string name="drawer_expand_keyed">▲ Trace · %1$s</string>
+    <string name="drawer_collapse">⤓</string>
+    <string name="drawer_collapse_keyed">⤓ %1$s</string>
     <string name="side_panel_votes">Compare &amp; Vote</string>
     <string name="side_panel_benchmark">Stress Test</string>
 
@@ -1208,10 +1207,10 @@
     <string name="tour_solve_run_body">Run your input. Once the outputs split, Shrink cuts it down to the smallest input that still disagrees, ready to save as a proof.</string>
     <string name="tour_solve_trace_title">Forensic Trace &amp; What-If</string>
     <string name="tour_solve_trace_body">Open Trace to scrub every run step by step, land on the first divergence, and fork a What-If like run = 1 at step 4.</string>
-    <string name="tour_solve_trace_desktop">Press ⌘J anytime to toggle Trace.</string>
+    <string name="tour_solve_trace_desktop">Press %1$s anytime to toggle Trace.</string>
     <string name="tour_solve_tools_title">Hint &amp; Quick Actions</string>
     <string name="tour_solve_tools_body">Stuck? Hint nudges you toward the bug without giving it away. The menu holds everything else, including this guide.</string>
-    <string name="tour_solve_tools_desktop">Press ⌘K anytime for quick actions.</string>
+    <string name="tour_solve_tools_desktop">Press %1$s anytime for quick actions.</string>
     <!-- Page tour: Puzzles (3 steps) -->
     <string name="tour_puzzles_daily_title">Daily Puzzle</string>
     <string name="tour_puzzles_daily_body">A fresh puzzle every day, with a par to beat. Start here for one quick win.</string>
@@ -1238,7 +1237,7 @@
     <!-- Page tour: Trace (4 steps, in place) -->
     <string name="tour_replay_timeline_title">Scrub the Timeline</string>
     <string name="tour_replay_timeline_body">Drag the playhead or press play to walk the counterexample one VM step at a time.</string>
-    <string name="tour_replay_timeline_desktop">← → step · ⇧ steps 10 · D jumps to the mismatch.</string>
+    <string name="tour_replay_timeline_desktop">← → step · %1$s steps 10 · D jumps to the mismatch.</string>
     <string name="tour_replay_lanes_title">One Lane per Code Version</string>
     <string name="tour_replay_lanes_body">Every lane runs the same input. The first step where they disagree is marked as the mismatch.</string>
     <string name="tour_replay_slice_title">Root Cause</string>
@@ -1295,7 +1294,7 @@
     <string name="tour_capsule_card_body">A proof card is re-run on this device. Identical steps and trace hash mean the bug reproduces here too.</string>
     <string name="tour_capsule_import_title">Import a Proof Card</string>
     <string name="tour_capsule_import_body">Paste a cp1. token or open a .cproof file. It is verified on this device before it is kept.</string>
-    <string name="tour_capsule_import_desktop">Press ⌘O anytime to import a proof card.</string>
+    <string name="tour_capsule_import_desktop">Press %1$s anytime to import a proof card.</string>
     <!-- Page tour: Agent run (4 steps, in place) -->
     <string name="tour_agent_graph_title">Koog Agent Strategy</string>
     <string name="tour_agent_graph_body">The agent's strategy as a graph. The active node lights up as it plans, calls tools and reports.</string>

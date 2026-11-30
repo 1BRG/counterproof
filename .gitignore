@@ -23,7 +23,6 @@ PROGRESS_*.md
 MASTER_BLUEPRINT.md
 
 # Claude Code local session settings
-.claude/settings.local.json
 CLAUDE.local.md
 
 # Local database / telemetry / capsule scratch files
@@ -32,6 +31,9 @@ CLAUDE.local.md
 *.db-wal
 *.jsonl
 /MobileApp/distribution/store_screenshots
+
+# Generated source dumps for agent context (never committed)
+*_context.txt
 
 # Secrets for local Worker dev and env files (never committed)
 .dev.vars*

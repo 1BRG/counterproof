@@ -90,7 +90,8 @@ fun main() {
 }
 
 /**
- * The Fault-Line C · Coral Edition window and taskbar icon (512 px, rendered from the locked Figma master). Null, so
+ * The Obsidian & Gold · Mismatch Slice window and taskbar icon (512 px, rendered from the Figma master with the mark
+ * centred on the tile). Null, so
  * the platform default shows, if the resource is missing or unreadable.
  */
 private fun loadAppIcon(): Painter? = try {
