@@ -1195,7 +1195,7 @@
     <string name="tour_inputs_body">Drag or tap to build an input, or jump straight to edge cases with the presets below.</string>
     <string name="tour_closeness_title">Follow the Closeness Signal</string>
     <string name="tour_closeness_body">Every edit runs live in the Kite VM. Watch closeness warm up, then hit Run to split and auto-shrink.</string>
-    <string name="tour_modes_title">42 Puzzles, 4 Modes</string>
+    <string name="tour_modes_title">41 Puzzles, 4 Modes</string>
     <string name="tour_modes_body">Filter across Find the Bug, Compare &amp; Vote, Stress Test, and Version History — or race a bot.</string>
     <string name="tour_lab_title">AI Lab &amp; Deep Guides</string>
     <string name="tour_lab_body">Run 3 Koog agents on the Counterproof Server with no key, or replay them offline. Every page has its own tour in the guide.</string>
@@ -1216,7 +1216,7 @@
     <string name="tour_puzzles_daily_title">Daily Puzzle</string>
     <string name="tour_puzzles_daily_body">A fresh puzzle every day, with a par to beat. Start here for one quick win.</string>
     <string name="tour_puzzles_modes_title">Four Verification Modes</string>
-    <string name="tour_puzzles_modes_body">Find the Bug, Compare &amp; Vote, Stress Test and Version History each ask a different question. Filter to one, or browse all 42.</string>
+    <string name="tour_puzzles_modes_body">Find the Bug, Compare &amp; Vote, Stress Test and Version History each ask a different question. Filter to one, or browse all 41.</string>
     <string name="tour_puzzles_preview_title">Preview &amp; Match vs Bot</string>
     <string name="tour_puzzles_preview_body">Pick a puzzle to preview its spec and code, then start it, or race a bot like Edgewalker · 1150 in Match vs Bot.</string>
     <!-- Page tour: Progress (4 steps) -->

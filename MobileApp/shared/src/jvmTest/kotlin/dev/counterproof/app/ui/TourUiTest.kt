@@ -189,7 +189,7 @@ class TourUiTest {
         assertTitle("Follow the Closeness Signal")
         assertSpotlight("Highlighting the closeness signal")
         next()
-        assertTitle("42 Puzzles, 4 Modes")
+        assertTitle("41 Puzzles, 4 Modes")
         assertSpotlight("Highlighting the mode filters")
         assertEquals(DocketScreenRoute, h.host.tab)
         next()
@@ -208,7 +208,7 @@ class TourUiTest {
     fun `back returns to the previous step and tab`() = runComposeUiTest {
         val h = mount()
         repeat(3) { next() }
-        assertTitle("42 Puzzles, 4 Modes")
+        assertTitle("41 Puzzles, 4 Modes")
 
         onNodeWithTag(TourTags.BACK).performClick()
         waitForIdle()
