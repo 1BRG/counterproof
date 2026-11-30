@@ -36,3 +36,4 @@ CLAUDE.local.md
 # Secrets for local Worker dev and env files (never committed)
 .dev.vars*
 .env*
+.wrangler/

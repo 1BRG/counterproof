@@ -106,7 +106,7 @@ class CorpusIntegrityTest {
     @Test
     fun indexListsEachBundledCaseOnceAndIdsMatchFolders() = runTest {
         val ids = CaseFixtures.corpusIds()
-        assertEquals(6, CaseFixtures.corpusVersion())
+        assertEquals(7, CaseFixtures.corpusVersion())
         assertEquals(42, ids.size)
         assertEquals(ids.distinct(), ids, "duplicate ids in index.json")
         assertEquals(

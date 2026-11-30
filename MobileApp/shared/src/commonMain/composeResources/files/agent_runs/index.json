@@ -1,3 +1,7 @@
 {
-  "runs": []
+  "runs": [
+    "adversary-interval-cover-longest.json",
+    "detective-first-occurrence.json",
+    "foundry-merge-intervals.json"
+  ]
 }

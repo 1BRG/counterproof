@@ -66,15 +66,21 @@ object AgentTranscriptFormatter {
      * tokens turned into Unicode (`\neq` → `≠`, `\le` → `≤`, `\ge` → `≥`, `\times` → `×`, `\cdot` → `·`, `\to` → `→`),
      * a spaced `-` inside math into `−`, `\text{…}` unwrapped and `**bold**` markers removed.
      */
-    fun formatProse(raw: String): String {
+    fun formatProse(raw: String): String = squeeze.replace(bold.replace(cleanMath(raw)) { it.groupValues[1] }, " ").trim()
+
+    /**
+     * [formatProse] without the `**bold**` stripping or the trim: math delimiters dropped, LaTeX tokens turned into
+     * Unicode and runs of spaces squeezed. [formatAgentProse] applies it to each plain run between Markdown spans.
+     */
+    fun cleanProseRun(raw: String): String = squeeze.replace(cleanMath(raw), " ")
+
+    private fun cleanMath(raw: String): String {
         var text = raw
         text = displayMath.replace(text) { math(it.groupValues[1]) }
         text = bracketMath.replace(text) { math(it.groupValues[1]) }
         text = parenMath.replace(text) { math(it.groupValues[1]) }
         text = inlineMath.replace(text) { math(it.groupValues[1]) }
-        text = symbols(text)
-        text = bold.replace(text) { it.groupValues[1] }
-        return squeeze.replace(text, " ").trim()
+        return symbols(text)
     }
 
     private fun math(body: String): String {
