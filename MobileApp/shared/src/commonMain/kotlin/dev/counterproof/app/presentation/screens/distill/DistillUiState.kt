@@ -34,6 +34,9 @@ data class DistillUiState(
 ) {
     val hasSource: Boolean get() = source.isNotEmpty()
 
+    /** Whether this suite is a consensus (no tests, no checks) rather than an export; see [DistillSourceFormatter.Consensus]. */
+    val consensus: DistillSourceFormatter.Consensus get() = DistillSourceFormatter.consensusOf(testCount, obligationCount, source)
+
     companion object {
         /** The state of a fresh [result] for [caseTitle]. */
         fun of(result: DistillSuiteResult, caseTitle: String, stored: Boolean = false): DistillUiState = DistillUiState(

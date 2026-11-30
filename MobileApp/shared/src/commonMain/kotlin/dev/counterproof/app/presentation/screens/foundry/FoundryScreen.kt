@@ -78,6 +78,9 @@ import dev.counterproof.app.presentation.components.agent.AgentTranscriptFormatt
 import dev.counterproof.app.presentation.components.agent.FoundryVariantCard
 import dev.counterproof.app.presentation.components.agent.StrategyGraphView
 import dev.counterproof.app.presentation.components.common.textEntry
+import dev.counterproof.app.presentation.components.guide.GuidePage
+import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.studio.ColumnDivider
 import dev.counterproof.app.presentation.components.studio.Overline
 import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
@@ -182,6 +185,7 @@ fun FoundryScreen(
         windowClass = windowClass,
         modifier = modifier,
         badge = if (uiState.canRunLive) uiState.providerLabel else stringResource(Res.string.foundry_replay_only),
+        guidePage = GuidePage.PuzzleCreator,
     ) {
         when (windowClass) {
             AppWindowClass.Compact -> Column(
@@ -212,9 +216,9 @@ fun FoundryScreen(
 }
 
 @Composable
-private fun FormCard(content: @Composable ColumnScope.() -> Unit) {
+private fun FormCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(CounterproofColors.bgSurface)
@@ -234,7 +238,7 @@ private fun ColumnScope.FormColumn(state: FoundryUiState, onUiEvent: (FoundryUiE
         Text(stringResource(Res.string.foundry_replay_only_note), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
     }
 
-    FormCard {
+    FormCard(Modifier.tourAnchor(TourAnchorId.FoundryForm)) {
         Overline(stringResource(Res.string.foundry_presets_title))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FoundryPreset.entries.forEach { preset ->
@@ -432,7 +436,7 @@ private fun ColumnScope.RunColumn(state: FoundryUiState, onUiEvent: (FoundryUiEv
         state.runId != null || state.variants.isNotEmpty() -> stringResource(Res.string.foundry_status_done, state.variants.size)
         else -> stringResource(Res.string.foundry_status_idle)
     }
-    FormCard {
+    FormCard(Modifier.tourAnchor(TourAnchorId.FoundryGraph)) {
         Overline(stringResource(Res.string.foundry_graph_title))
         StrategyGraphView(
             activeNode = state.activeNode,
@@ -456,6 +460,7 @@ private fun ColumnScope.RunColumn(state: FoundryUiState, onUiEvent: (FoundryUiEv
     Column(
         Modifier
             .fillMaxWidth()
+            .tourAnchor(TourAnchorId.FoundryVariants)
             .semantics {
                 contentDescription = "Generated options"
                 stateDescription = optionsTitle

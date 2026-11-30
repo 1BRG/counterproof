@@ -5,7 +5,9 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.navigation3.runtime.EntryProviderScope
@@ -16,6 +18,10 @@ import dev.counterproof.app.domain.usecase.CapsuleCheck
 import dev.counterproof.app.domain.usecase.VerifyCapsuleUseCase
 import dev.counterproof.app.domain.usecase.capsulePlatformName
 import dev.counterproof.app.engine.capsule.CapsuleCodec
+import dev.counterproof.app.presentation.components.guide.GuideController
+import dev.counterproof.app.presentation.components.guide.LocalGuideActions
+import dev.counterproof.app.presentation.components.guide.TourController
+import dev.counterproof.app.presentation.components.guide.TourRouteHost
 import dev.counterproof.app.presentation.screens.agentrun.AgentRunScreen
 import dev.counterproof.app.presentation.screens.agentrun.AgentRunViewModel
 import dev.counterproof.app.presentation.screens.bench.BenchScreen
@@ -48,8 +54,6 @@ import dev.counterproof.app.presentation.screens.settings.SettingsScreen
 import dev.counterproof.app.presentation.screens.settings.SettingsViewModel
 import dev.counterproof.app.presentation.screens.telemetry.LocalModalSheetGate
 import dev.counterproof.app.presentation.screens.telemetry.ModalSheetGate
-import dev.counterproof.app.presentation.screens.telemetry.TelemetryConsentHost
-import dev.counterproof.app.presentation.screens.telemetry.TelemetryConsentViewModel
 import dev.counterproof.app.presentation.screens.telemetry.TelemetryScreen
 import dev.counterproof.app.presentation.screens.telemetry.TelemetryViewModel
 import dev.counterproof.app.presentation.screens.tunnel.TunnelScreen
@@ -87,9 +91,16 @@ private val TOP_LEVEL_ROUTES: Set<TopLevelScreenRoute> = TopLevelNavItems.mapTo(
 /**
  * The single nav host: owns the [Navigator], renders the current back stack via [NavDisplay], and frames it in the
  * [AdaptiveNavChrome] for [windowClass] under [CounterproofTheme]. Starts on Solve; there is no onboarding route.
+ * A [tour] gets this host's [Navigator] to move between tabs while it runs; a [guide] is told which screen is on top,
+ * so How It Works opens on the tab that explains it.
  */
 @Composable
-fun AppNavigation(windowClass: AppWindowClass) {
+fun AppNavigation(
+    windowClass: AppWindowClass,
+    sheetGate: ModalSheetGate = remember { ModalSheetGate() },
+    tour: TourController? = null,
+    guide: GuideController? = null,
+) {
     val navigationState = rememberNavigationState(
         startRoute = BenchScreenRoute,
         topLevelRoutes = TOP_LEVEL_ROUTES,
@@ -98,6 +109,13 @@ fun AppNavigation(windowClass: AppWindowClass) {
     val navigator = remember(navigationState) { Navigator(navigationState) }
 
     val entryProvider = remember(navigator) { entryProvider { screens(navigator) } }
+
+    if (tour != null) {
+        DisposableEffect(tour, navigator) {
+            tour.bindRouteHost(NavigatorTourRouteHost(navigator))
+            onDispose { tour.bindRouteHost(null) }
+        }
+    }
 
     // Capsules from outside the app (Android share intent or opened file, desktop File menu): verify, store, show.
     val verifyCapsule = koinInject<VerifyCapsuleUseCase>()
@@ -118,12 +136,12 @@ fun AppNavigation(windowClass: AppWindowClass) {
         }
     }
 
-    // The one-time telemetry consent sheet: only over a top-level screen, never on top of the Bench's Debrief sheet.
-    val sheetGate = remember { ModalSheetGate() }
-    val consent = koinViewModel<TelemetryConsentViewModel>()
+    // Telemetry is strictly opt-in from AI Lab → Diagnostics & Telemetry: no consent sheet ever pops up by itself.
+    val guideActions = LocalGuideActions.current
 
     CompositionLocalProvider(LocalNavigator provides navigator, LocalModalSheetGate provides sheetGate) {
         val top = navigationState.currentBackstack.lastOrNull()
+        SideEffect { guide?.updateRoute(top) }
         CounterproofTheme {
             AdaptiveNavChrome(
                 windowClass = windowClass,
@@ -131,6 +149,7 @@ fun AppNavigation(windowClass: AppWindowClass) {
                 selectedIndex = TopLevelNavItems.indexOfFirst { it.route == navigationState.topLevelRoute },
                 onSelect = { index -> navigator.switchToTab(TopLevelNavItems[index].route) },
                 onOpenSettings = { if (navigationState.currentBackstack.lastOrNull() !is SettingsScreenRoute) navigator.navigate(SettingsScreenRoute) },
+                onOpenGuide = guideActions.openGuide,
                 // Pushed full-screen routes hide the Compact bottom bar; the rail stays.
                 hideBottomBar = top !is TopLevelScreenRoute || (HIDE_BOTTOM_BAR_WHILE_SOLVING && top is BenchScreenRoute),
                 settingsSelected = top is SettingsScreenRoute,
@@ -141,11 +160,32 @@ fun AppNavigation(windowClass: AppWindowClass) {
                     onBack = { navigator.goBack() },
                 )
             }
-            TelemetryConsentHost(
-                viewModel = consent,
-                allowed = navigationState.currentBackstack.lastOrNull() is TopLevelScreenRoute && !sheetGate.blocked,
-            )
         }
+    }
+}
+
+/**
+ * The tour's view of the [Navigator]: tab switches keep every tab's back stack, and a Settings screen the tour was
+ * started from is set aside (so the tab's own screen shows under the spotlight) and pushed back at the end.
+ */
+private class NavigatorTourRouteHost(private val navigator: Navigator) : TourRouteHost {
+    override val currentTab: TopLevelScreenRoute? get() = navigator.state.topLevelRoute
+
+    override val hasCovering: Boolean
+        get() = navigator.state.currentBackstack.let { it.size > 1 && it.last() is SettingsScreenRoute }
+
+    override fun showTab(route: TopLevelScreenRoute) = navigator.switchToTab(route)
+
+    override fun takeCovering(): List<ScreenRoute> {
+        val stack = navigator.state.currentBackstack
+        val taken = mutableListOf<ScreenRoute>()
+        while (stack.size > 1 && stack.last() is SettingsScreenRoute) taken.add(0, stack.removeAt(stack.lastIndex))
+        return taken
+    }
+
+    override fun restore(tab: TopLevelScreenRoute, covering: List<ScreenRoute>) {
+        navigator.switchToTab(tab)
+        covering.forEach(navigator::add)
     }
 }
 
@@ -251,7 +291,13 @@ private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
     }
 
     entry<SettingsScreenRoute> {
-        SettingsScreen(viewModel = koinViewModel<SettingsViewModel>(), onBack = { navigator.goBack() })
+        val guide = LocalGuideActions.current
+        SettingsScreen(
+            viewModel = koinViewModel<SettingsViewModel>(),
+            onBack = { navigator.goBack() },
+            onOpenGuide = guide.openGuide,
+            onReplayTour = guide.replayTour,
+        )
     }
 
     entry<AgentRunScreenRoute> { key ->

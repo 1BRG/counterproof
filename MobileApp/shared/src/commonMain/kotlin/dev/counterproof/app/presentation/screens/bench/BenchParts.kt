@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -91,6 +92,7 @@ import dev.counterproof.app.generated.resources.hint_locked
 import dev.counterproof.app.generated.resources.history_chip
 import dev.counterproof.app.generated.resources.history_empty
 import dev.counterproof.app.generated.resources.lane_sealed
+import dev.counterproof.app.generated.resources.lane_sealed_note
 import dev.counterproof.app.generated.resources.lane_trap
 import dev.counterproof.app.generated.resources.mode_versions
 import dev.counterproof.app.generated.resources.output_buggy
@@ -131,6 +133,10 @@ import dev.counterproof.app.presentation.components.bench.gradeLabel
 import dev.counterproof.app.presentation.components.builder.ARRAY_BARS_CONTROLS
 import dev.counterproof.app.presentation.components.builder.BrushStrip
 import dev.counterproof.app.presentation.components.builder.StructureBuilder
+import dev.counterproof.app.presentation.components.guide.GuidePage
+import dev.counterproof.app.presentation.components.guide.PageGuideButton
+import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.replay.TraceAction
 import dev.counterproof.app.presentation.components.replay.TraceInspector
 import dev.counterproof.app.presentation.components.replay.TraceTimelineFor
@@ -142,6 +148,7 @@ import dev.counterproof.app.presentation.components.studio.LineagePairStrip
 import dev.counterproof.app.presentation.components.studio.LineagePairUi
 import dev.counterproof.app.presentation.components.studio.OutputPill
 import dev.counterproof.app.presentation.components.studio.OutputSide
+import dev.counterproof.app.presentation.components.studio.Overline
 import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
 import dev.counterproof.app.presentation.components.studio.SyntaxCodeCard
 import dev.counterproof.app.presentation.components.studio.TonalPillButton
@@ -150,6 +157,7 @@ import dev.counterproof.app.presentation.components.studio.horizontalScrollFade
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.theme.CounterproofTokens
 import dev.counterproof.app.presentation.theme.CounterproofTypography
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
@@ -274,12 +282,15 @@ internal fun CompactCodeCard(
     ) {
         Column(Modifier.padding(horizontal = 10.dp).padding(bottom = 6.dp), content = header)
         if (lines.isEmpty()) {
-            Box(Modifier.fillMaxWidth().height(windowHeight), contentAlignment = Alignment.Center) {
-                Text(
-                    stringResource(Res.string.hint_locked) + "  " + stringResource(Res.string.lane_sealed),
-                    style = CounterproofTypography.uiBody,
-                    color = CounterproofColors.textMuted,
-                )
+            Box(Modifier.fillMaxWidth().height(windowHeight).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        stringResource(Res.string.hint_locked) + "  " + stringResource(Res.string.lane_sealed),
+                        style = CounterproofTypography.uiBody,
+                        color = CounterproofColors.textMuted,
+                    )
+                    Text(stringResource(Res.string.lane_sealed_note), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, textAlign = TextAlign.Center)
+                }
             }
         } else {
             val scroll = rememberScrollState()
@@ -370,7 +381,7 @@ internal fun ClosenessStrip(state: BenchUiState, detailed: Boolean, showOutputs:
         status.close -> CounterproofColors.closenessWarm
         else -> CounterproofColors.textPrimary
     }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier.fillMaxWidth().tourAnchor(TourAnchorId.ClosenessAndRun), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 buildAnnotatedString {
@@ -490,6 +501,27 @@ private val SUMMARY_HEADER = 54.dp
 private val MIN_CANVAS = 140.dp
 private val MIN_THEATRE_CANVAS = 72.dp
 private val MAX_CANVAS = 420.dp
+
+/**
+ * The input stage with its presets row below, [spacing] apart, as one guided-tour anchor ([TourAnchorId.InputStage]) so
+ * the spotlight frames both. [stageModifier] sizes the stage inside the column (by default it takes the room left over
+ * by the presets); [showPresets] false leaves the stage alone (the Benchmark owns the patterns).
+ */
+@Composable
+internal fun InputStageWithPresets(
+    state: BenchUiState,
+    onUiEvent: (BenchUiEvent) -> Unit,
+    radius: Dp,
+    spacing: Dp,
+    modifier: Modifier = Modifier,
+    stageModifier: Modifier? = null,
+    showPresets: Boolean = true,
+) {
+    Column(modifier.tourAnchor(TourAnchorId.InputStage), verticalArrangement = Arrangement.spacedBy(spacing)) {
+        InputStage(state, onUiEvent, radius = radius, modifier = stageModifier ?: Modifier.weight(1f).fillMaxWidth())
+        if (showPresets) PresetsRow(state, onUiEvent)
+    }
+}
 
 /** The borderless preset row of the selected input (36 dp, scrolling, never squeezed). */
 @Composable
@@ -794,7 +826,7 @@ internal fun TraceDrawer(
     Column(modifier.fillMaxWidth().background(CounterproofColors.bgRail).topDivider()) {
         if (open && onResize != null) DrawerResizeHandle(onResize)
         Row(
-            Modifier.fillMaxWidth().height(DRAWER_BAR).padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().height(DRAWER_BAR).tourAnchor(TourAnchorId.TraceDrawer).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -803,6 +835,8 @@ internal fun TraceDrawer(
             if (showProof) DrawerTab(stringResource(Res.string.drawer_proof), selected = open && tab == InspectorTab.Capsule) { select(InspectorTab.Capsule) }
             Spacer(Modifier.width(4.dp))
             OutputsRow(state, Modifier.weight(1f))
+            // Open, the drawer's `?` explains the tab it shows (Trace, Results or Proof Card) in one tap.
+            if (open) PageGuideButton(drawerGuidePage(tab))
             TonalPillButton(
                 stringResource(if (open) Res.string.drawer_collapse else Res.string.drawer_expand),
                 onClick = onToggle,
@@ -820,6 +854,13 @@ internal fun TraceDrawer(
             }
         }
     }
+}
+
+/** The guide page that explains the drawer's [tab]. */
+internal fun drawerGuidePage(tab: InspectorTab): GuidePage = when (tab) {
+    InspectorTab.Debrief -> GuidePage.Results
+    InspectorTab.Capsule -> GuidePage.ProofCard
+    else -> GuidePage.Trace
 }
 
 internal val DRAWER_BAR = 44.dp
@@ -918,14 +959,16 @@ private fun DrawerTraceBody(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Un
             slice = trace.slice,
             onSeek = { onAction(TraceAction.Seek(it)) },
             laneLabel = { names[it.index] ?: it.label },
+            // The drawer carries the Trace page's anchors too, so its in-place tour runs over the open drawer.
+            modifier = Modifier.tourAnchor(TourAnchorId.ReplayLanes),
         )
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Column(Modifier.weight(0.6f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.tourAnchor(TourAnchorId.ReplaySlice), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     RootCausePill(trace, onToggle = { onAction(TraceAction.ToggleSlice) })
                     stepCaption(trace, state.selectedLane)?.let { Text(it, style = CounterproofTypography.codeInline, color = CounterproofColors.textSecondary, maxLines = 1) }
                 }
-                TraceTimelineFor(trace, onAction, showSliceToggle = false)
+                TraceTimelineFor(trace, onAction, Modifier.tourAnchor(TourAnchorId.ReplayTimeline), showSliceToggle = false)
             }
             WatchPane(
                 trace.watch,
@@ -933,7 +976,7 @@ private fun DrawerTraceBody(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Un
                 trace.fork,
                 trace.forkError,
                 onAction,
-                modifier = Modifier.weight(0.4f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                modifier = Modifier.weight(0.4f).fillMaxHeight().tourAnchor(TourAnchorId.ReplayWatch).verticalScroll(rememberScrollState()),
                 lanes = visible,
                 showInspectBar = false,
             )
@@ -1064,9 +1107,13 @@ internal fun SidePanel(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, s
     val case = state.case ?: return
     Box(modifier.background(CounterproofColors.bgRail)) {
         when {
-            state.isArbitrate && slots.rulings != null -> key(case.id) { slots.rulings.invoke(case.id) }
+            state.isArbitrate && slots.rulings != null -> EmbeddedPanel(Res.string.side_panel_votes, GuidePage.CompareVote) {
+                key(case.id) { slots.rulings.invoke(case.id) }
+            }
 
-            state.isStress && slots.tunnel != null -> key("tunnel:${case.id}") { slots.tunnel.invoke(case.id) }
+            state.isStress && slots.tunnel != null -> EmbeddedPanel(Res.string.side_panel_benchmark, GuidePage.StressTest) {
+                key("tunnel:${case.id}") { slots.tunnel.invoke(case.id) }
+            }
 
             else -> Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
@@ -1086,6 +1133,21 @@ internal fun SidePanel(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, s
                 )
             }
         }
+    }
+}
+
+/**
+ * A live panel embedded in the Solve side panel: a slim overline header naming it, with its own `?` that opens the
+ * guide straight on [page] (the pushed screen carries its `?` in its own top bar instead), over the panel itself.
+ */
+@Composable
+private fun EmbeddedPanel(title: StringResource, page: GuidePage, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Overline(stringResource(title), Modifier.weight(1f))
+            PageGuideButton(page)
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) { content() }
     }
 }
 

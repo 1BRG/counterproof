@@ -48,6 +48,9 @@ import dev.counterproof.app.generated.resources.lineage_separated
 import dev.counterproof.app.generated.resources.lineage_title
 import dev.counterproof.app.generated.resources.mode_versions
 import dev.counterproof.app.generated.resources.solve_back
+import dev.counterproof.app.presentation.components.guide.GuidePage
+import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.studio.LineagePairStrip
 import dev.counterproof.app.presentation.components.studio.MetaPill
 import dev.counterproof.app.presentation.components.studio.SpecCard
@@ -108,11 +111,12 @@ fun LineageScreen(
         windowClass = windowClass,
         modifier = modifier,
         badge = if (uiState.caseTitle.isNotEmpty() && windowClass != AppWindowClass.Compact) stringResource(Res.string.mode_versions) else null,
+        guidePage = GuidePage.Versions,
         trailing = {
             if (ready && uiState.pairs.isNotEmpty()) {
                 MetaPill(
                     progress,
-                    modifier = Modifier.semantics { contentDescription = "Lineage progress" },
+                    modifier = Modifier.tourAnchor(TourAnchorId.LineageProgress).semantics { contentDescription = "Lineage progress" },
                     fill = if (uiState.separatedCount == uiState.pairs.size) CounterproofColors.solvedTint else CounterproofColors.bgElevated,
                     ink = if (uiState.separatedCount == uiState.pairs.size) CounterproofColors.solved else CounterproofColors.textPrimary,
                 )
@@ -151,6 +155,7 @@ fun LineageContent(uiState: LineageUiState, onUiEvent: (LineageUiEvent) -> Unit,
             LineagePairStrip(
                 pairs = uiState.pairs.map { StripPairUi(versionLabel(it.index), versionLabel(it.index + 1), it.witnessFound, it.index == uiState.activePair) },
                 onSelect = { onUiEvent(LineageUiEvent.PairSelected(uiState.pairs[it].index)) },
+                modifier = Modifier.tourAnchor(TourAnchorId.LineagePairs),
             )
         }
         Spacer(Modifier.height(20.dp))

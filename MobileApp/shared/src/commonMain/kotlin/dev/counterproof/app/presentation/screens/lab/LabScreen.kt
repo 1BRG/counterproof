@@ -74,6 +74,7 @@ import dev.counterproof.app.generated.resources.lab_agent_detective
 import dev.counterproof.app.generated.resources.lab_agent_foundry
 import dev.counterproof.app.generated.resources.lab_agent_short_adversary
 import dev.counterproof.app.generated.resources.lab_agent_short_detective
+import dev.counterproof.app.generated.resources.lab_bundled_caption
 import dev.counterproof.app.generated.resources.lab_bundled_empty
 import dev.counterproof.app.generated.resources.lab_bundled_title
 import dev.counterproof.app.generated.resources.lab_case_label
@@ -95,6 +96,7 @@ import dev.counterproof.app.generated.resources.lab_outcome_failed
 import dev.counterproof.app.generated.resources.lab_outcome_report
 import dev.counterproof.app.generated.resources.lab_outcome_variants
 import dev.counterproof.app.generated.resources.lab_outcome_witness
+import dev.counterproof.app.generated.resources.lab_provider_fallback_note
 import dev.counterproof.app.generated.resources.lab_provider_not_ready
 import dev.counterproof.app.generated.resources.lab_replay_only
 import dev.counterproof.app.generated.resources.lab_replay_only_note
@@ -112,6 +114,10 @@ import dev.counterproof.app.generated.resources.lab_strategy_shrink
 import dev.counterproof.app.generated.resources.lab_tool_import
 import dev.counterproof.app.generated.resources.lab_tool_telemetry
 import dev.counterproof.app.generated.resources.title_screen_lab
+import dev.counterproof.app.presentation.components.guide.GuidePage
+import dev.counterproof.app.presentation.components.guide.PageGuideButton
+import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.studio.MetaPill
 import dev.counterproof.app.presentation.components.studio.Overline
 import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
@@ -223,11 +229,17 @@ fun LabScreen(
             ) {
                 if (compact) ProviderStatus(uiState, onUiEvent)
                 if (!uiState.loading && uiState.provider.kind == AiProviderKind.NONE) DemoOfferCard(onUiEvent)
+                // A provider is chosen but cannot run (no key yet, Ollama off Desktop): say what still works.
+                if (!uiState.loading && uiState.provider.kind != AiProviderKind.NONE && !uiState.provider.configured) {
+                    Text(stringResource(Res.string.lab_provider_fallback_note), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
+                }
                 if (compact) {
-                    BugHunterCard(uiState, onUiEvent, Modifier.fillMaxWidth())
-                    PuzzleCreatorCard(onUiEvent, Modifier.fillMaxWidth())
+                    Column(Modifier.fillMaxWidth().tourAnchor(TourAnchorId.LabAgents), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                        BugHunterCard(uiState, onUiEvent, Modifier.fillMaxWidth())
+                        PuzzleCreatorCard(onUiEvent, Modifier.fillMaxWidth())
+                    }
                 } else {
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).tourAnchor(TourAnchorId.LabAgents), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         BugHunterCard(uiState, onUiEvent, Modifier.weight(1f).fillMaxHeight())
                         PuzzleCreatorCard(onUiEvent, Modifier.weight(1f).fillMaxHeight())
                     }
@@ -237,6 +249,8 @@ fun LabScreen(
                     runs = uiState.bundledRuns,
                     empty = stringResource(if (uiState.loading) Res.string.lab_loading else Res.string.lab_bundled_empty),
                     onUiEvent = onUiEvent,
+                    caption = stringResource(Res.string.lab_bundled_caption),
+                    modifier = Modifier.tourAnchor(TourAnchorId.LabReplays),
                 )
                 RunsShelf(
                     title = stringResource(Res.string.lab_my_runs_title),
@@ -280,6 +294,7 @@ private fun LabHeader(state: LabUiState, compact: Boolean, onUiEvent: (LabUiEven
             modifier = Modifier.weight(1f),
         )
         if (!compact) ProviderStatus(state, onUiEvent)
+        PageGuideButton(GuidePage.AiLab)
         if (phoneSettings) PhoneSettingsAction()
     }
 }
@@ -293,7 +308,7 @@ private fun LabHeader(state: LabUiState, compact: Boolean, onUiEvent: (LabUiEven
 private fun ProviderStatus(state: LabUiState, onUiEvent: (LabUiEvent) -> Unit) {
     val provider = state.provider
     val summary = if (provider.configured) "${provider.providerLabel} · ${provider.modelLabel}" else stringResource(Res.string.lab_replay_only)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.tourAnchor(TourAnchorId.LabProvider), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             Modifier
                 .heightIn(min = 36.dp)
@@ -591,9 +606,10 @@ private fun StrategySchematic() {
 }
 
 @Composable
-private fun RunsShelf(title: String, runs: List<LabRunUi>, empty: String, onUiEvent: (LabUiEvent) -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+private fun RunsShelf(title: String, runs: List<LabRunUi>, empty: String, onUiEvent: (LabUiEvent) -> Unit, caption: String? = null, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Overline(title)
+        caption?.let { Text(it, style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted) }
         if (runs.isEmpty()) {
             Text(empty, style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
         } else {

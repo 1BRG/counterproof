@@ -72,6 +72,10 @@ import dev.counterproof.app.generated.resources.rating_provisional
 import dev.counterproof.app.generated.resources.title_screen_ledger
 import dev.counterproof.app.presentation.components.capsule.CapsuleVerifyStatus
 import dev.counterproof.app.presentation.components.capsule.SealGlyph
+import dev.counterproof.app.presentation.components.guide.GuidePage
+import dev.counterproof.app.presentation.components.guide.PageGuideButton
+import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.ledger.FamilyGrid
 import dev.counterproof.app.presentation.components.ledger.RatingChart
 import dev.counterproof.app.presentation.components.studio.MetaPill
@@ -206,9 +210,12 @@ private fun ProgressHeader(compact: Boolean, onImport: () -> Unit) {
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )
-        TonalPillButton(stringResource(Res.string.ledger_import_proof), onImport, height = 36.dp)
+        // Compact keeps `Progress` whole at 360 dp: a tighter Import pill and 2 dp gaps around the `?`.
+        TonalPillButton(stringResource(Res.string.ledger_import_proof), onImport, height = 36.dp, horizontalPadding = if (compact) 12.dp else 18.dp)
+        Spacer(Modifier.width(if (compact) 2.dp else 8.dp))
+        PageGuideButton(GuidePage.Progress)
         if (phoneSettings) {
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(2.dp))
             PhoneSettingsAction()
         }
     }
@@ -227,6 +234,7 @@ private fun HeroRatingCard(state: LedgerUiState, compact: Boolean) {
     Column(
         Modifier
             .fillMaxWidth()
+            .tourAnchor(TourAnchorId.LedgerRating)
             .clip(RoundedCornerShape(16.dp))
             .background(CounterproofColors.bgSurface)
             .topWash(ModeAccents.tint(ModeAccents.Sky, 0.06f), depth = 120.dp)
@@ -288,7 +296,7 @@ private fun HeroRatingCard(state: LedgerUiState, compact: Boolean) {
 
 @Composable
 private fun MasterySection(state: LedgerUiState, columns: Int) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.tourAnchor(TourAnchorId.LedgerMastery), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionHeader(
             stringResource(Res.string.ledger_families),
             trailing = stringResource(Res.string.ledger_explored, state.families.count { it.probed }, state.families.size),
@@ -303,12 +311,14 @@ private fun ColumnScope.ShelvesColumn(state: LedgerUiState, onUiEvent: (LedgerUi
         title = stringResource(Res.string.ledger_capsules),
         trailing = state.capsules.takeIf { it.isNotEmpty() }?.let { stringResource(Res.string.ledger_saved_count, it.size) },
         empty = stringResource(Res.string.ledger_capsules_empty).takeIf { state.capsules.isEmpty() },
+        modifier = Modifier.tourAnchor(TourAnchorId.LedgerProofs),
     ) {
         state.capsules.forEach { c -> ProofRow(c) { onUiEvent(LedgerUiEvent.OpenCapsule(c.id)) } }
     }
     Shelf(
         title = stringResource(Res.string.ledger_suites),
         empty = stringResource(Res.string.ledger_suites_empty).takeIf { state.suites.isEmpty() },
+        modifier = Modifier.tourAnchor(TourAnchorId.LedgerSuites),
     ) {
         state.suites.forEach { s -> SuiteRow(s) { onUiEvent(LedgerUiEvent.OpenSuite(s.id)) } }
     }
@@ -321,8 +331,8 @@ private fun ColumnScope.ShelvesColumn(state: LedgerUiState, onUiEvent: (LedgerUi
 }
 
 @Composable
-private fun Shelf(title: String, trailing: String? = null, empty: String? = null, rows: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+private fun Shelf(title: String, trailing: String? = null, empty: String? = null, modifier: Modifier = Modifier, rows: @Composable () -> Unit) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionHeader(title, trailing)
         if (empty != null) {
             Text(empty, style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)

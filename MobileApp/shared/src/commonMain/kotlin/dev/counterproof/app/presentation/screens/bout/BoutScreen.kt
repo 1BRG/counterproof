@@ -57,6 +57,8 @@ import dev.counterproof.app.generated.resources.bout_won_you
 import dev.counterproof.app.generated.resources.bout_your_turn
 import dev.counterproof.app.generated.resources.bout_your_turn_first
 import dev.counterproof.app.generated.resources.solve_back
+import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.studio.AccentCard
 import dev.counterproof.app.presentation.components.studio.ClosenessBar
 import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
@@ -157,6 +159,7 @@ fun OpponentStrip(uiState: BoutUiState, opponent: BoutOpponentUi, onUiEvent: (Bo
         Column(
             Modifier
                 .fillMaxWidth()
+                .tourAnchor(TourAnchorId.BoutOpponent)
                 .clip(RoundedCornerShape(14.dp))
                 .background(CounterproofColors.bgSurface)
                 .padding(horizontal = 14.dp, vertical = 12.dp),

@@ -106,8 +106,8 @@ class DocketViewModelTest {
             assertEquals(d, s.dailyDay)
             assertEquals(listOf(expected), s.cases.filter { it.isDaily }.map { it.id })
         }
-        assertEquals(24, e.refutes.size, "the Arbitrate, Stress and Lineage cases are never the Daily Case")
-        assertEquals("two-sum-self", e.refutes[15], "day 111 -> index 15 of 24")
+        assertEquals(23, e.refutes.size, "the Arbitrate, Stress and Lineage cases are never the Daily Case")
+        assertEquals("two-sum-self", e.refutes[15], "day 107 -> index 15 of 23")
     }
 
     @Test
@@ -131,17 +131,17 @@ class DocketViewModelTest {
     @Test
     fun `the daily case is remembered in settings and updated when the day changes`() = runTest {
         val e = env()
-        e.now = day(111)
+        e.now = day(107)
         val vm = e.viewModel()
         advanceUntilIdle()
-        assertEquals(111L, e.settings.current().dailyCaseDay)
+        assertEquals(107L, e.settings.current().dailyCaseDay)
         assertEquals("two-sum-self", e.settings.current().dailyCaseId)
 
-        e.now = day(112)
+        e.now = day(108)
         vm.onUiEvent(DocketUiEvent.SortChanged(DocketSort.ResilienceAsc)) // any re-evaluation reads the clock
         advanceUntilIdle()
         assertEquals("coins-greedy", vm.uiState.value.daily?.id)
-        assertEquals(112L, e.settings.current().dailyCaseDay)
+        assertEquals(108L, e.settings.current().dailyCaseDay)
         assertEquals("coins-greedy", e.settings.current().dailyCaseId)
     }
 
@@ -151,8 +151,8 @@ class DocketViewModelTest {
         val vm = e.viewModel()
         advanceUntilIdle()
         val all = vm.uiState.value
-        assertEquals(44, all.totalCount)
-        assertEquals(44, all.cases.size)
+        assertEquals(43, all.totalCount)
+        assertEquals(43, all.cases.size)
         assertEquals("imp-refute", all.cases.first().id, "corpus order: sortOrder, then id")
         assertEquals(
             listOf("identity-seed", "empty-input", "off-by-one", "overflow", "rounding", "duplicates", "greedy", "graph-structure", "weighted-path", "hash-collision", "recursion-depth", "quadratic-blowup", "spec-ambiguity", "partial-fix", "my_custom-family"),
@@ -185,7 +185,7 @@ class DocketViewModelTest {
 
         vm.onUiEvent(DocketUiEvent.ClearFilters)
         advanceUntilIdle()
-        assertEquals(44, vm.uiState.value.cases.size)
+        assertEquals(43, vm.uiState.value.cases.size)
         assertFalse(vm.uiState.value.filter.isFiltering)
     }
 
@@ -210,7 +210,7 @@ class DocketViewModelTest {
 
         vm.onUiEvent(DocketUiEvent.StatusFilterChanged(StatusFilter.Open))
         advanceUntilIdle()
-        assertEquals(42, vm.uiState.value.cases.size)
+        assertEquals(41, vm.uiState.value.cases.size)
         assertTrue(vm.uiState.value.cases.none { it.closed })
     }
 
@@ -225,7 +225,7 @@ class DocketViewModelTest {
         advanceUntilIdle()
         val asc = vm.uiState.value.cases
         assertEquals(
-            listOf(850, 900, 900, 950, 950, 1000, 1100, 1100, 1150, 1200, 1200, 1250, 1250, 1250, 1250, 1300, 1300, 1300, 1300, 1300, 1350, 1350, 1350, 1350, 1350, 1350, 1400, 1400, 1400, 1400, 1400, 1450, 1450, 1450, 1450, 1500, 1500, 1500, 1500, 1600, 1750, 1800),
+            listOf(850, 900, 900, 950, 950, 1000, 1100, 1100, 1150, 1200, 1200, 1250, 1250, 1250, 1250, 1300, 1300, 1300, 1300, 1300, 1350, 1350, 1350, 1350, 1350, 1350, 1400, 1400, 1400, 1400, 1400, 1450, 1450, 1450, 1450, 1500, 1500, 1500, 1500, 1600, 1750),
             asc.map { it.resilience },
         )
         assertEquals("mean-empty", asc.first().id)
@@ -239,7 +239,7 @@ class DocketViewModelTest {
         val desc = vm.uiState.value.cases
         val corpusOrder = e.corpus.withIndex().associate { (i, id) -> id to i }
         assertEquals(asc.sortedWith(compareByDescending<DocketCaseUi> { it.resilience }.thenBy { corpusOrder.getValue(it.id) }).map { it.id }, desc.map { it.id })
-        assertEquals("hash-overflow-64", desc.first().id)
+        assertEquals("hash-small-mod", desc.first().id)
         assertEquals(listOf("max-zero-seed", "distinct-sorted"), desc.filter { it.resilience == 900 }.map { it.id })
 
         vm.onUiEvent(DocketUiEvent.ClearFilters)
@@ -251,7 +251,7 @@ class DocketViewModelTest {
     @Test
     fun `the preview defaults to the daily case and loads its statement and lanes`() = runTest {
         val e = env()
-        e.now = day(13) // longest-run: index 13 of the 24 Refute cases
+        e.now = day(13) // longest-run: index 13 of the 23 Refute cases
         val vm = e.viewModel()
         advanceUntilIdle()
 

@@ -48,6 +48,10 @@ import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.domain.usecase.ArbitrateDecision
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.rulings_complete_title
+import dev.counterproof.app.generated.resources.rulings_consensus_body
+import dev.counterproof.app.generated.resources.rulings_consensus_note
+import dev.counterproof.app.generated.resources.rulings_consensus_resume
+import dev.counterproof.app.generated.resources.rulings_consensus_title
 import dev.counterproof.app.generated.resources.rulings_disagreement_position
 import dev.counterproof.app.generated.resources.rulings_fuzz_pause
 import dev.counterproof.app.generated.resources.rulings_fuzz_start
@@ -61,10 +65,21 @@ import dev.counterproof.app.presentation.components.studio.AccentCard
 import dev.counterproof.app.presentation.components.studio.TonalPillButton
 import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import dev.counterproof.app.presentation.theme.CounterproofTypography
+import dev.counterproof.app.presentation.theme.ModeAccents
 import org.jetbrains.compose.resources.stringResource
 
 /** Test tag of the focusable deck (keys A, D, W, S). */
 const val RULING_DECK_TAG = "ruling_deck"
+
+/** Test tag of the "All options agreed" consensus card. */
+const val RULING_CONSENSUS_TAG = "ruling_consensus"
+
+/**
+ * A search that ran and found nothing to vote on: [inputs] (already formatted, `12,480`) tried across
+ * [implementations] options with no disagreement and no guard violation. [canResume] offers to keep searching (the
+ * search was paused, not finished).
+ */
+data class RulingConsensusUi(val inputs: String, val implementations: Int, val canResume: Boolean)
 
 /** The key a ruling deck maps to a decision for a card with [blocks] blocks, or null (blueprint Section 1.3). */
 fun rulingDecisionForKey(key: Key, blocks: Int): ArbitrateDecision? = when (key) {
@@ -83,7 +98,9 @@ fun rulingDecisionForKey(key: Key, blocks: Int): ArbitrateDecision? = when (key)
  * revealed answer key (closed bundled puzzles only) and Reset. Exporting the tests is the screen footer's single
  * primary action, so [onDistill] is kept only for callers of the earlier deck.
  *
- * [rejections] counts decisions the ViewModel refused: a new value brings a sent-off card back.
+ * [rejections] counts decisions the ViewModel refused: a new value brings a sent-off card back. With no card and a
+ * [consensus] (the search ran and every option agreed), an editorial "All options agreed" card replaces both the
+ * waiting state and the bare voting summary.
  */
 @Composable
 fun RulingDeck(
@@ -101,6 +118,7 @@ fun RulingDeck(
     rejections: Int = 0,
     autoFocus: Boolean = true,
     idleNote: String? = null,
+    consensus: RulingConsensusUi? = null,
 ) {
     val front = cards.firstOrNull()
     val decide by rememberUpdatedState(onDecide)
@@ -115,6 +133,7 @@ fun RulingDeck(
             .semantics {
                 contentDescription = "Vote deck"
                 stateDescription = when {
+                    front == null && consensus != null -> "All options agreed"
                     summary != null -> "Voting complete"
                     front == null -> if (fuzzing) "Fuzzing" else "Paused"
                     else -> "${cards.size} open " + if (cards.size == 1) "class" else "classes"
@@ -133,6 +152,8 @@ fun RulingDeck(
             .focusable(),
     ) {
         when {
+            front == null && consensus != null -> ConsensusCard(consensus, onToggleFuzz, onReset = if (summary != null) onReset else null)
+
             summary != null -> CompleteCard(summary, lanes, onReset)
 
             front == null -> Waiting(fuzzing, onToggleFuzz, idleNote)
@@ -184,6 +205,32 @@ private fun Waiting(fuzzing: Boolean, onToggleFuzz: () -> Unit, note: String?) {
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
         TonalPillButton(stringResource(if (fuzzing) Res.string.rulings_fuzz_pause else Res.string.rulings_fuzz_start), onClick = onToggleFuzz, height = 40.dp)
+    }
+}
+
+/** "All options agreed": N inputs across K implementations, 0 disagreements, 0 guard violations, and what that means. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ConsensusCard(consensus: RulingConsensusUi, onToggleFuzz: () -> Unit, onReset: (() -> Unit)?) {
+    AccentCard(
+        modifier = Modifier.testTag(RULING_CONSENSUS_TAG).semantics(mergeDescendants = true) { contentDescription = "All options agreed" },
+        accent = ModeAccents.Mint,
+        border = ModeAccents.tint(ModeAccents.Mint, ModeAccents.BORDER_ALPHA),
+        contentPadding = PaddingValues(start = 14.dp, top = 16.dp, end = 18.dp, bottom = 18.dp),
+    ) {
+        Text(stringResource(Res.string.rulings_consensus_title), style = CounterproofTypography.titleCard, color = CounterproofColors.textPrimary)
+        Text(
+            stringResource(Res.string.rulings_consensus_body, consensus.inputs, consensus.implementations),
+            style = CounterproofTypography.uiBody,
+            color = CounterproofColors.textPrimary,
+        )
+        Text(stringResource(Res.string.rulings_consensus_note), style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary)
+        if (consensus.canResume || onReset != null) {
+            FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (consensus.canResume) TonalPillButton(stringResource(Res.string.rulings_consensus_resume), onClick = onToggleFuzz, height = 40.dp)
+                if (onReset != null) TonalPillButton(stringResource(Res.string.rulings_reset), onClick = onReset, height = 40.dp)
+            }
+        }
     }
 }
 

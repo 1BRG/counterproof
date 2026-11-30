@@ -92,14 +92,18 @@ internal object LaunchSplashSession : LaunchOnce()
 /**
  * Hosts [content] (the live app) and, on the first launch of the process only, the [CounterproofLaunchOverlay] above it.
  * The app composes underneath from the first frame, so the overlay hides start-up work rather than delaying it.
+ * [onSettled] runs once nothing covers the app any more: after the overlay finishes, or at once when it does not play.
  */
 @Composable
 internal fun LaunchOverlayHost(
     showLaunchAnimation: Boolean,
     once: LaunchOnce = LaunchSplashSession,
+    onSettled: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     var overlayVisible by remember { mutableStateOf(showLaunchAnimation && once.claim()) }
+    val settled by rememberUpdatedState(onSettled)
+    LaunchedEffect(overlayVisible) { if (!overlayVisible) settled() }
     Box(Modifier.fillMaxSize()) {
         content()
         if (overlayVisible) CounterproofLaunchOverlay(onFinished = { overlayVisible = false })

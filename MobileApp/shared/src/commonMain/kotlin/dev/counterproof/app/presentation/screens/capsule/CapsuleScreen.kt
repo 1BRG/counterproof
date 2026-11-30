@@ -46,6 +46,9 @@ import dev.counterproof.app.generated.resources.solve_back
 import dev.counterproof.app.presentation.components.capsule.ProofCapsuleCard
 import dev.counterproof.app.presentation.components.capsule.ProofText
 import dev.counterproof.app.presentation.components.common.textEntry
+import dev.counterproof.app.presentation.components.guide.GuidePage
+import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.studio.MetaPill
 import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
 import dev.counterproof.app.presentation.components.studio.StudioPushedScaffold
@@ -190,6 +193,7 @@ fun CapsuleScreen(
         backLabel = stringResource(Res.string.solve_back),
         windowClass = windowClass,
         modifier = modifier,
+        guidePage = GuidePage.ProofCard,
     ) {
         // The Proof Card sizes its glyph plate by window class: previews and screenshots pass it explicitly.
         CompositionLocalProvider(LocalAppWindowClass provides windowClass) {
@@ -241,6 +245,7 @@ fun CapsuleContent(
                 onOpenOnBench = { onUiEvent(CapsuleUiEvent.OpenOnBench) },
                 onToggleLane = { onUiEvent(CapsuleUiEvent.ToggleUnseal(it)) },
                 onImportAnother = if (uiState.showImport) null else ({ onUiEvent(CapsuleUiEvent.ImportAnother) }),
+                modifier = Modifier.tourAnchor(TourAnchorId.CapsuleCard),
             )
         }
         if (uiState.showImport) ImportPanel(uiState, onUiEvent)
@@ -253,6 +258,7 @@ private fun ImportPanel(state: CapsuleUiState, onUiEvent: (CapsuleUiEvent) -> Un
     Column(
         Modifier
             .fillMaxWidth()
+            .tourAnchor(TourAnchorId.CapsuleImport)
             .clip(RoundedCornerShape(16.dp))
             .background(CounterproofColors.bgSurface)
             .semantics { contentDescription = "Import proof card" }

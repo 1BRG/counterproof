@@ -346,7 +346,7 @@ object AgentTranscriptFormatter {
     private val retryIn = Regex("""retry in (\d+(?:\.\d+)?)\s*s""", RegexOption.IGNORE_CASE)
     private val paymentRequired = Regex("""\b402\b""")
 
-    /** Where a judge can still see the agents work when the shared demo server cannot answer. */
+    /** Where the agents can still be seen working when the Counterproof Server cannot answer. */
     private const val DEMO_FALLBACK = "replay a Bundled Run offline, or add your own key in Settings."
 
     /**
@@ -358,12 +358,12 @@ object AgentTranscriptFormatter {
         val lower = text.lowercase()
         // The contest demo proxy's own reasons come first: its 429 is a shared limit, not the user's provider quota.
         if ("demo_budget_exhausted" in lower || paymentRequired.containsMatchIn(text)) {
-            return FormattedErrorUi(AgentErrorKind.DemoLimit, "Contest demo is offline", "The shared demo budget is spent — $DEMO_FALLBACK", text)
+            return FormattedErrorUi(AgentErrorKind.DemoLimit, "Counterproof Server is offline", "Its shared budget is spent — $DEMO_FALLBACK", text)
         }
         if ("demo_rate_limited" in lower) {
             val seconds = retrySeconds(text)
             val wait = if (seconds != null) "retry in ${seconds}s, " else "retry shortly, "
-            return FormattedErrorUi(AgentErrorKind.DemoLimit, "Contest demo is busy", "The shared demo is at its limit — $wait$DEMO_FALLBACK", text)
+            return FormattedErrorUi(AgentErrorKind.DemoLimit, "Counterproof Server is busy", "It is at its shared limit — $wait$DEMO_FALLBACK", text)
         }
         val rateLimited = "429" in text || "resource_exhausted" in lower || "retryinfo" in lower || "retrydelay" in lower ||
             "rate limit" in lower || "rate-limit" in lower || "quota" in lower || "too many requests" in lower

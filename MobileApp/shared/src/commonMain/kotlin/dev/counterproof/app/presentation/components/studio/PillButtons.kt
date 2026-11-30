@@ -83,6 +83,7 @@ fun TonalPillButton(
     selectionRing: Boolean = false,
     leadingIcon: Painter? = null,
     height: Dp = 44.dp,
+    horizontalPadding: Dp = if (text.isEmpty()) 12.dp else 18.dp,
 ) {
     Row(
         modifier = modifier
@@ -96,7 +97,7 @@ fun TonalPillButton(
             )
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { this.selected = selected }
-            .padding(horizontal = if (text.isEmpty()) 12.dp else 18.dp),
+            .padding(horizontal = horizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {

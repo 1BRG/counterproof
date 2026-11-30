@@ -20,7 +20,6 @@ import dev.counterproof.app.engine.probe.ProbeSize
 import dev.counterproof.app.engine.probe.ProbeValue
 import dev.counterproof.app.engine.probe.Rng
 import dev.counterproof.app.engine.probe.SchemaValidator
-import dev.counterproof.app.engine.probe.brush.ThueMorseBrush
 import dev.counterproof.app.engine.probe.extremeProbes
 import dev.counterproof.app.engine.proximity.TargetKind
 import dev.counterproof.app.engine.run.BehaviourSignature
@@ -106,8 +105,8 @@ class CorpusIntegrityTest {
     @Test
     fun indexListsEachBundledCaseOnceAndIdsMatchFolders() = runTest {
         val ids = CaseFixtures.corpusIds()
-        assertEquals(7, CaseFixtures.corpusVersion())
-        assertEquals(42, ids.size)
+        assertEquals(8, CaseFixtures.corpusVersion())
+        assertEquals(41, ids.size)
         assertEquals(ids.distinct(), ids, "duplicate ids in index.json")
         assertEquals(
             listOf(
@@ -117,7 +116,7 @@ class CorpusIntegrityTest {
                 "fraction-compare", "distance-abs", "floor-midpoint", "longest-run", "distinct-sorted", // R07-R11
                 "two-sum-self", "coins-greedy", "activities-by-start", "knapsack-density", // R13-R16
                 "connected-by-degree", "tree-by-edge-count", "bfs-on-weights", // R17, R18, R20
-                "hash-overflow-64", "hash-small-mod", // R21, R22
+                "hash-small-mod", // R22
                 "merge-intervals", "kth-smallest", "min-coins", "lower-bound", "sort-variants", "dedup-keep-order", // A01-A03, A05-A07
                 "count-components", // A08
                 "ancestor-walk", "range-sum-recompute", "string-build", "distinct-nested-scan", // S02, S04-S06
@@ -215,7 +214,6 @@ class CorpusIntegrityTest {
     @Test
     fun rawWitnessReducesToTheReferenceWitness() = runTest {
         for ((spec, case) in refute()) {
-            if (spec.id in CaseFixtures.BUDGET_CAPPED) continue // hashOverflowWitnessesAreThueMorsePairs
             val raw = spec.manifest.rawWitness!!
             val expected = spec.manifest.referenceWitness!!
             val keep = FailureSignature.of(case, engine.run(case, raw)) ?: fail("${spec.id}: no failure signature")
@@ -428,32 +426,6 @@ class CorpusIntegrityTest {
                 assertFalse(verdict.classExceeded, "${spec.id} $family: ${verdict.fit}")
             }
         }
-    }
-
-    /**
-     * R21: the raw witness is exactly what the `thue-morse` brush puts on the Bench (2,048 characters each), and the
-     * reference is the shortest Thue-Morse collision for base 131: `t(10)`, 1,024 characters, because
-     * `v2(131 - 1) + sum over i in 1..9 of (v2(131^2 - 1) + i - 1) = 1 + 63 = 64` while `t(9)` reaches only 53 bits.
-     */
-    @Test
-    fun hashOverflowWitnessesAreThueMorsePairs() = runTest {
-        val spec = CaseFixtures.loadSpec(CaseFixtures.HASH_OVERFLOW_ID)
-        val case = CaseFixtures.compile(spec)
-        val brushed = engine.applyBrush(case, engine.initialProbe(case), 0, "thue-morse", 8, Rng(42L))
-        assertEquals(spec.manifest.rawWitness, brushed, "the raw witness is the brush pair")
-        fun pair(k: Int) = Probe(ProbeValue.StrV(ThueMorseBrush.sequence(k, 'a', 'b')), ProbeValue.StrV(ThueMorseBrush.sequence(k, 'b', 'a')))
-        assertEquals(pair(11), spec.manifest.rawWitness)
-        assertEquals(pair(10), spec.manifest.referenceWitness)
-
-        fun hash64(s: String): Long = s.fold(0L) { h, c -> h * 131L + c.code.toLong() }
-        for (k in 10..11) {
-            val (s, t) = pair(k).values.map { (it as ProbeValue.StrV).value }
-            assertEquals(hash64(s), hash64(t), "t($k) collides in 64 bits")
-            assertNotNull(engine.run(case, pair(k)).split, "t($k) splits")
-        }
-        val (s9, t9) = pair(9).values.map { (it as ProbeValue.StrV).value }
-        assertTrue(hash64(s9) != hash64(t9), "t(9) does not collide")
-        assertNull(engine.run(case, pair(9)).split, "so t(9) does not split")
     }
 
     /** R22: the stored pair is the `collision-pair` brush output for seed 42 (8 letters each). */

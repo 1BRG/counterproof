@@ -79,6 +79,9 @@ import dev.counterproof.app.generated.resources.telemetry_section_recording
 import dev.counterproof.app.generated.resources.telemetry_section_summary
 import dev.counterproof.app.generated.resources.telemetry_share
 import dev.counterproof.app.generated.resources.title_screen_telemetry
+import dev.counterproof.app.presentation.components.guide.GuidePage
+import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.studio.MetaPill
 import dev.counterproof.app.presentation.components.studio.StudioPushedScaffold
 import dev.counterproof.app.presentation.components.studio.TonalPillButton
@@ -197,6 +200,7 @@ fun TelemetryScreen(
         backLabel = stringResource(Res.string.solve_back),
         windowClass = windowClass,
         modifier = modifier,
+        guidePage = GuidePage.Diagnostics,
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             val width = if (compact) Modifier.fillMaxWidth() else Modifier.widthIn(max = 760.dp)
@@ -240,9 +244,9 @@ fun TelemetryScreen(
 }
 
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun Section(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(CounterproofColors.bgSurface)
@@ -257,7 +261,7 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
 
 @Composable
 private fun RecordingSection(state: TelemetryUiState, onUiEvent: (TelemetryUiEvent) -> Unit) {
-    Section(stringResource(Res.string.telemetry_section_recording)) {
+    Section(stringResource(Res.string.telemetry_section_recording), Modifier.tourAnchor(TourAnchorId.TelemetryOptIn)) {
         val title = stringResource(Res.string.telemetry_opt_in)
         val status = state.participantShort?.let { stringResource(Res.string.telemetry_recording_as, it) }
             ?: stringResource(Res.string.telemetry_not_recording)
@@ -327,7 +331,7 @@ private fun SummarySection(state: TelemetryUiState, onUiEvent: (TelemetryUiEvent
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ExportSection(state: TelemetryUiState, onUiEvent: (TelemetryUiEvent) -> Unit) {
-    Section(stringResource(Res.string.telemetry_section_export)) {
+    Section(stringResource(Res.string.telemetry_section_export), Modifier.tourAnchor(TourAnchorId.TelemetryExport)) {
         Text(stringResource(Res.string.telemetry_export_hint), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             TonalPillButton(

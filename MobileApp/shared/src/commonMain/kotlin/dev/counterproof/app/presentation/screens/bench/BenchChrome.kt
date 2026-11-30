@@ -47,6 +47,8 @@ import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.bench_empty_description
 import dev.counterproof.app.generated.resources.bench_empty_title
 import dev.counterproof.app.generated.resources.bench_loading
+import dev.counterproof.app.generated.resources.guide_open
+import dev.counterproof.app.generated.resources.guide_tour_this_page
 import dev.counterproof.app.generated.resources.hint_title
 import dev.counterproof.app.generated.resources.menu_abandon
 import dev.counterproof.app.generated.resources.menu_ask_ai
@@ -69,11 +71,18 @@ import dev.counterproof.app.generated.resources.solve_tries_title
 import dev.counterproof.app.presentation.components.bench.HintCheckpoint
 import dev.counterproof.app.presentation.components.bench.HintPopover
 import dev.counterproof.app.presentation.components.bench.HintTips
+import dev.counterproof.app.presentation.components.guide.GuidePage
+import dev.counterproof.app.presentation.components.guide.LocalGuideActions
+import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.TourKind
+import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
 import dev.counterproof.app.presentation.components.studio.TonalPillButton
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.theme.CounterproofTokens
 import dev.counterproof.app.presentation.theme.CounterproofTypography
+import dev.counterproof.app.util.Platform
+import dev.counterproof.app.util.getPlatform
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -122,9 +131,11 @@ internal fun PhoneTopBar(chrome: SolveChrome, modifier: Modifier = Modifier) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
         )
-        HintPill(onClick = { chrome.open(BenchOverlay.Hint) })
-        Spacer(Modifier.width(6.dp))
-        RoundAction("⋯", stringResource(Res.string.solve_more), size = 40.dp) { chrome.open(BenchOverlay.Menu) }
+        Row(Modifier.tourAnchor(TourAnchorId.TopBarTools), verticalAlignment = Alignment.CenterVertically) {
+            HintPill(onClick = { chrome.open(BenchOverlay.Hint) })
+            Spacer(Modifier.width(6.dp))
+            RoundAction("⋯", stringResource(Res.string.solve_more), size = 40.dp) { chrome.open(BenchOverlay.Menu) }
+        }
     }
 }
 
@@ -153,15 +164,18 @@ internal fun DesktopHeader(chrome: SolveChrome, meta: String?, modifier: Modifie
                 )
             }
         }
-        HintPill(onClick = { chrome.open(BenchOverlay.Hint) })
-        val quick = stringResource(Res.string.solve_quick_actions)
-        TonalPillButton(
-            stringResource(Res.string.solve_quick_actions_shortcut),
-            onClick = { chrome.open(BenchOverlay.QuickActions) },
-            height = 36.dp,
-            modifier = Modifier.semantics { contentDescription = quick },
-        )
-        RoundAction("⋯", stringResource(Res.string.solve_more), size = 36.dp) { chrome.open(BenchOverlay.Menu) }
+        Row(Modifier.tourAnchor(TourAnchorId.TopBarTools), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            HintPill(onClick = { chrome.open(BenchOverlay.Hint) })
+            val quick = stringResource(Res.string.solve_quick_actions)
+            // The `⌘K` key label is Desktop's; Android tablets get the plain words.
+            TonalPillButton(
+                if (isDesktop()) stringResource(Res.string.solve_quick_actions_shortcut) else quick,
+                onClick = { chrome.open(BenchOverlay.QuickActions) },
+                height = 36.dp,
+                modifier = Modifier.semantics { contentDescription = quick },
+            )
+            RoundAction("⋯", stringResource(Res.string.solve_more), size = 36.dp) { chrome.open(BenchOverlay.Menu) }
+        }
     }
 }
 
@@ -233,7 +247,7 @@ internal fun BenchOverlays(
             }
 
             BenchOverlay.QuickActions -> Box(Modifier.align(Alignment.TopEnd).then(popoverPadding)) {
-                QuickActionsMenu(state, windowClass, onUiEvent, onDismiss, chrome)
+                QuickActionsMenu(state, inBout, windowClass, onUiEvent, onDismiss, chrome)
             }
 
             BenchOverlay.Tries -> Sheet(stringResource(Res.string.solve_tries_title), onDismiss, sheetMax, Modifier.align(Alignment.BottomCenter)) {
@@ -312,6 +326,9 @@ private fun PopoverList(title: String? = null, content: @Composable ColumnScope.
     }
 }
 
+/** Keyboard shortcut labels (`⌘O`, `⌘K` …) are Desktop's: Android, tablets included, never shows them. */
+private fun isDesktop(): Boolean = getPlatform() == Platform.Desktop
+
 @Composable
 private fun MenuItem(text: String, shortcut: String? = null, enabled: Boolean = true, color: Color = CounterproofColors.textPrimary, onClick: () -> Unit) {
     Row(
@@ -323,11 +340,11 @@ private fun MenuItem(text: String, shortcut: String? = null, enabled: Boolean = 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text, style = CounterproofTypography.uiBody, color = if (enabled) color else CounterproofColors.textSecondary, modifier = Modifier.weight(1f))
-        if (shortcut != null) Text(shortcut, style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary, textAlign = TextAlign.End)
+        if (shortcut != null && isDesktop()) Text(shortcut, style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary, textAlign = TextAlign.End)
     }
 }
 
-/** The `⋯` menu: Match vs Bot, Ask Bug Hunter AI, View Version Ladder, Import Proof, Abandon Puzzle. */
+/** The `⋯` menu: Match vs Bot, Ask Bug Hunter AI, View Version Ladder, Import Proof, How It Works, Tour This Page, Abandon Puzzle. */
 @Composable
 private fun OverflowMenu(
     state: BenchUiState,
@@ -346,14 +363,15 @@ private fun OverflowMenu(
         if (!inBout && !state.isArbitrate && onStartRace != null) MenuItem(stringResource(Res.string.menu_race)) { act { onStartRace(case.id, DEFAULT_RACE_PROBER) } }
         if (onAskBugHunter != null) MenuItem(stringResource(Res.string.menu_ask_ai)) { act { onAskBugHunter(case.id) } }
         if (state.isLineage) MenuItem(stringResource(Res.string.menu_version_ladder)) { act { onUiEvent(BenchUiEvent.OpenLineage) } }
-        MenuItem(stringResource(Res.string.menu_import_proof), shortcut = "⌘O") { act { onUiEvent(BenchUiEvent.ImportCapsule) } }
+        MenuItem(stringResource(Res.string.menu_import_proof), shortcut = "⌘O".takeIf { isDesktop() }) { act { onUiEvent(BenchUiEvent.ImportCapsule) } }
+        GuideMenuItems(inBout, ::act)
         if (!inBout) MenuItem(stringResource(Res.string.menu_abandon), color = CounterproofColors.error) { act { onUiEvent(BenchUiEvent.AbandonCase) } }
     }
 }
 
 /** `⌘K`: the quick actions with their shortcuts. */
 @Composable
-private fun QuickActionsMenu(state: BenchUiState, windowClass: AppWindowClass, onUiEvent: (BenchUiEvent) -> Unit, onDismiss: () -> Unit, chrome: SolveChrome) {
+private fun QuickActionsMenu(state: BenchUiState, inBout: Boolean, windowClass: AppWindowClass, onUiEvent: (BenchUiEvent) -> Unit, onDismiss: () -> Unit, chrome: SolveChrome) {
     fun act(block: () -> Unit) {
         onDismiss()
         block()
@@ -369,7 +387,19 @@ private fun QuickActionsMenu(state: BenchUiState, windowClass: AppWindowClass, o
         MenuItem(stringResource(Res.string.run_bar_undo), "⌘Z", enabled = state.canUndo) { act { onUiEvent(BenchUiEvent.Undo) } }
         MenuItem(stringResource(Res.string.run_bar_redo), "⇧⌘Z", enabled = state.canRedo) { act { onUiEvent(BenchUiEvent.Redo) } }
         MenuItem(stringResource(Res.string.menu_import_proof), "⌘O") { act { onUiEvent(BenchUiEvent.ImportCapsule) } }
+        GuideMenuItems(inBout, ::act)
     }
+}
+
+/**
+ * `How It Works` and `Tour This Page`: the app guide's entries in the `⋯` and `⌘K` menus (each closes the menu first).
+ * The guide opens on, and the tour is, Solve's own page, or Match vs Bot's [inBout].
+ */
+@Composable
+private fun GuideMenuItems(inBout: Boolean, act: (() -> Unit) -> Unit) {
+    val guide = LocalGuideActions.current
+    MenuItem(stringResource(Res.string.guide_open)) { act { if (inBout) guide.openGuidePage(GuidePage.MatchBot) else guide.openGuide() } }
+    MenuItem(stringResource(Res.string.guide_tour_this_page)) { act { guide.startTour(if (inBout) TourKind.Bout else TourKind.Solve) } }
 }
 
 /**

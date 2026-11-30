@@ -43,6 +43,9 @@ interface UserPreferences {
 
         // Bundled corpus.
         const val KEY_CORPUS_VERSION = "KEY_CORPUS_VERSION"
+
+        // Guided tour (stored as `booleanPreferencesKey("tour_seen")`).
+        const val KEY_TOUR_SEEN = "tour_seen"
     }
 
     suspend fun getString(key: String, defaultValue: String? = null): String?

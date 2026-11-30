@@ -11,15 +11,9 @@ import dev.counterproof.app.data.source.local.dao.UserDataDao
 import dev.counterproof.app.data.source.preferences.FakeUserPreferences
 import dev.counterproof.app.data.telemetry.TelemetryEvents
 import dev.counterproof.app.data.telemetry.TelemetryJson
-import dev.counterproof.app.domain.model.AppSettings
-import dev.counterproof.app.domain.model.CaseSource
 import dev.counterproof.app.domain.usecase.ClearUserDataUseCase
-import dev.counterproof.app.fixtures.CaseFixtures
 import dev.counterproof.app.fixtures.FakeBenchDatabase
 import dev.counterproof.app.fixtures.TelemetryHarness
-import dev.counterproof.app.presentation.screens.telemetry.TelemetryConsentUiEvent
-import dev.counterproof.app.presentation.screens.telemetry.TelemetryConsentUiState
-import dev.counterproof.app.presentation.screens.telemetry.TelemetryConsentViewModel
 import dev.counterproof.app.presentation.screens.telemetry.TelemetryEffect
 import dev.counterproof.app.presentation.screens.telemetry.TelemetryExportState
 import dev.counterproof.app.presentation.screens.telemetry.TelemetryUiEvent
@@ -46,7 +40,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The Telemetry screen's ViewModel (opt-in, export, share, Delete all) and the one-time consent sheet's. */
+/** The Telemetry screen's ViewModel (opt-in, export, share, Delete all): telemetry stays strictly opt-in, with no consent sheet. */
 class TelemetryViewModelTest {
     private val main = StandardTestDispatcher()
 
@@ -226,98 +220,7 @@ class TelemetryViewModelTest {
         assertEquals("not json", TelemetryViewModel.displayPayload("not json"))
     }
 
-    // ── The consent sheet ─────────────────────────────────────────────────────
-
-    private class ConsentEnv(val h: TelemetryHarness, val db: FakeBenchDatabase, val vm: TelemetryConsentViewModel) {
-        val visible: Boolean get() = vm.uiState.value.visible
-    }
-
-    private suspend fun TestScope.consentEnv(): ConsentEnv {
-        val settings = SettingsRepository(FakeUserPreferences(), backgroundScope)
-        runCurrent()
-        val h = TelemetryHarness(settings, backgroundScope)
-        val db = FakeBenchDatabase()
-        val cases = db.caseRepository(main)
-        cases.install(CaseFixtures.loadSpec("longest-run"), CaseSource.BUNDLED, corpusVersion = 1, sortOrder = 0, createdAt = 0).getOrThrow()
-        val vm = TelemetryConsentViewModel(settings, cases, h.logger)
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
-        advanceUntilIdle()
-        return ConsentEnv(h, db, vm)
-    }
-
-    private suspend fun TestScope.closeFirstCase(c: ConsentEnv) {
-        c.db.caseRepository(main).markClosed("longest-run", at = 5, efficiency = 80).getOrThrow()
-        advanceUntilIdle()
-    }
-
-    @Test
-    fun `the consent sheet waits for the first closed case and accepting opts in`() = runTest {
-        val c = consentEnv()
-        assertFalse(c.visible, "no closed case yet")
-
-        closeFirstCase(c)
-        assertTrue(c.visible)
-
-        c.vm.onUiEvent(TelemetryConsentUiEvent.Accept)
-        runCurrent()
-        assertFalse(c.visible, "the sheet goes")
-        advanceUntilIdle()
-        c.h.logger.flush()
-        val s = c.h.settings.current()
-        assertTrue(s.consentAsked && s.telemetryOptIn && s.participantId.isNotBlank())
-        assertEquals(listOf(TelemetryEvents.CONSENT_CHANGED), c.h.dao.types)
-
-        // A later sheet (another launch) never shows again.
-        val again = TelemetryConsentViewModel(c.h.settings, c.db.caseRepository(main), c.h.logger)
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { again.uiState.collect {} }
-        advanceUntilIdle()
-        assertEquals(TelemetryConsentUiState(visible = false), again.uiState.value)
-    }
-
-    @Test
-    fun `not now and dismissing mark the consent asked and record nothing`() = runTest {
-        for (event in listOf(TelemetryConsentUiEvent.Decline, TelemetryConsentUiEvent.Dismiss)) {
-            val c = consentEnv()
-            closeFirstCase(c)
-            assertTrue(c.visible)
-
-            c.vm.onUiEvent(event)
-            c.vm.onUiEvent(TelemetryConsentUiEvent.Accept) // a second tap after the choice is ignored
-            advanceUntilIdle()
-            c.h.logger.flush()
-            assertFalse(c.visible)
-            val s = c.h.settings.current()
-            assertTrue(s.consentAsked, "$event")
-            assertFalse(s.telemetryOptIn, "$event")
-            assertEquals("", s.participantId)
-            assertTrue(c.h.dao.rows.value.isEmpty())
-        }
-    }
-
     // ── Audit of Epic 12 ──────────────────────────────────────────────────────
-
-    /**
-     * Audit of Epic 12: Clear user data resets `consentAsked` while the app runs, and the nav host's consent ViewModel
-     * lives on. Before the fix its local "decided" flag stayed set, so the sheet never asked again until a restart.
-     */
-    @Test
-    fun `the consent sheet asks again after the user data is cleared`() = runTest {
-        val c = consentEnv()
-        closeFirstCase(c)
-        c.vm.onUiEvent(TelemetryConsentUiEvent.Decline)
-        advanceUntilIdle()
-        assertFalse(c.visible)
-
-        c.h.settings.update { AppSettings.Default.copy(corpusVersion = it.corpusVersion) } // what the wipe writes
-        advanceUntilIdle()
-        assertTrue(c.visible, "a closed case and the consent not asked: the sheet is back")
-
-        c.vm.onUiEvent(TelemetryConsentUiEvent.Accept)
-        advanceUntilIdle()
-        c.h.logger.flush()
-        assertFalse(c.visible)
-        assertTrue(c.h.settings.current().telemetryOptIn, "the new choice is taken")
-    }
 
     /**
      * Audit of Epic 12: an event logged while Clear user data runs (a site that fires during the wipe, or one still in

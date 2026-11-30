@@ -71,6 +71,9 @@ import dev.counterproof.app.generated.resources.import_telemetry_working
 import dev.counterproof.app.generated.resources.solve_back
 import dev.counterproof.app.generated.resources.title_screen_import_data
 import dev.counterproof.app.presentation.components.capsule.ProofText
+import dev.counterproof.app.presentation.components.guide.GuidePage
+import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.studio.MetaPill
 import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
 import dev.counterproof.app.presentation.components.studio.StudioPushedScaffold
@@ -211,6 +214,7 @@ fun ImportDataScreen(
         backLabel = stringResource(Res.string.solve_back),
         windowClass = windowClass,
         modifier = modifier,
+        guidePage = GuidePage.Diagnostics,
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             val width = if (compact) Modifier.fillMaxWidth() else Modifier.widthIn(max = 960.dp)
@@ -272,12 +276,12 @@ private fun Hint(text: String) {
 }
 
 @Composable
-private fun Status(text: String, tag: String, color: Color = CounterproofColors.textPrimary) {
+private fun Status(text: String, tag: String, color: Color = CounterproofColors.textPrimary, modifier: Modifier = Modifier) {
     Text(
         text,
         style = CounterproofTypography.uiBody,
         color = color,
-        modifier = Modifier.testTag(tag).semantics { liveRegion = LiveRegionMode.Polite },
+        modifier = modifier.testTag(tag).semantics { liveRegion = LiveRegionMode.Polite },
     )
 }
 
@@ -296,7 +300,7 @@ private fun CasesCard(state: ImportDataUiState, onUiEvent: (ImportDataUiEvent) -
         is CaseImportState.Done -> Badge.Done
         is CaseImportState.Failed -> Badge.Failed
     }
-    Card(stringResource(Res.string.import_cases_title), badge = badge) {
+    Card(stringResource(Res.string.import_cases_title), Modifier.tourAnchor(TourAnchorId.ImportCases), badge = badge) {
         Hint(stringResource(Res.string.import_cases_hint))
         TonalPillButton(
             stringResource(Res.string.import_cases_pick),
@@ -305,15 +309,17 @@ private fun CasesCard(state: ImportDataUiState, onUiEvent: (ImportDataUiEvent) -
             enabled = state.canAct,
             height = 40.dp,
         )
+        // The dataset's accepted / rejected line is the tour's import summary (absent until a file is picked).
+        val summary = Modifier.tourAnchor(TourAnchorId.ImportSummary)
         when (val r = state.caseResult) {
             CaseImportState.Idle -> Unit
 
-            CaseImportState.Working -> Status(stringResource(Res.string.import_cases_working), ImportDataTags.CASE_STATUS)
+            CaseImportState.Working -> Status(stringResource(Res.string.import_cases_working), ImportDataTags.CASE_STATUS, modifier = summary)
 
-            is CaseImportState.Failed -> Status(stringResource(Res.string.import_failed, ProofText.clean(r.reason)), ImportDataTags.CASE_STATUS, CounterproofColors.error)
+            is CaseImportState.Failed -> Status(stringResource(Res.string.import_failed, ProofText.clean(r.reason)), ImportDataTags.CASE_STATUS, CounterproofColors.error, summary)
 
             is CaseImportState.Done -> {
-                Status(stringResource(Res.string.import_cases_summary, r.fileName, r.report.accepted, r.report.rejected), ImportDataTags.CASE_STATUS)
+                Status(stringResource(Res.string.import_cases_summary, r.fileName, r.report.accepted, r.report.rejected), ImportDataTags.CASE_STATUS, modifier = summary)
                 if (r.report.isEmpty) {
                     Hint(stringResource(Res.string.import_cases_empty))
                 } else {

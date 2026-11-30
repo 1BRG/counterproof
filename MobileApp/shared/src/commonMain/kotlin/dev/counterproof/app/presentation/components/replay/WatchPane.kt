@@ -113,11 +113,11 @@ fun WatchPane(
             Text(stringResource(Res.string.watch_variables), style = CounterproofTypography.microOverline, color = CounterproofColors.textMuted, modifier = Modifier.weight(1f))
             first?.let { Text(stringResource(Res.string.watch_at_line, it.line), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted) }
         }
-        if (showInspectBar) HoverInspectBar(hover, onClear = { onAction(TraceAction.HoverVar(null)) })
-        shown.forEach { lane -> LaneWatch(lane, showHeader = shown.size > 1, hover, onAction, onFork = { v -> editing = lane.lane to v }) }
         if (anyForkable && fork == null) {
             Text(stringResource(Res.string.watch_fork_hint), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
         }
+        if (showInspectBar) HoverInspectBar(hover, onClear = { onAction(TraceAction.HoverVar(null)) })
+        shown.forEach { lane -> LaneWatch(lane, showHeader = shown.size > 1, hover, onAction, onFork = { v -> editing = lane.lane to v }) }
         if (fork != null) {
             val text = stringResource(
                 if (fork.outcomeChanged) Res.string.watch_fork_changed else Res.string.watch_fork_same,

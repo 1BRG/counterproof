@@ -62,6 +62,15 @@ data class RulingsUiState(
     val survivors: List<RulingLaneUi> get() = lanes.filter { !it.struck }
     val struck: List<RulingLaneUi> get() = lanes.filter { it.struck }
     val openCount: Int get() = cards.size
+
+    /** The search has not tried a single input yet. */
+    val notStarted: Boolean get() = !fuzz.running && fuzz.executions == 0L
+
+    /**
+     * Fuzzed and agreed: the search ran, is stopped (paused or finished), and found no disagreement and no guard
+     * violation, so every option behaved the same on every input it tried.
+     */
+    val agreed: Boolean get() = !fuzz.running && classes.isEmpty() && fuzz.executions > 0 && guardAlerts.isEmpty()
 }
 
 sealed interface RulingsUiEvent {

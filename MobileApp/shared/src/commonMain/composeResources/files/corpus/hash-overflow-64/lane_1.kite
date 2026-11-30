@@ -1,3 +1,0 @@
-fun solve(s: String, t: String): Boolean {
-    return s == t
-}

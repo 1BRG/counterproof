@@ -35,7 +35,7 @@ class CorpusSanityTest {
     private suspend fun corpus(): List<Pair<CaseSpec, CompiledCase>> = CaseFixtures.loadCorpus().map { it to CaseFixtures.compile(it) }
 
     private companion object {
-        const val CORPUS_SIZE = 42
+        const val CORPUS_SIZE = 41
         val HINT_SEEDS = 1L..10L
 
         /** The Stress puzzles whose fault only shows on one input shape. */
@@ -65,7 +65,7 @@ class CorpusSanityTest {
     }
 
     @Test
-    fun corpusHas42Cases() = runTest {
+    fun corpusHas41Cases() = runTest {
         assertEquals(CORPUS_SIZE, CaseFixtures.corpusIds().size)
     }
 

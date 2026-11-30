@@ -34,7 +34,7 @@ class GoldenHashWriterTest {
     @Test
     fun everyBundledCaseCarriesItsCurrentDesktopSeals() = runTest {
         val ids = CaseFixtures.corpusIds()
-        assertEquals(42, ids.size)
+        assertEquals(41, ids.size)
         for (id in ids) {
             val spec = CaseFixtures.loadSpec(id)
             val stored = assertNotNull(spec.manifest.referenceSeals[GoldenHashWriter.PLATFORM], "$id has no desktop-jvm seals; run GoldenHashWriter")

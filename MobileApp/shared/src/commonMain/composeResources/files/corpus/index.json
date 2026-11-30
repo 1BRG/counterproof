@@ -1,5 +1,5 @@
 {
-  "corpusVersion": 7,
+  "corpusVersion": 8,
   "cases": [
     "first-occurrence",
     "interval-cover-longest",
@@ -26,7 +26,6 @@
     "connected-by-degree",
     "tree-by-edge-count",
     "bfs-on-weights",
-    "hash-overflow-64",
     "hash-small-mod",
     "merge-intervals",
     "kth-smallest",

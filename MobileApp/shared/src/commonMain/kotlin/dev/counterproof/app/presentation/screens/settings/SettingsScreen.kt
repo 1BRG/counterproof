@@ -53,6 +53,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.domain.model.AiProviderKind
 import dev.counterproof.app.generated.resources.Res
+import dev.counterproof.app.generated.resources.guide_open
+import dev.counterproof.app.generated.resources.guide_replay_tour
+import dev.counterproof.app.generated.resources.guide_settings_body
+import dev.counterproof.app.generated.resources.guide_settings_title
 import dev.counterproof.app.generated.resources.settings_base_url
 import dev.counterproof.app.generated.resources.settings_deidentify
 import dev.counterproof.app.generated.resources.settings_deidentify_hint
@@ -128,6 +132,8 @@ object SettingsTags {
     const val BASE_URL_FIELD = "settings_base_url_field"
     const val SEED_FIELD = "settings_seed_field"
     const val OLLAMA_SECTION = "settings_ollama_section"
+    const val GUIDE_OPEN = "settings_guide_open"
+    const val GUIDE_REPLAY_TOUR = "settings_guide_replay_tour"
 
     fun provider(kind: AiProviderKind): String = "settings_provider_${kind.id}"
 }
@@ -137,6 +143,8 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenGuide: () -> Unit = {},
+    onReplayTour: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val back by rememberUpdatedState(onBack)
@@ -158,12 +166,15 @@ fun SettingsScreen(
         },
         windowClass = LocalAppWindowClass.current,
         modifier = modifier,
+        onOpenGuide = onOpenGuide,
+        onReplayTour = onReplayTour,
     )
 }
 
 /**
  * Pure overload for `@Preview` and headless UI tests: the North Star pushed scaffold over centred (max 720 dp)
- * borderless section cards (`AI provider`, `Workspace & Engine`, `Data`) and a calm delete confirmation.
+ * borderless section cards (a compact `Guide & Onboarding`, `AI provider`, `Workspace & Engine`, `Data`) and a calm
+ * delete confirmation.
  */
 @Composable
 fun SettingsScreen(
@@ -171,6 +182,8 @@ fun SettingsScreen(
     onUiEvent: (SettingsUiEvent) -> Unit,
     windowClass: AppWindowClass,
     modifier: Modifier = Modifier,
+    onOpenGuide: () -> Unit = {},
+    onReplayTour: () -> Unit = {},
 ) {
     val compact = windowClass == AppWindowClass.Compact
     StudioPushedScaffold(
@@ -186,6 +199,7 @@ fun SettingsScreen(
                 width.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (compact) 16.dp else 28.dp, vertical = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                GuideSection(onOpenGuide, onReplayTour)
                 if (uiState.loading) {
                     Text(stringResource(Res.string.settings_loading), style = CounterproofTypography.uiBody, color = CounterproofColors.textSecondary)
                 } else {
@@ -233,6 +247,19 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
     ) {
         Text(title, style = CounterproofTypography.titleCard, color = CounterproofColors.textPrimary)
         content()
+    }
+}
+
+/** The compact top card: what the guide is, then `How It Works` and `Replay Guided Tour`. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GuideSection(onOpenGuide: () -> Unit, onReplayTour: () -> Unit) {
+    Section(stringResource(Res.string.guide_settings_title)) {
+        Hint(stringResource(Res.string.guide_settings_body), CounterproofColors.textSecondary)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TonalPillButton(stringResource(Res.string.guide_open), onOpenGuide, Modifier.testTag(SettingsTags.GUIDE_OPEN), height = 40.dp)
+            TonalPillButton(stringResource(Res.string.guide_replay_tour), onReplayTour, Modifier.testTag(SettingsTags.GUIDE_REPLAY_TOUR), height = 40.dp)
+        }
     }
 }
 
