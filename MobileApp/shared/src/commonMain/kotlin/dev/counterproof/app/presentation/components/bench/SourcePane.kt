@@ -3,7 +3,9 @@ package dev.counterproof.app.presentation.components.bench
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -54,6 +56,7 @@ import dev.counterproof.app.generated.resources.code_state_root_cause
 import dev.counterproof.app.generated.resources.code_state_struck
 import dev.counterproof.app.generated.resources.hint_locked
 import dev.counterproof.app.generated.resources.lane_sealed
+import dev.counterproof.app.generated.resources.lane_sealed_note
 import dev.counterproof.app.generated.resources.lane_struck_banner
 import dev.counterproof.app.presentation.components.studio.CodeLineHighlight
 import dev.counterproof.app.presentation.components.studio.KotlinSyntax
@@ -97,12 +100,15 @@ fun SourcePane(
     if (lane.lines.isEmpty()) {
         val hidden = stringResource(Res.string.code_source_hidden, laneDisplayName(lane))
         Box(modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
-            Text(
-                stringResource(Res.string.hint_locked) + "  " + stringResource(Res.string.lane_sealed),
-                style = CounterproofTypography.uiBody,
-                color = CounterproofColors.textMuted,
-                modifier = Modifier.semantics { contentDescription = hidden },
-            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    stringResource(Res.string.hint_locked) + "  " + stringResource(Res.string.lane_sealed),
+                    style = CounterproofTypography.uiBody,
+                    color = CounterproofColors.textMuted,
+                    modifier = Modifier.semantics { contentDescription = hidden },
+                )
+                Text(stringResource(Res.string.lane_sealed_note), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, textAlign = TextAlign.Center)
+            }
         }
         return
     }

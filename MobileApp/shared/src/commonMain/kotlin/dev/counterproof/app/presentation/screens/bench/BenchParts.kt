@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -91,6 +92,7 @@ import dev.counterproof.app.generated.resources.hint_locked
 import dev.counterproof.app.generated.resources.history_chip
 import dev.counterproof.app.generated.resources.history_empty
 import dev.counterproof.app.generated.resources.lane_sealed
+import dev.counterproof.app.generated.resources.lane_sealed_note
 import dev.counterproof.app.generated.resources.lane_trap
 import dev.counterproof.app.generated.resources.mode_versions
 import dev.counterproof.app.generated.resources.output_buggy
@@ -274,12 +276,15 @@ internal fun CompactCodeCard(
     ) {
         Column(Modifier.padding(horizontal = 10.dp).padding(bottom = 6.dp), content = header)
         if (lines.isEmpty()) {
-            Box(Modifier.fillMaxWidth().height(windowHeight), contentAlignment = Alignment.Center) {
-                Text(
-                    stringResource(Res.string.hint_locked) + "  " + stringResource(Res.string.lane_sealed),
-                    style = CounterproofTypography.uiBody,
-                    color = CounterproofColors.textMuted,
-                )
+            Box(Modifier.fillMaxWidth().height(windowHeight).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        stringResource(Res.string.hint_locked) + "  " + stringResource(Res.string.lane_sealed),
+                        style = CounterproofTypography.uiBody,
+                        color = CounterproofColors.textMuted,
+                    )
+                    Text(stringResource(Res.string.lane_sealed_note), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, textAlign = TextAlign.Center)
+                }
             }
         } else {
             val scroll = rememberScrollState()

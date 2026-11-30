@@ -67,6 +67,7 @@ import dev.counterproof.app.generated.resources.rulings_fuzz_running
 import dev.counterproof.app.generated.resources.rulings_fuzz_runs
 import dev.counterproof.app.generated.resources.rulings_fuzz_start_short
 import dev.counterproof.app.generated.resources.rulings_loading
+import dev.counterproof.app.generated.resources.rulings_not_started
 import dev.counterproof.app.generated.resources.rulings_struck_lanes
 import dev.counterproof.app.generated.resources.rulings_surviving_lanes
 import dev.counterproof.app.generated.resources.rulings_tab_cases
@@ -80,6 +81,7 @@ import dev.counterproof.app.presentation.components.common.TextEntryGate
 import dev.counterproof.app.presentation.components.rulings.ClassList
 import dev.counterproof.app.presentation.components.rulings.GuardAlertUi
 import dev.counterproof.app.presentation.components.rulings.LaneChip
+import dev.counterproof.app.presentation.components.rulings.RulingConsensusUi
 import dev.counterproof.app.presentation.components.rulings.RulingDeck
 import dev.counterproof.app.presentation.components.rulings.optionName
 import dev.counterproof.app.presentation.components.studio.Overline
@@ -303,7 +305,7 @@ private fun FuzzCard(state: RulingsUiState, onUiEvent: (RulingsUiEvent) -> Unit)
         f.executions > 0 -> stringResource(Res.string.rulings_fuzz_paused)
         else -> stringResource(Res.string.rulings_fuzz_ready)
     }
-    val sub = if (allAgreed(state)) {
+    val sub = if (state.agreed) {
         stringResource(Res.string.rulings_all_agreed, state.lanes.size)
     } else {
         stringResource(Res.string.rulings_fuzz_runs, KotlinTestEmitter.formatCount(f.executions), state.openCount)
@@ -333,12 +335,6 @@ private fun FuzzCard(state: RulingsUiState, onUiEvent: (RulingsUiEvent) -> Unit)
             height = 34.dp,
         )
     }
-}
-
-/** The search finished without a single disagreement: every option behaved the same on every input it tried. */
-private fun allAgreed(state: RulingsUiState): Boolean {
-    val f = state.fuzz
-    return !f.running && f.finished != null && f.finished != StopReason.Cancelled && f.executions > 0 && state.classes.isEmpty()
 }
 
 /** `Still in` and `Ruled out` options as borderless chips (wide layouts). */
@@ -437,7 +433,12 @@ private fun Deck(state: RulingsUiState, onUiEvent: (RulingsUiEvent) -> Unit, mod
         reduceMotion = state.reduceMotion,
         enabled = !state.deciding,
         rejections = state.rejections,
-        idleNote = if (allAgreed(state)) stringResource(Res.string.rulings_all_agreed, state.lanes.size) else null,
+        idleNote = if (state.notStarted) stringResource(Res.string.rulings_not_started) else null,
+        consensus = if (state.agreed) {
+            RulingConsensusUi(inputs = KotlinTestEmitter.formatCount(state.fuzz.executions), implementations = state.lanes.size, canResume = !state.complete)
+        } else {
+            null
+        },
     )
 }
 

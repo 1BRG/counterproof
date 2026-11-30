@@ -807,7 +807,7 @@
     <string name="code_state_struck">ruled out</string>
     <string name="watch_variables">VARIABLES</string>
     <string name="watch_at_line">at line %1$d</string>
-    <string name="watch_fork_hint">Click any scalar value to test a What-If fork</string>
+    <string name="watch_fork_hint">Tap any scalar value to run a What-If fork</string>
     <string name="watch_fork_cd">What if %1$s</string>
     <string name="builder_params_description">Inputs</string>
     <string name="builder_allowed">Allowed:</string>
@@ -987,4 +987,76 @@
     <string name="lab_strategy_run">Run</string>
     <string name="lab_strategy_shrink">Shrink</string>
     <string name="lab_strategy_prove">Prove</string>
+
+    <!-- How It Works guide -->
+    <string name="guide_title">How Counterproof Works</string>
+    <string name="guide_subtitle">Build a probe, watch implementations run it in lockstep, and prove the smallest input where they part ways.</string>
+    <string name="guide_close">Close guide</string>
+    <string name="guide_replay_tour">Replay Guided Tour</string>
+    <string name="guide_open">How It Works</string>
+    <string name="guide_replay_tour_short">Replay Tour</string>
+    <string name="guide_nav">Guide</string>
+    <string name="guide_loop_overline">The core loop</string>
+    <string name="guide_loop_build">1. Build</string>
+    <string name="guide_loop_build_body">Shape a structured probe: arrays, intervals, graphs and scalars, with one-tap brushes for edge cases.</string>
+    <string name="guide_loop_probe">2. Probe</string>
+    <string name="guide_loop_probe_body">Run it through every implementation at once and watch the closeness gauge as they near a split.</string>
+    <string name="guide_loop_prove">3. Prove</string>
+    <string name="guide_loop_prove_body">Shrink to the smallest diverging input and seal it as a .cproof Proof Capsule anyone can re-verify.</string>
+    <string name="guide_modes_overline">Verification modes</string>
+    <string name="guide_mode_bug">Find the Bug</string>
+    <string name="guide_mode_bug_body">One implementation is wrong. Find an input where it disagrees with the hidden reference.</string>
+    <string name="guide_mode_compare">Compare &amp; Vote</string>
+    <string name="guide_mode_compare_body">Several plausible options. The search surfaces each disagreement and you vote on the right behavior. 0 disagreements means all options agreed.</string>
+    <string name="guide_mode_stress">Stress Test</string>
+    <string name="guide_mode_stress_body">Same answers, different costs. Grow the input until one implementation blows its step budget.</string>
+    <string name="guide_mode_history">Version History</string>
+    <string name="guide_mode_history_body">Walk a ladder of releases and find the input that tells each version apart from the next.</string>
+    <string name="guide_trace_overline">Forensic trace &amp; What-If forks</string>
+    <string name="guide_trace_scrub">Step scrubbing</string>
+    <string name="guide_trace_scrub_body">Scrub any run step by step; the trace lands on the first divergence between lanes.</string>
+    <string name="guide_trace_slice">Causal slicing</string>
+    <string name="guide_trace_slice_body">Root Cause keeps only the steps and lines that fed the diverging value.</string>
+    <string name="guide_trace_fork">What-If forks</string>
+    <string name="guide_trace_fork_body">Tap any scalar in Variables, give it a new value and re-run from that step to see if the outcome changes.</string>
+    <string name="guide_ai_overline">AI Lab</string>
+    <string name="guide_ai_bug_hunter">Bug Hunter</string>
+    <string name="guide_ai_bug_hunter_body">Hunts for failing inputs with live tool calls over the VM.</string>
+    <string name="guide_ai_explainer">Explainer</string>
+    <string name="guide_ai_explainer_body">Walks a counterexample's trace and explains the root cause.</string>
+    <string name="guide_ai_creator">Puzzle Creator</string>
+    <string name="guide_ai_creator_body">Turns a spec into competing implementations to compare.</string>
+    <string name="guide_ai_providers">Contest Demo Server (no key) · your own key or Ollama · Offline Verified Replays, re-checked on the local Kite VM.</string>
+    <string name="guide_shortcuts_overline">Desktop shortcuts</string>
+    <string name="guide_shortcut_run">Run the probe</string>
+    <string name="guide_shortcut_quick">Quick actions</string>
+    <string name="guide_shortcut_trace">Show or hide Trace</string>
+    <string name="guide_shortcut_undo">Undo · Redo</string>
+    <string name="guide_shortcut_import">Import Proof</string>
+    <string name="guide_shortcut_shrink">Shrink the counterexample</string>
+    <string name="guide_shortcut_seal">Save the proof</string>
+    <string name="guide_shortcut_fuzz">Start or pause the search</string>
+    <string name="guide_shortcut_vote">Vote left · right · both · neither</string>
+    <string name="guide_shortcut_close">Close any sheet</string>
+    <string name="guide_footer">Counterproof %1$s · Kite VM v%2$d</string>
+    <string name="guide_settings_title">Guide &amp; Onboarding</string>
+    <string name="guide_settings_body">A one-screen reference for the core loop, the four modes, the trace and the AI Lab.</string>
+
+    <!-- Compare and Vote consensus -->
+    <string name="rulings_not_started">Not started yet. Start the search to find where the options disagree.</string>
+    <string name="rulings_consensus_title">All options agreed</string>
+    <string name="rulings_consensus_body">%1$s inputs tested across %2$d implementations · 0 disagreements · 0 guard violations.</string>
+    <string name="rulings_consensus_note">Nothing to vote on: every option returned the same result for every input the search tried.</string>
+    <string name="rulings_consensus_resume">Keep searching (F)</string>
+    <string name="distill_consensus_title">All options agreed</string>
+    <string name="distill_consensus_body">0 distinguishing tests were needed: no generated input told the options apart, so there is no kotlin.test suite to export.</string>
+    <string name="distill_consensus_open_title">Open clauses only</string>
+    <string name="distill_consensus_open_body">The options differ only where you ruled both acceptable (%1$d OPEN CLAUSE notes), so no test can assert a single expected result.</string>
+    <string name="distill_consensus_stats">%1$d candidates checked · 0 tests · 0 checks</string>
+
+    <!-- Contextual micro-copy -->
+    <string name="lane_sealed_note">The reference stays hidden until you find a counterproof.</string>
+    <string name="lab_provider_fallback_note">Until it is ready: switch to the Contest Demo Server (no key), add your own key in Settings, or replay a bundled run offline.</string>
+    <string name="lab_bundled_caption">Re-verified on your local Kite VM by trace hash. No network needed.</string>
+    <string name="slice_off_hint">Turn on Root Cause to keep only the steps and lines that fed the diverging value.</string>
 </resources>

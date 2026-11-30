@@ -45,8 +45,10 @@ import androidx.compose.ui.unit.sp
 import dev.counterproof.app.designsystem.theme.AppTheme
 import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.generated.resources.Res
+import dev.counterproof.app.generated.resources.guide_nav
 import dev.counterproof.app.generated.resources.ic_nav_bench
 import dev.counterproof.app.generated.resources.ic_nav_docket
+import dev.counterproof.app.generated.resources.ic_nav_guide
 import dev.counterproof.app.generated.resources.ic_nav_lab
 import dev.counterproof.app.generated.resources.ic_nav_ledger
 import dev.counterproof.app.generated.resources.ic_nav_settings
@@ -86,6 +88,7 @@ object NavChromeTags {
     const val RAIL = "nav_rail"
     const val BOTTOM_BAR = "nav_bottom_bar"
     const val RAIL_SETTINGS = "nav_rail_settings"
+    const val RAIL_GUIDE = "nav_rail_guide"
     const val PHONE_SETTINGS = "nav_phone_settings"
 }
 
@@ -97,7 +100,8 @@ object NavChromeTags {
  *   to Puzzles). [showPhoneSettingsAction] offers the ⚙ Settings button to top-level Progress and AI Lab through
  *   [LocalPhoneSettingsAction]; their headers place it with [PhoneSettingsAction].
  * - **Medium / Expanded:** a 64 dp `bgRail` left rail with a 1 dp `borderDivider` right edge: the `C` monogram, the
- *   four tabs, and ⚙ Settings pinned at the bottom (its one permanent home on Desktop).
+ *   four tabs, then the How It Works guide ([onOpenGuide]) directly above ⚙ Settings, pinned at the bottom (Settings'
+ *   one permanent home on Desktop).
  *
  * The chrome owns the navigation-bar insets on the side it occupies, so [content] does not pad for them again.
  */
@@ -112,6 +116,7 @@ fun AdaptiveNavChrome(
     hideBottomBar: Boolean = false,
     settingsSelected: Boolean = false,
     showPhoneSettingsAction: Boolean = false,
+    onOpenGuide: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     when (windowClass) {
@@ -139,6 +144,7 @@ fun AdaptiveNavChrome(
                 onSelect = onSelect,
                 settingsSelected = settingsSelected,
                 onOpenSettings = onOpenSettings,
+                onOpenGuide = onOpenGuide,
             )
             Box(
                 modifier = Modifier
@@ -161,6 +167,7 @@ private fun NavRail(
     onSelect: (Int) -> Unit,
     settingsSelected: Boolean,
     onOpenSettings: () -> Unit,
+    onOpenGuide: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -192,6 +199,19 @@ private fun NavRail(
             }
         }
         Spacer(Modifier.weight(1f))
+        val guide = stringResource(Res.string.guide_nav)
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onOpenGuide)
+                .semantics { contentDescription = guide }
+                .testTag(NavChromeTags.RAIL_GUIDE),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painter = painterResource(Res.drawable.ic_nav_guide), contentDescription = null, tint = CounterproofColors.textMuted, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.height(6.dp))
         val settings = stringResource(Res.string.nav_settings)
         Box(
             modifier = Modifier

@@ -3,6 +3,7 @@ package dev.counterproof.app.presentation.components.distill
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -31,6 +33,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.generated.resources.Res
+import dev.counterproof.app.generated.resources.distill_consensus_body
+import dev.counterproof.app.generated.resources.distill_consensus_open_body
+import dev.counterproof.app.generated.resources.distill_consensus_open_title
+import dev.counterproof.app.generated.resources.distill_consensus_stats
+import dev.counterproof.app.generated.resources.distill_consensus_title
 import dev.counterproof.app.generated.resources.distill_matrix_legend
 import dev.counterproof.app.generated.resources.distill_matrix_overflow
 import dev.counterproof.app.generated.resources.distill_matrix_title
@@ -40,6 +47,7 @@ import dev.counterproof.app.presentation.components.studio.TonalPillButton
 import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import dev.counterproof.app.presentation.theme.CounterproofTokens
 import dev.counterproof.app.presentation.theme.CounterproofTypography
+import dev.counterproof.app.presentation.theme.ModeAccents
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.min
 
@@ -173,6 +181,45 @@ fun KillMatrixView(
             }
         }
         Text(stringResource(Res.string.distill_matrix_legend), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 2)
+    }
+}
+
+/** Test tag of the [DistillConsensusPanel]. */
+const val DISTILL_CONSENSUS_TAG = "distill_consensus"
+
+/**
+ * What stands in for the coverage grid when a suite has no tests and no checks: nothing told the options apart, so
+ * there is no grid to draw. [openClauses] `> 0` says the options differ only where both were ruled acceptable
+ * (`OPEN CLAUSE`, amber); `0` is full agreement, where 0 distinguishing tests were needed (mint).
+ */
+@Composable
+fun DistillConsensusPanel(openClauses: Int, candidateCount: Int, modifier: Modifier = Modifier) {
+    val open = openClauses > 0
+    val accent = if (open) ModeAccents.Amber else ModeAccents.Mint
+    val title = stringResource(if (open) Res.string.distill_consensus_open_title else Res.string.distill_consensus_title)
+    val shape = RoundedCornerShape(CounterproofTokens.CardRadius)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(CounterproofColors.bgSurface)
+            .border(1.dp, ModeAccents.tint(accent, ModeAccents.BORDER_ALPHA), shape)
+            .semantics(mergeDescendants = true) {
+                contentDescription = "Consensus summary"
+                stateDescription = title
+            }
+            .testTag(DISTILL_CONSENSUS_TAG)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Overline(stringResource(Res.string.distill_matrix_title))
+        Text(title, style = CounterproofTypography.titleCard, color = accent)
+        Text(
+            if (open) stringResource(Res.string.distill_consensus_open_body, openClauses) else stringResource(Res.string.distill_consensus_body),
+            style = CounterproofTypography.uiBody,
+            color = CounterproofColors.textPrimary,
+        )
+        Text(stringResource(Res.string.distill_consensus_stats, candidateCount), style = CounterproofTypography.codeInline, color = CounterproofColors.textSecondary)
     }
 }
 

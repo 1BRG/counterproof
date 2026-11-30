@@ -47,6 +47,8 @@ import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.bench_empty_description
 import dev.counterproof.app.generated.resources.bench_empty_title
 import dev.counterproof.app.generated.resources.bench_loading
+import dev.counterproof.app.generated.resources.guide_open
+import dev.counterproof.app.generated.resources.guide_replay_tour_short
 import dev.counterproof.app.generated.resources.hint_title
 import dev.counterproof.app.generated.resources.menu_abandon
 import dev.counterproof.app.generated.resources.menu_ask_ai
@@ -69,6 +71,7 @@ import dev.counterproof.app.generated.resources.solve_tries_title
 import dev.counterproof.app.presentation.components.bench.HintCheckpoint
 import dev.counterproof.app.presentation.components.bench.HintPopover
 import dev.counterproof.app.presentation.components.bench.HintTips
+import dev.counterproof.app.presentation.components.guide.LocalGuideActions
 import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
 import dev.counterproof.app.presentation.components.studio.TonalPillButton
 import dev.counterproof.app.presentation.navigation.AppWindowClass
@@ -327,7 +330,7 @@ private fun MenuItem(text: String, shortcut: String? = null, enabled: Boolean = 
     }
 }
 
-/** The `⋯` menu: Match vs Bot, Ask Bug Hunter AI, View Version Ladder, Import Proof, Abandon Puzzle. */
+/** The `⋯` menu: Match vs Bot, Ask Bug Hunter AI, View Version Ladder, Import Proof, How It Works, Replay Tour, Abandon Puzzle. */
 @Composable
 private fun OverflowMenu(
     state: BenchUiState,
@@ -347,6 +350,7 @@ private fun OverflowMenu(
         if (onAskBugHunter != null) MenuItem(stringResource(Res.string.menu_ask_ai)) { act { onAskBugHunter(case.id) } }
         if (state.isLineage) MenuItem(stringResource(Res.string.menu_version_ladder)) { act { onUiEvent(BenchUiEvent.OpenLineage) } }
         MenuItem(stringResource(Res.string.menu_import_proof), shortcut = "⌘O") { act { onUiEvent(BenchUiEvent.ImportCapsule) } }
+        GuideMenuItems(::act)
         if (!inBout) MenuItem(stringResource(Res.string.menu_abandon), color = CounterproofColors.error) { act { onUiEvent(BenchUiEvent.AbandonCase) } }
     }
 }
@@ -369,7 +373,16 @@ private fun QuickActionsMenu(state: BenchUiState, windowClass: AppWindowClass, o
         MenuItem(stringResource(Res.string.run_bar_undo), "⌘Z", enabled = state.canUndo) { act { onUiEvent(BenchUiEvent.Undo) } }
         MenuItem(stringResource(Res.string.run_bar_redo), "⇧⌘Z", enabled = state.canRedo) { act { onUiEvent(BenchUiEvent.Redo) } }
         MenuItem(stringResource(Res.string.menu_import_proof), "⌘O") { act { onUiEvent(BenchUiEvent.ImportCapsule) } }
+        GuideMenuItems(::act)
     }
+}
+
+/** `How It Works` and `Replay Tour`: the app guide's entries in the `⋯` and `⌘K` menus (each closes the menu first). */
+@Composable
+private fun GuideMenuItems(act: (() -> Unit) -> Unit) {
+    val guide = LocalGuideActions.current
+    MenuItem(stringResource(Res.string.guide_open)) { act(guide.openGuide) }
+    MenuItem(stringResource(Res.string.guide_replay_tour_short)) { act(guide.replayTour) }
 }
 
 /**

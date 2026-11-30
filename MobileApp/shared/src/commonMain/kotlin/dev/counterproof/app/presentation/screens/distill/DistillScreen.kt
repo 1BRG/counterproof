@@ -43,6 +43,7 @@ import dev.counterproof.app.generated.resources.distill_save
 import dev.counterproof.app.generated.resources.distill_source_overline
 import dev.counterproof.app.generated.resources.distill_title
 import dev.counterproof.app.generated.resources.solve_back
+import dev.counterproof.app.presentation.components.distill.DistillConsensusPanel
 import dev.counterproof.app.presentation.components.distill.KillMatrixView
 import dev.counterproof.app.presentation.components.studio.CodeLineUi
 import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
@@ -207,16 +208,22 @@ private fun MatrixPane(state: DistillUiState, onUiEvent: (DistillUiEvent) -> Uni
         )
     }
     state.error?.let { Text(it, style = CounterproofTypography.uiCaption, color = CounterproofColors.error) }
+    val consensus = state.consensus
     val matrix = state.matrix
-    if (matrix != null) {
+    if (consensus != DistillSourceFormatter.Consensus.None) {
+        val openClauses = (consensus as? DistillSourceFormatter.Consensus.OpenClausesOnly)?.openClauses ?: 0
+        DistillConsensusPanel(openClauses = openClauses, candidateCount = state.candidateCount)
+    } else if (matrix != null) {
         KillMatrixView(matrix, reduceMotion = state.reduceMotion)
     } else if (!state.busy) {
         Text(stringResource(Res.string.distill_no_matrix), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
     }
     state.matrixNote?.let { Text(it, style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted) }
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PrimaryPillButton(stringResource(Res.string.distill_save), onClick = { onUiEvent(DistillUiEvent.SaveFile) }, enabled = state.hasSource, height = 42.dp)
-        TonalPillButton(stringResource(Res.string.distill_copy), onClick = { onUiEvent(DistillUiEvent.Copy) }, enabled = state.hasSource, height = 42.dp)
+        // A consensus has nothing to export: Save .kt and Copy stay disabled rather than hand out an empty class.
+        val exportable = state.hasSource && consensus == DistillSourceFormatter.Consensus.None
+        PrimaryPillButton(stringResource(Res.string.distill_save), onClick = { onUiEvent(DistillUiEvent.SaveFile) }, enabled = exportable, height = 42.dp)
+        TonalPillButton(stringResource(Res.string.distill_copy), onClick = { onUiEvent(DistillUiEvent.Copy) }, enabled = exportable, height = 42.dp)
         if (state.stored) {
             TonalPillButton(stringResource(Res.string.distill_redistill), onClick = { onUiEvent(DistillUiEvent.Redistill) }, enabled = !state.busy, height = 42.dp)
         }
@@ -226,12 +233,15 @@ private fun MatrixPane(state: DistillUiState, onUiEvent: (DistillUiEvent) -> Uni
 
 /**
  * The generated suite in a [SyntaxCodeCard]. Long `assertEquals(expected, solve(...))` lines are wrapped for display
- * by [DistillSourceFormatter] (the saved `.kt` is untouched); the card is as wide as its longest remaining line
+ * by [DistillSourceFormatter] (the saved `.kt` is untouched), and a suite with no tests and no checks shows its
+ * commented consensus explanation instead of an empty class; the card is as wide as its longest remaining line
  * measured in the real code font, scrolling sideways when that is wider than the pane, with an edge fade as the hint.
  */
 @Composable
 private fun SourcePane(state: DistillUiState, compact: Boolean) {
-    val lines = remember(state.source) { DistillSourceFormatter.format(state.source).lines().mapIndexed { i, text -> CodeLineUi(i + 1, text) } }
+    val lines = remember(state.source, state.testCount, state.obligationCount) {
+        DistillSourceFormatter.display(state.testCount, state.obligationCount, state.source).lines().mapIndexed { i, text -> CodeLineUi(i + 1, text) }
+    }
     val longest = remember(lines) { lines.maxByOrNull { it.text.length }?.text.orEmpty() }
     val codeStyle = if (compact) CounterproofTypography.codeBodyPhone else CounterproofTypography.codeBodyDesktop
     val measurer = rememberTextMeasurer()

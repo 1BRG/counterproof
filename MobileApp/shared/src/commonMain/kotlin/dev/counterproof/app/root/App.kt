@@ -1,5 +1,7 @@
 package dev.counterproof.app.root
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -11,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import dev.counterproof.app.data.repository.SettingsRepository
 import dev.counterproof.app.designsystem.theme.AppTheme
 import dev.counterproof.app.presentation.audio.LocalStudioSound
@@ -18,10 +21,20 @@ import dev.counterproof.app.presentation.audio.NoOpStudioSound
 import dev.counterproof.app.presentation.audio.StudioSoundEngine
 import dev.counterproof.app.presentation.audio.createPlatformStudioSound
 import dev.counterproof.app.presentation.components.brand.LaunchOverlayHost
+import dev.counterproof.app.presentation.components.guide.GuideActions
+import dev.counterproof.app.presentation.components.guide.GuideController
+import dev.counterproof.app.presentation.components.guide.GuideSheet
+import dev.counterproof.app.presentation.components.guide.LocalGuideActions
 import dev.counterproof.app.presentation.navigation.AdaptiveRoot
 import dev.counterproof.app.presentation.navigation.AppNavigation
+import dev.counterproof.app.presentation.navigation.AppWindowClass
+import dev.counterproof.app.presentation.screens.telemetry.LocalModalSheetGate
+import dev.counterproof.app.presentation.screens.telemetry.ModalSheetGate
+import dev.counterproof.app.util.AppUtil
+import dev.counterproof.app.util.Platform
 import dev.counterproof.app.util.UiMessage
 import dev.counterproof.app.util.extensions.ObserveFlowAsEvent
+import dev.counterproof.app.util.getPlatform
 import dev.counterproof.app.util.logging.AppLogger
 import dev.counterproof.app.util.logging.logAppOpened
 import kotlinx.coroutines.channels.Channel
@@ -79,11 +92,41 @@ private fun AppScaffold() {
             uiMessage = null
         }
     }
+    // The guide sits above every screen (below the launch overlay) and shares the nav host's sheet gate, so the
+    // telemetry consent sheet never stacks on it.
+    val guide = remember { GuideController() }
+    val sheetGate = remember { ModalSheetGate() }
+    // Replay Guided Tour: closes the guide for now; the guided tour itself lands in a later pass.
+    val guideActions = remember(guide) { GuideActions(openGuide = guide::open, replayTour = guide::close) }
     Scaffold(snackbarHost = { SnackbarHost(hostState = snackbarHostState) }) {
-        AdaptiveRoot { windowClass ->
-            AppNavigation(windowClass = windowClass)
+        CompositionLocalProvider(LocalGuideActions provides guideActions, LocalModalSheetGate provides sheetGate) {
+            AdaptiveRoot { windowClass ->
+                Box(Modifier.fillMaxSize()) {
+                    AppNavigation(windowClass = windowClass, sheetGate = sheetGate)
+                    if (guide.isOpen) GuideHost(guide, guideActions, sheetGate, windowClass)
+                }
+            }
         }
     }
+}
+
+/** The open guide: blocks the telemetry consent sheet while shown and hands the gate back as it was on close. */
+@Composable
+private fun GuideHost(guide: GuideController, actions: GuideActions, sheetGate: ModalSheetGate, windowClass: AppWindowClass) {
+    val appUtil = koinInject<AppUtil>()
+    val version = remember(appUtil) { appUtil.getAppVersionInfo() }
+    DisposableEffect(sheetGate) {
+        val before = sheetGate.blocked
+        sheetGate.blocked = true
+        onDispose { sheetGate.blocked = before }
+    }
+    GuideSheet(
+        onDismiss = guide::close,
+        onReplayTour = actions.replayTour,
+        windowClass = windowClass,
+        isDesktop = getPlatform() == Platform.Desktop,
+        versionInfo = version,
+    )
 }
 
 /**

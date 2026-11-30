@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import dev.counterproof.app.generated.resources.Res
 import dev.counterproof.app.generated.resources.slice_inputs
 import dev.counterproof.app.generated.resources.slice_no_inputs
+import dev.counterproof.app.generated.resources.slice_off_hint
 import dev.counterproof.app.generated.resources.slice_summary
 import dev.counterproof.app.generated.resources.slice_toggle
 import dev.counterproof.app.generated.resources.slice_unscrubbable
@@ -88,6 +89,9 @@ fun SliceOverlay(
                 colors = FilterChipDefaults.filterChipColors(containerColor = BenchTokens.Surface, selectedContainerColor = BenchTokens.SurfaceRaised),
             )
             MonoText("$summary · $inputs", style = MonoType.caption.copy(color = if (slice.enabled) BenchTokens.TextPrimary else BenchTokens.TextMuted), modifier = Modifier.align(Alignment.CenterVertically))
+        }
+        if (!slice.enabled) {
+            MonoText(stringResource(Res.string.slice_off_hint), style = MonoType.caption.copy(color = BenchTokens.TextMuted))
         }
         if (slice.inputLabels.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

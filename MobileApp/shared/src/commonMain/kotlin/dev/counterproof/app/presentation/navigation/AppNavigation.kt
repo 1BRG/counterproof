@@ -16,6 +16,7 @@ import dev.counterproof.app.domain.usecase.CapsuleCheck
 import dev.counterproof.app.domain.usecase.VerifyCapsuleUseCase
 import dev.counterproof.app.domain.usecase.capsulePlatformName
 import dev.counterproof.app.engine.capsule.CapsuleCodec
+import dev.counterproof.app.presentation.components.guide.LocalGuideActions
 import dev.counterproof.app.presentation.screens.agentrun.AgentRunScreen
 import dev.counterproof.app.presentation.screens.agentrun.AgentRunViewModel
 import dev.counterproof.app.presentation.screens.bench.BenchScreen
@@ -89,7 +90,7 @@ private val TOP_LEVEL_ROUTES: Set<TopLevelScreenRoute> = TopLevelNavItems.mapTo(
  * [AdaptiveNavChrome] for [windowClass] under [CounterproofTheme]. Starts on Solve; there is no onboarding route.
  */
 @Composable
-fun AppNavigation(windowClass: AppWindowClass) {
+fun AppNavigation(windowClass: AppWindowClass, sheetGate: ModalSheetGate = remember { ModalSheetGate() }) {
     val navigationState = rememberNavigationState(
         startRoute = BenchScreenRoute,
         topLevelRoutes = TOP_LEVEL_ROUTES,
@@ -118,9 +119,11 @@ fun AppNavigation(windowClass: AppWindowClass) {
         }
     }
 
-    // The one-time telemetry consent sheet: only over a top-level screen, never on top of the Bench's Debrief sheet.
-    val sheetGate = remember { ModalSheetGate() }
+    // The one-time telemetry consent sheet: only over a top-level screen, never on top of the Bench's Debrief sheet or
+    // the How It Works guide ([sheetGate] is the app root's when it draws the guide).
     val consent = koinViewModel<TelemetryConsentViewModel>()
+
+    val guideActions = LocalGuideActions.current
 
     CompositionLocalProvider(LocalNavigator provides navigator, LocalModalSheetGate provides sheetGate) {
         val top = navigationState.currentBackstack.lastOrNull()
@@ -131,6 +134,7 @@ fun AppNavigation(windowClass: AppWindowClass) {
                 selectedIndex = TopLevelNavItems.indexOfFirst { it.route == navigationState.topLevelRoute },
                 onSelect = { index -> navigator.switchToTab(TopLevelNavItems[index].route) },
                 onOpenSettings = { if (navigationState.currentBackstack.lastOrNull() !is SettingsScreenRoute) navigator.navigate(SettingsScreenRoute) },
+                onOpenGuide = guideActions.openGuide,
                 // Pushed full-screen routes hide the Compact bottom bar; the rail stays.
                 hideBottomBar = top !is TopLevelScreenRoute || (HIDE_BOTTOM_BAR_WHILE_SOLVING && top is BenchScreenRoute),
                 settingsSelected = top is SettingsScreenRoute,
@@ -251,7 +255,13 @@ private fun EntryProviderScope<ScreenRoute>.screens(navigator: Navigator) {
     }
 
     entry<SettingsScreenRoute> {
-        SettingsScreen(viewModel = koinViewModel<SettingsViewModel>(), onBack = { navigator.goBack() })
+        val guide = LocalGuideActions.current
+        SettingsScreen(
+            viewModel = koinViewModel<SettingsViewModel>(),
+            onBack = { navigator.goBack() },
+            onOpenGuide = guide.openGuide,
+            onReplayTour = guide.replayTour,
+        )
     }
 
     entry<AgentRunScreenRoute> { key ->

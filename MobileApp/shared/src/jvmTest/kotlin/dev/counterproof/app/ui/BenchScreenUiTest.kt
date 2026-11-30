@@ -542,7 +542,7 @@ class BenchScreenUiTest {
         }
 
         onNodeWithText("VARIABLES").assertIsDisplayed()
-        onNodeWithText("Click any scalar value to test a What-If fork").assertIsDisplayed()
+        onNodeWithText("Tap any scalar value to run a What-If fork").assertIsDisplayed()
         onNodeWithContentDescription("What if count").assertExists()
         onNodeWithContentDescription("What if seen").assertExists()
         onNodeWithContentDescription("What if g").assertDoesNotExist()
