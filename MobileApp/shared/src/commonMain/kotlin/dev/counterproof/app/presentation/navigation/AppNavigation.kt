@@ -180,6 +180,9 @@ fun AppNavigation(
 private class NavigatorTourRouteHost(private val navigator: Navigator) : TourRouteHost {
     override val currentTab: TopLevelScreenRoute? get() = navigator.state.topLevelRoute
 
+    override val hasCovering: Boolean
+        get() = navigator.state.currentBackstack.let { it.size > 1 && it.last() is SettingsScreenRoute }
+
     override fun showTab(route: TopLevelScreenRoute) = navigator.switchToTab(route)
 
     override fun takeCovering(): List<ScreenRoute> {

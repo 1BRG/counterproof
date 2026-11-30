@@ -190,7 +190,7 @@ class AgentTranscriptFormatterTest {
             """"status":"FAILED_PRECONDITION","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"DEMO_BUDGET_EXHAUSTED","domain":"counterproof.dev"}]}}"""
         val exhausted = f.formatError(budget)
         assertEquals(AgentErrorKind.DemoLimit, exhausted.kind)
-        assertEquals("Contest demo is offline", exhausted.headline)
+        assertEquals("Counterproof Server is offline", exhausted.headline)
         assertTrue("Bundled Run" in exhausted.summary && "Settings" in exhausted.summary, exhausted.summary)
         assertEquals(budget, exhausted.details)
         // A bare 402 (no reason) still reads as the demo's budget.
@@ -202,8 +202,8 @@ class AgentTranscriptFormatterTest {
             """{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"30s"}]}}"""
         val limited = f.formatError(busy)
         assertEquals(AgentErrorKind.DemoLimit, limited.kind)
-        assertEquals("Contest demo is busy", limited.headline)
-        assertEquals("The shared demo is at its limit — retry in 30s, replay a Bundled Run offline, or add your own key in Settings.", limited.summary)
+        assertEquals("Counterproof Server is busy", limited.headline)
+        assertEquals("It is at its shared limit — retry in 30s, replay a Bundled Run offline, or add your own key in Settings.", limited.summary)
 
         // A provider's own 429 is still a plain rate limit, and a number that merely contains 402 is not a demo limit.
         assertEquals(AgentErrorKind.RateLimit, f.formatError("""{"error":{"code":429,"status":"RESOURCE_EXHAUSTED"}}""").kind)

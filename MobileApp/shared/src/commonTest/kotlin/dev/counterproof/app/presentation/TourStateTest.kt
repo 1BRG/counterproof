@@ -3,6 +3,7 @@ package dev.counterproof.app.presentation
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import dev.counterproof.app.domain.model.AiProviderKind
 import dev.counterproof.app.presentation.components.guide.CardPlacementKind
 import dev.counterproof.app.presentation.components.guide.TourAnchorId
 import dev.counterproof.app.presentation.components.guide.TourController
@@ -18,6 +19,7 @@ import dev.counterproof.app.presentation.navigation.LedgerScreenRoute
 import dev.counterproof.app.presentation.navigation.ScreenRoute
 import dev.counterproof.app.presentation.navigation.SettingsScreenRoute
 import dev.counterproof.app.presentation.navigation.TopLevelScreenRoute
+import dev.counterproof.app.presentation.screens.settings.SettingsViewModel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -28,20 +30,26 @@ import kotlin.test.assertTrue
 /** The guided tour's script, its step machine with origin restore, and the pure spotlight and card placement math. */
 class TourStateTest {
 
-    /** A nav host stand-in: records every tab the tour shows and every restore. */
+    /** A nav host stand-in: records every tab the tour shows, every set-aside and every restore. */
     private class FakeHost(
         override var currentTab: TopLevelScreenRoute? = BenchScreenRoute,
         var covering: List<ScreenRoute> = emptyList(),
     ) : TourRouteHost {
         val shown = mutableListOf<TopLevelScreenRoute>()
         val restored = mutableListOf<Pair<TopLevelScreenRoute, List<ScreenRoute>>>()
+        var takeCoveringCalls = 0
+
+        override val hasCovering: Boolean get() = covering.isNotEmpty()
 
         override fun showTab(route: TopLevelScreenRoute) {
             shown += route
             currentTab = route
         }
 
-        override fun takeCovering(): List<ScreenRoute> = covering.also { covering = emptyList() }
+        override fun takeCovering(): List<ScreenRoute> {
+            takeCoveringCalls++
+            return covering.also { covering = emptyList() }
+        }
 
         override fun restore(tab: TopLevelScreenRoute, covering: List<ScreenRoute>) {
             restored += tab to covering
@@ -75,32 +83,80 @@ class TourStateTest {
     }
 
     @Test
-    fun `every chapter stays on its own tab with its own anchors`() {
-        val counts = TourKind.entries.associateWith { TourScript.stepsFor(it).size }
+    fun `there are 17 tours, each with at least two steps`() {
+        assertEquals(17, TourKind.entries.size)
+        for (kind in TourKind.entries) assertTrue(TourScript.stepsFor(kind).size >= 2, "$kind is too short")
         assertEquals(
-            mapOf(TourKind.QuickOverview to 5, TourKind.SolveTrace to 4, TourKind.PuzzlesBots to 3, TourKind.ProgressProofs to 3, TourKind.AiLab to 3),
-            counts,
+            mapOf(
+                TourKind.QuickOverview to 5, TourKind.Solve to 5, TourKind.Puzzles to 3, TourKind.Progress to 4, TourKind.AiLab to 3,
+                TourKind.Replay to 4, TourKind.Rulings to 4, TourKind.Distill to 3, TourKind.Tunnel to 3, TourKind.Lineage to 2,
+                TourKind.Bout to 3, TourKind.Debrief to 3, TourKind.Capsule to 2, TourKind.AgentRun to 4, TourKind.Foundry to 3,
+                TourKind.Telemetry to 2, TourKind.ImportData to 2,
+            ),
+            TourKind.entries.associateWith { TourScript.stepsFor(it).size },
         )
-        val chapters = mapOf(
-            TourKind.SolveTrace to (BenchScreenRoute to listOf(TourAnchorId.SpecAndCode, TourAnchorId.InputStage, TourAnchorId.ClosenessAndRun, TourAnchorId.TraceDrawer)),
-            TourKind.PuzzlesBots to (DocketScreenRoute to listOf(TourAnchorId.DocketDaily, TourAnchorId.DocketModes, TourAnchorId.DocketPreview)),
-            TourKind.ProgressProofs to (LedgerScreenRoute to listOf(TourAnchorId.LedgerRating, TourAnchorId.LedgerProofs, null)),
+    }
+
+    @Test
+    fun `every top-level page tour stays on its own tab with its own anchors`() {
+        val pages = mapOf(
+            TourKind.Solve to (
+                BenchScreenRoute to
+                    listOf(TourAnchorId.SpecAndCode, TourAnchorId.InputStage, TourAnchorId.ClosenessAndRun, TourAnchorId.TraceDrawer, TourAnchorId.TopBarTools)
+                ),
+            TourKind.Puzzles to (DocketScreenRoute to listOf(TourAnchorId.DocketDaily, TourAnchorId.DocketModes, TourAnchorId.DocketPreview)),
+            TourKind.Progress to (
+                LedgerScreenRoute to
+                    listOf(TourAnchorId.LedgerRating, TourAnchorId.LedgerMastery, TourAnchorId.LedgerProofs, TourAnchorId.LedgerSuites)
+                ),
             TourKind.AiLab to (LabScreenRoute to listOf(TourAnchorId.LabProvider, TourAnchorId.LabAgents, TourAnchorId.LabReplays)),
         )
-        for ((kind, expected) in chapters) {
+        for ((kind, expected) in pages) {
             val steps = TourScript.stepsFor(kind)
             assertTrue(steps.all { it.route == expected.first }, "$kind leaves its tab")
             assertEquals(expected.second, steps.map { it.anchor }, "$kind anchors")
         }
-        // Only the Trace step carries a Desktop keyboard hint.
-        assertEquals(listOf(null, null, null), TourScript.stepsFor(TourKind.SolveTrace).take(3).map { it.desktopHint })
-        assertNotNull(TourScript.stepsFor(TourKind.SolveTrace).last().desktopHint)
+        // Only the Trace and the top-bar steps carry a Desktop keyboard hint.
+        assertEquals(listOf(false, false, false, true, true), TourScript.stepsFor(TourKind.Solve).map { it.desktopHint != null })
     }
 
     @Test
-    fun `every anchor has its own accessibility label`() {
+    fun `every sub-screen page tour stays in place and spotlights its own anchors`() {
+        val subScreens = mapOf(
+            TourKind.Replay to listOf(TourAnchorId.ReplayTimeline, TourAnchorId.ReplayLanes, TourAnchorId.ReplaySlice, TourAnchorId.ReplayWatch),
+            TourKind.Rulings to listOf(TourAnchorId.RulingsFuzzBar, TourAnchorId.RulingsSurvivors, TourAnchorId.RulingsDeck, TourAnchorId.RulingsExport),
+            TourKind.Distill to listOf(TourAnchorId.DistillMatrix, TourAnchorId.DistillSource, TourAnchorId.DistillActions),
+            TourKind.Tunnel to listOf(TourAnchorId.TunnelFamilies, TourAnchorId.TunnelPlot, TourAnchorId.TunnelVerdict),
+            TourKind.Lineage to listOf(TourAnchorId.LineageProgress, TourAnchorId.LineagePairs),
+            TourKind.Bout to listOf(TourAnchorId.BoutOpponent, TourAnchorId.InputStage, TourAnchorId.ClosenessAndRun),
+            TourKind.Debrief to listOf(TourAnchorId.DebriefRating, TourAnchorId.DebriefWitness, TourAnchorId.DebriefActions),
+            TourKind.Capsule to listOf(TourAnchorId.CapsuleCard, TourAnchorId.CapsuleImport),
+            TourKind.AgentRun to listOf(TourAnchorId.AgentGraph, TourAnchorId.AgentReplayBar, TourAnchorId.AgentProbes, TourAnchorId.AgentTranscript),
+            TourKind.Foundry to listOf(TourAnchorId.FoundryForm, TourAnchorId.FoundryGraph, TourAnchorId.FoundryVariants),
+            TourKind.Telemetry to listOf(TourAnchorId.TelemetryOptIn, TourAnchorId.TelemetryExport),
+            TourKind.ImportData to listOf(TourAnchorId.ImportCases, TourAnchorId.ImportSummary),
+        )
+        val topLevel = setOf(TourKind.QuickOverview, TourKind.Solve, TourKind.Puzzles, TourKind.Progress, TourKind.AiLab)
+        assertEquals(TourKind.entries.toSet() - topLevel, subScreens.keys)
+        for ((kind, anchors) in subScreens) {
+            val steps = TourScript.stepsFor(kind)
+            assertTrue(steps.all { it.route == null }, "$kind navigates")
+            assertEquals(anchors, steps.map { it.anchor }, "$kind anchors")
+        }
+        for (kind in topLevel) assertTrue(TourScript.stepsFor(kind).all { it.route != null }, "$kind has a step with no tab")
+    }
+
+    @Test
+    fun `every anchor has its own accessibility label and is used by a tour`() {
         val labels = TourAnchorId.entries.map { TourScript.anchorLabel(it) }
         assertEquals(TourAnchorId.entries.size, labels.toSet().size)
+        val used = TourKind.entries.flatMap { k -> TourScript.stepsFor(k).mapNotNull { it.anchor } }.toSet()
+        assertEquals(TourAnchorId.entries.toSet(), used)
+    }
+
+    @Test
+    fun `the managed proxy is called the Counterproof Server`() {
+        assertEquals("Counterproof Server", SettingsViewModel.providerName(AiProviderKind.DEMO))
     }
 
     // ── Step machine ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -170,12 +226,13 @@ class TourStateTest {
         val host = FakeHost(currentTab = BenchScreenRoute, covering = listOf(SettingsScreenRoute))
         val (tour, _, completed) = controller(host)
 
-        tour.start(isReplay = true, kind = TourKind.ProgressProofs)
-        assertEquals(TourKind.ProgressProofs, tour.state.kind)
-        assertEquals(3, tour.state.total)
+        tour.start(isReplay = true, kind = TourKind.Progress)
+        assertEquals(TourKind.Progress, tour.state.kind)
+        assertEquals(4, tour.state.total)
+        assertFalse(tour.state.inPlace)
         assertEquals(LedgerScreenRoute, host.currentTab)
 
-        repeat(3) { tour.next() } // the last next finishes
+        repeat(4) { tour.next() } // the last next finishes
         assertFalse(tour.state.active)
         assertTrue(host.restored.isEmpty(), "a finished chapter never goes back to the origin")
         assertEquals(LedgerScreenRoute, host.currentTab)
@@ -210,10 +267,10 @@ class TourStateTest {
         tour.start(isReplay = false)
         tour.next()
 
-        tour.start(isReplay = true, kind = TourKind.SolveTrace)
-        assertEquals(TourKind.SolveTrace, tour.state.kind)
+        tour.start(isReplay = true, kind = TourKind.Solve)
+        assertEquals(TourKind.Solve, tour.state.kind)
         assertEquals(0, tour.state.index)
-        assertEquals(4, tour.state.total)
+        assertEquals(5, tour.state.total)
         assertEquals(LabScreenRoute, tour.state.originRoute)
         assertEquals(BenchScreenRoute, host.currentTab)
     }
@@ -237,6 +294,100 @@ class TourStateTest {
         tour.finish()
         assertEquals(1, completed[0])
         assertTrue(host.restored.isEmpty(), "no origin was known, so nothing is restored")
+    }
+
+    // ── In place ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `sub-screen tours never touch navigation across next, back, skip and finish`() {
+        for (kind in listOf(TourKind.Replay, TourKind.Rulings, TourKind.Bout, TourKind.AgentRun, TourKind.Foundry)) {
+            // Settings on top too: an in-place tour must not set it aside either.
+            val host = FakeHost(currentTab = BenchScreenRoute, covering = listOf(SettingsScreenRoute))
+            val (tour, _, completed) = controller(host)
+
+            tour.start(isReplay = true, kind = kind)
+            assertTrue(tour.state.inPlace, "$kind is not in place")
+            tour.next()
+            tour.back()
+            tour.next()
+            tour.skip()
+            tour.start(isReplay = true, kind = kind)
+            repeat(tour.state.total) { tour.next() } // the last next finishes
+            tour.start(isReplay = true, kind = kind)
+            tour.finish()
+
+            assertFalse(tour.state.active)
+            assertEquals(3, completed[0], "$kind completions")
+            assertEquals(0, host.shown.size, "$kind called showTab")
+            assertEquals(0, host.takeCoveringCalls, "$kind called takeCovering")
+            assertTrue(host.restored.isEmpty(), "$kind restored")
+            assertEquals(BenchScreenRoute, host.currentTab)
+        }
+    }
+
+    @Test
+    fun `a host bound mid-way never moves an in-place tour`() {
+        val (tour, host) = controller(FakeHost(currentTab = DocketScreenRoute))
+        tour.start(isReplay = true, kind = TourKind.Tunnel)
+        tour.next()
+        tour.bindRouteHost(host)
+        assertTrue(host.shown.isEmpty())
+    }
+
+    @Test
+    fun `a top-level page tour started on its own tab runs in place`() {
+        val (tour, host, completed) = controller(FakeHost(currentTab = LedgerScreenRoute))
+
+        tour.start(isReplay = true, kind = TourKind.Progress)
+        assertTrue(tour.state.inPlace)
+        repeat(2) { tour.next() }
+        tour.back()
+        tour.skip()
+
+        assertFalse(tour.state.active)
+        assertEquals(1, completed[0])
+        assertTrue(host.shown.isEmpty(), "no tab switch on its own tab")
+        assertEquals(0, host.takeCoveringCalls)
+        assertTrue(host.restored.isEmpty())
+    }
+
+    @Test
+    fun `a top-level page tour under Settings or from another tab navigates`() {
+        val covered = FakeHost(currentTab = LabScreenRoute, covering = listOf(SettingsScreenRoute))
+        val (tour) = controller(covered)
+        tour.start(isReplay = true, kind = TourKind.AiLab)
+        assertFalse(tour.state.inPlace, "Settings covers the Lab")
+        assertEquals(1, covered.takeCoveringCalls)
+        tour.skip()
+        assertEquals(listOf<Pair<TopLevelScreenRoute, List<ScreenRoute>>>(LabScreenRoute to listOf(SettingsScreenRoute)), covered.restored)
+
+        val elsewhere = FakeHost(currentTab = DocketScreenRoute)
+        val (tour2) = controller(elsewhere)
+        tour2.start(isReplay = true, kind = TourKind.Solve)
+        assertFalse(tour2.state.inPlace)
+        assertEquals(BenchScreenRoute, elsewhere.currentTab)
+
+        // The Quick Overview always navigates, even from Solve.
+        val (tour3) = controller(FakeHost(currentTab = BenchScreenRoute))
+        tour3.start(isReplay = true)
+        assertFalse(tour3.state.inPlace)
+    }
+
+    @Test
+    fun `switching from an in-place tour to a navigating one sets Settings aside and restores the origin on skip`() {
+        val host = FakeHost(currentTab = LabScreenRoute)
+        val (tour) = controller(host)
+        tour.start(isReplay = true, kind = TourKind.AgentRun)
+        assertTrue(tour.state.inPlace)
+
+        tour.start(isReplay = true, kind = TourKind.QuickOverview)
+        assertFalse(tour.state.inPlace)
+        assertEquals(1, host.takeCoveringCalls)
+        assertEquals(LabScreenRoute, tour.state.originRoute)
+        assertEquals(BenchScreenRoute, host.currentTab)
+
+        tour.skip()
+        assertEquals(listOf<Pair<TopLevelScreenRoute, List<ScreenRoute>>>(LabScreenRoute to emptyList()), host.restored)
     }
 
     // ── Card placement ───────────────────────────────────────────────────────────────────────────────────────────

@@ -46,13 +46,13 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * The How It Works guide's five tabs, each tied to the [tourKind] its one-tap tour button starts: the Quick Overview
- * for [Overview], a chapter mini-tour for the others.
+ * for [Overview], the top-level page tour for the others.
  */
 enum class GuideTab(val tourKind: TourKind) {
     Overview(TourKind.QuickOverview),
-    SolveTrace(TourKind.SolveTrace),
-    PuzzlesBots(TourKind.PuzzlesBots),
-    ProgressProofs(TourKind.ProgressProofs),
+    SolveTrace(TourKind.Solve),
+    PuzzlesBots(TourKind.Puzzles),
+    ProgressProofs(TourKind.Progress),
     AiLab(TourKind.AiLab),
     ;
 

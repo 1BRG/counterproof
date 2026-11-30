@@ -211,7 +211,7 @@ class GuideAndConsensusUiTest {
         onNodeWithTag(GuideTags.SHORTCUTS).assertDoesNotExist()
 
         select(GuideTab.AiLab)
-        for (text in listOf("Bug Hunter", "Explainer", "Puzzle Creator", "✓ Reproduced", "Contest Demo (No Key)", "BYO Key / Ollama", "Code redacted")) {
+        for (text in listOf("Bug Hunter", "Explainer", "Puzzle Creator", "✓ Reproduced", "Counterproof Server (No Key)", "BYO Key / Ollama", "Code redacted")) {
             onNodeWithText(text).performScrollTo().assertExists()
         }
     }

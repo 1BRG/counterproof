@@ -55,6 +55,137 @@ enum class TourAnchorId {
 
     /** The AI Lab bundled runs shelf. */
     LabReplays,
+
+    // ── Trace Replay ──
+
+    /** The Trace timeline scrubber and its playback controls. */
+    ReplayTimeline,
+
+    /** The Trace lanes, one per code version. */
+    ReplayLanes,
+
+    /** The Root Cause slice toggle and its summary. */
+    ReplaySlice,
+
+    /** The Variables (watch) panel with its What-If fork. */
+    ReplayWatch,
+
+    // ── Compare & Vote ──
+
+    /** The Compare & Vote search (fuzz) bar. */
+    RulingsFuzzBar,
+
+    /** The options still in and ruled out. */
+    RulingsSurvivors,
+
+    /** The voting card deck. */
+    RulingsDeck,
+
+    /** The Compare & Vote Export Tests action. */
+    RulingsExport,
+
+    // ── Export Tests (Distill) ──
+
+    /** The Export Tests coverage grid. */
+    DistillMatrix,
+
+    /** The generated kotlin.test source. */
+    DistillSource,
+
+    /** The Copy, Save .kt and Export again actions. */
+    DistillActions,
+
+    // ── Stress Test (Tunnel) ──
+
+    /** The Stress Test input pattern list. */
+    TunnelFamilies,
+
+    /** The Stress Test step-count plot. */
+    TunnelPlot,
+
+    /** The Stress Test verdict and Auto-Hunt. */
+    TunnelVerdict,
+
+    // ── Version History (Lineage) ──
+
+    /** The Version History pairs-separated counter. */
+    LineageProgress,
+
+    /** The Version History pair list. */
+    LineagePairs,
+
+    // ── Match vs Bot (Bout) ──
+
+    /** The Match vs Bot opponent strip. */
+    BoutOpponent,
+
+    // ── Progress ──
+
+    /** The Progress bug type mastery section. */
+    LedgerMastery,
+
+    /** The Progress saved test suites section. */
+    LedgerSuites,
+
+    // ── Results (Debrief) ──
+
+    /** The Results rating change and efficiency. */
+    DebriefRating,
+
+    /** The Results counterexample comparison. */
+    DebriefWitness,
+
+    /** The Results action row (Save Proof, Open Trace, Export Tests and more). */
+    DebriefActions,
+
+    // ── Proof Card (Capsule) ──
+
+    /** The Proof Card and its verification status. */
+    CapsuleCard,
+
+    /** The Proof Card import field and file picker. */
+    CapsuleImport,
+
+    // ── Agent run ──
+
+    /** The Koog agent strategy graph of a run. */
+    AgentGraph,
+
+    /** An agent run's Replay / Run Live bar. */
+    AgentReplayBar,
+
+    /** An agent run's inputs tried. */
+    AgentProbes,
+
+    /** An agent run's transcript. */
+    AgentTranscript,
+
+    // ── Puzzle Creator (Foundry) ──
+
+    /** The Puzzle Creator puzzle form. */
+    FoundryForm,
+
+    /** The Puzzle Creator strategy graph. */
+    FoundryGraph,
+
+    /** The Puzzle Creator generated options. */
+    FoundryVariants,
+
+    // ── Telemetry ──
+
+    /** The Telemetry recording opt-in. */
+    TelemetryOptIn,
+
+    /** The Telemetry JSONL export actions. */
+    TelemetryExport,
+
+    // ── Import & Thesis Export ──
+
+    /** The puzzle dataset import picker. */
+    ImportCases,
+
+    /** The import summary. */
+    ImportSummary,
 }
 
 /**

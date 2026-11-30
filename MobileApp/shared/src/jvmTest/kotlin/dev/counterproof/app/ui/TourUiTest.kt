@@ -100,9 +100,14 @@ class TourUiTest {
 
     /**
      * Mounts the stand-in app and starts the [kind] tour; [withInputStage] false drops the Bench input stage anchor
-     * (the missing-anchor case).
+     * (the missing-anchor case), and [withReplay] lays a stand-in Trace Replay screen over whatever tab is showing.
      */
-    private fun ComposeUiTest.mount(withInputStage: Boolean = true, kind: TourKind = TourKind.QuickOverview, isDesktop: Boolean = true): Harness {
+    private fun ComposeUiTest.mount(
+        withInputStage: Boolean = true,
+        kind: TourKind = TourKind.QuickOverview,
+        isDesktop: Boolean = true,
+        withReplay: Boolean = false,
+    ): Harness {
         val completed = intArrayOf(0)
         val host = Host()
         val sound = RecordingSound()
@@ -130,7 +135,9 @@ class TourUiTest {
 
                             LedgerScreenRoute -> {
                                 Box(Modifier.offset(28.dp, 40.dp).size(960.dp, 200.dp).tourAnchor(TourAnchorId.LedgerRating))
+                                Box(Modifier.offset(28.dp, 280.dp).size(540.dp, 160.dp).tourAnchor(TourAnchorId.LedgerMastery))
                                 Box(Modifier.offset(600.dp, 280.dp).size(380.dp, 160.dp).tourAnchor(TourAnchorId.LedgerProofs))
+                                Box(Modifier.offset(28.dp, 480.dp).size(960.dp, 160.dp).tourAnchor(TourAnchorId.LedgerSuites))
                             }
 
                             LabScreenRoute -> {
@@ -140,6 +147,12 @@ class TourUiTest {
                             }
 
                             else -> Unit
+                        }
+                        if (withReplay) {
+                            Box(Modifier.offset(24.dp, 20.dp).size(976.dp, 48.dp).tourAnchor(TourAnchorId.ReplayTimeline))
+                            Box(Modifier.offset(24.dp, 90.dp).size(600.dp, 420.dp).tourAnchor(TourAnchorId.ReplayLanes))
+                            Box(Modifier.offset(24.dp, 540.dp).size(240.dp, 40.dp).tourAnchor(TourAnchorId.ReplaySlice))
+                            Box(Modifier.offset(660.dp, 90.dp).size(340.dp, 420.dp).tourAnchor(TourAnchorId.ReplayWatch))
                         }
                         TourHost(tour, registry, AppWindowClass.Expanded, reduceMotion = true, isDesktop = isDesktop)
                     }
@@ -264,11 +277,11 @@ class TourUiTest {
     }
 
     @Test
-    fun `the Solve and Trace chapter opens with Next, shows the Trace hint on Desktop and finishes on Solve`() = runComposeUiTest {
-        val h = mount(kind = TourKind.SolveTrace)
+    fun `the Solve page tour opens with Next, shows the Desktop hints and finishes on Solve`() = runComposeUiTest {
+        val h = mount(kind = TourKind.Solve)
 
         assertTitle("Read Spec & Code")
-        onNodeWithText("Step 1 of 4").assertIsDisplayed()
+        onNodeWithText("Step 1 of 5").assertIsDisplayed()
         onNodeWithText("Next").assertIsDisplayed()
         onNodeWithText("Start Tour (25s)").assertDoesNotExist()
         assertSpotlight("Highlighting the spec and code")
@@ -282,18 +295,24 @@ class TourUiTest {
         onNodeWithTag(TourTags.KEYS).assertIsDisplayed()
 
         next()
+        assertTitle("Hint & Quick Actions")
+        assertSpotlight("Highlighting the Hint and menu buttons")
+        onNodeWithText("Press ⌘K anytime for quick actions.").assertIsDisplayed()
+        onNodeWithText("Finish").assertIsDisplayed()
+
+        next()
         onNodeWithTag(TourTags.OVERLAY).assertDoesNotExist()
-        assertEquals(null, h.host.restoredTo, "a finished chapter stays on its tab")
+        assertEquals(null, h.host.restoredTo, "a finished page tour stays on its tab")
         assertEquals(BenchScreenRoute, h.host.tab)
         assertEquals(1, h.completed[0])
     }
 
     @Test
-    fun `every chapter spotlights each of its anchors`() = runComposeUiTest {
-        val h = mount(kind = TourKind.PuzzlesBots)
+    fun `every top-level page tour spotlights each of its anchors`() = runComposeUiTest {
+        val h = mount(kind = TourKind.Puzzles)
         val expected = mapOf(
-            TourKind.PuzzlesBots to listOf("Daily Puzzle", "mode filters", "puzzle preview"),
-            TourKind.ProgressProofs to listOf("skill rating", "Proof Cards", null),
+            TourKind.Puzzles to listOf("Daily Puzzle", "mode filters", "puzzle preview"),
+            TourKind.Progress to listOf("skill rating", "bug type mastery", "Proof Cards", "saved test suites"),
             TourKind.AiLab to listOf("AI provider status", "Bug Hunter and Puzzle Creator", "bundled runs"),
         )
         for ((kind, labels) in expected) {
@@ -302,9 +321,31 @@ class TourUiTest {
             assertEquals(labels.size, TourScript.stepsFor(kind).size)
             labels.forEachIndexed { i, label ->
                 if (i > 0) next()
-                assertSpotlight(if (label == null) "Nothing highlighted" else "Highlighting the $label")
+                assertSpotlight("Highlighting the $label")
             }
         }
+    }
+
+    @Test
+    fun `a sub-screen page tour runs in place with no navigation and ends where it started`() = runComposeUiTest {
+        val h = mount(kind = TourKind.Replay, withReplay = true)
+
+        assertTitle("Scrub the Timeline")
+        onNodeWithText("Step 1 of 4").assertIsDisplayed()
+        onNodeWithText("Next").assertIsDisplayed()
+        onNodeWithText("Start Tour (25s)").assertDoesNotExist()
+        for (label in listOf("trace timeline", "code lanes", "Root Cause toggle", "variables panel")) {
+            if (label != "trace timeline") next()
+            assertSpotlight("Highlighting the $label")
+        }
+        onNodeWithText("Press X to toggle Root Cause.").assertDoesNotExist()
+        next()
+
+        onNodeWithTag(TourTags.OVERLAY).assertDoesNotExist()
+        assertTrue(h.host.shown.isEmpty(), "an in-place tour never switches tabs")
+        assertEquals(null, h.host.restoredTo)
+        assertEquals(LabScreenRoute, h.host.tab)
+        assertEquals(1, h.completed[0])
     }
 
     @Test
@@ -343,12 +384,12 @@ class TourUiTest {
 
     @Test
     fun `an Android tablet never sees the key legend or a Desktop hint`() = runComposeUiTest {
-        val traceStep = TourScript.stepsFor(TourKind.SolveTrace).lastIndex
+        val traceStep = TourScript.stepsFor(TourKind.Solve).indexOfFirst { it.anchor == TourAnchorId.TraceDrawer }
         setContent {
             AppTheme(isDarkMode = true) {
                 Box(Modifier.size(ROOT_W, ROOT_H)) {
                     SpotlightOverlay(
-                        state = TourUiState(active = true, index = traceStep, kind = TourKind.SolveTrace),
+                        state = TourUiState(active = true, index = traceStep, kind = TourKind.Solve),
                         registry = TourAnchorRegistry(),
                         windowClass = AppWindowClass.Expanded,
                         reduceMotion = true,
@@ -370,12 +411,12 @@ class TourUiTest {
 
     @Test
     fun `a Compact Desktop window hides the key legend too`() = runComposeUiTest {
-        val traceStep = TourScript.stepsFor(TourKind.SolveTrace).lastIndex
+        val traceStep = TourScript.stepsFor(TourKind.Solve).indexOfFirst { it.anchor == TourAnchorId.TraceDrawer }
         setContent {
             AppTheme(isDarkMode = true) {
                 Box(Modifier.size(390.dp, 844.dp)) {
                     SpotlightOverlay(
-                        state = TourUiState(active = true, index = traceStep, kind = TourKind.SolveTrace),
+                        state = TourUiState(active = true, index = traceStep, kind = TourKind.Solve),
                         registry = TourAnchorRegistry(),
                         windowClass = AppWindowClass.Compact,
                         reduceMotion = true,

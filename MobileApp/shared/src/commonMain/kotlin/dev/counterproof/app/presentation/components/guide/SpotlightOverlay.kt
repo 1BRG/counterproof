@@ -370,8 +370,9 @@ private fun CoachCard(
         }
         // The safety valve: a long body on a short dock scrolls; the header and the buttons stay put.
         Box(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            // Keyed on the step itself, never its index: a tour switched mid-run may be shorter than the outgoing one.
             AnimatedContent(
-                targetState = state.index,
+                targetState = state.step,
                 transitionSpec = {
                     if (reduceMotion) {
                         ContentTransform(EnterTransition.None, ExitTransition.None)
@@ -380,8 +381,7 @@ private fun CoachCard(
                     }
                 },
                 label = "tourCopy",
-            ) { index ->
-                val step = state.steps[index]
+            ) { step ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(step.title), style = CounterproofTypography.titleCard, color = CounterproofColors.textPrimary)
                     Text(stringResource(step.body), style = CounterproofTypography.uiBody, color = CounterproofColors.textSecondary)

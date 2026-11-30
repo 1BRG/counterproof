@@ -57,7 +57,7 @@ class GuideControllerTest {
     @Test
     fun `each tab starts its own tour`() {
         assertEquals(
-            listOf(TourKind.QuickOverview, TourKind.SolveTrace, TourKind.PuzzlesBots, TourKind.ProgressProofs, TourKind.AiLab),
+            listOf(TourKind.QuickOverview, TourKind.Solve, TourKind.Puzzles, TourKind.Progress, TourKind.AiLab),
             GuideTab.entries.map { it.tourKind },
         )
     }
