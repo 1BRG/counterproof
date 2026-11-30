@@ -62,7 +62,6 @@ import dev.counterproof.app.presentation.screens.lineage.LineageViewModel
 import dev.counterproof.app.presentation.screens.replay.ReplayViewModel
 import dev.counterproof.app.presentation.screens.rulings.RulingsViewModel
 import dev.counterproof.app.presentation.screens.settings.SettingsViewModel
-import dev.counterproof.app.presentation.screens.telemetry.TelemetryConsentViewModel
 import dev.counterproof.app.presentation.screens.telemetry.TelemetryViewModel
 import dev.counterproof.app.presentation.screens.tunnel.TunnelViewModel
 import dev.counterproof.app.util.AppUtil
@@ -444,7 +443,6 @@ private val presentationModule = module {
             appUtil = get(),
         )
     }
-    viewModel { TelemetryConsentViewModel(settings = get(), cases = get(), telemetry = get()) }
 
     // Import & Thesis Export (desktop): case datasets, multi-device telemetry, the six thesis CSVs.
     viewModel { ImportDataViewModel(caseImporter = get(), telemetryImporter = get(), summary = get(), telemetry = get()) }

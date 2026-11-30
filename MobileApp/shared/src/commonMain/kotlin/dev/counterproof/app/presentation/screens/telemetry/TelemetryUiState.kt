@@ -84,9 +84,6 @@ sealed interface TelemetryEffect {
     data class SaveFile(val fileName: String, val text: String) : TelemetryEffect
 }
 
-/** The consent sheet's state: [visible] once, after the first closed case, until a choice is made. */
-data class TelemetryConsentUiState(val visible: Boolean = false)
-
 sealed interface TelemetryConsentUiEvent {
     /** "Record my sessions". */
     data object Accept : TelemetryConsentUiEvent
@@ -94,6 +91,6 @@ sealed interface TelemetryConsentUiEvent {
     /** "Not now". */
     data object Decline : TelemetryConsentUiEvent
 
-    /** The sheet was swiped or tapped away: same as "Not now", it never shows again. */
+    /** The consent was dismissed without a choice: same as "Not now". */
     data object Dismiss : TelemetryConsentUiEvent
 }

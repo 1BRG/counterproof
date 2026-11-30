@@ -857,6 +857,10 @@
     <string name="docket_start_puzzle">Start Puzzle</string>
     <string name="docket_race_hint">Take turns testing inputs against a local bot</string>
     <string name="docket_race_bot">Play %1$s</string>
+    <string name="docket_vs_bot">vs Bot</string>
+    <string name="docket_vs_bot_cd">Match vs Bot on %1$s</string>
+    <string name="docket_vs_bot_open">Bot picker open</string>
+    <string name="docket_vs_bot_closed">Bot picker closed</string>
     <string name="ruling_input">Input</string>
     <string name="ruling_prompt">Which output matches the spec?</string>
     <string name="ruling_pick">Pick %1$s</string>

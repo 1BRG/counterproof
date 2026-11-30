@@ -29,7 +29,9 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -108,6 +111,10 @@ import dev.counterproof.app.generated.resources.docket_status
 import dev.counterproof.app.generated.resources.docket_status_all
 import dev.counterproof.app.generated.resources.docket_status_open
 import dev.counterproof.app.generated.resources.docket_status_solved
+import dev.counterproof.app.generated.resources.docket_vs_bot
+import dev.counterproof.app.generated.resources.docket_vs_bot_cd
+import dev.counterproof.app.generated.resources.docket_vs_bot_closed
+import dev.counterproof.app.generated.resources.docket_vs_bot_open
 import dev.counterproof.app.generated.resources.docket_what_it_should_do
 import dev.counterproof.app.generated.resources.menu_race
 import dev.counterproof.app.generated.resources.mode_compare_pill
@@ -122,6 +129,7 @@ import dev.counterproof.app.generated.resources.title_screen_docket
 import dev.counterproof.app.presentation.components.guide.GuidePage
 import dev.counterproof.app.presentation.components.guide.PageGuideButton
 import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.TourScroller
 import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.studio.AccentCard
 import dev.counterproof.app.presentation.components.studio.ColumnDivider
@@ -148,6 +156,15 @@ import org.jetbrains.compose.resources.stringResource
 /** One of the four local deterministic bots a Match vs Bot can be played against. */
 data class RaceBotUi(val id: String, val name: String, val rating: Int)
 
+/** Test tags of the Puzzles tab's bot match entry on phones and tablets. */
+object DocketTags {
+    /** The `vs Bot` pill on the puzzle card (or Daily Puzzle card) of [caseId]. */
+    fun vsBot(caseId: String): String = "docket_vs_bot_$caseId"
+
+    /** The in-layout bot picker under a card. */
+    const val BOT_PICKER = "docket_bot_picker"
+}
+
 /** The bundled bot roster, weakest first (ids and ratings mirror `engine/bots`). */
 object RaceBots {
     val all: List<RaceBotUi> = listOf(
@@ -160,7 +177,7 @@ object RaceBots {
 
 /**
  * The Puzzles tab: collects [DocketEffect.ShowBench] (a puzzle was opened) and calls [onShowBench]. [onStartBotRace]
- * starts a Match vs Bot against a local bot from the Desktop preview pane.
+ * starts a Match vs Bot against a local bot, from the Desktop preview pane or a card's `vs Bot` picker.
  */
 @Composable
 fun DocketScreen(
@@ -191,7 +208,8 @@ fun DocketScreen(
  * Pure overload for `@Preview`, store screenshots and headless UI tests: the North Star Puzzles library. Compact is
  * the header, Daily Puzzle, the compact filter bar and a single-column list; Medium the same over a two-column grid;
  * Expanded the catalog (~62%) beside a persistent preview pane (~38%) with `Start Puzzle` and the Match vs Bot picker.
- * Off Expanded a tap opens the puzzle; on Expanded it previews it.
+ * Off Expanded a tap opens the puzzle, and every card that supports a bot match carries a tonal `vs Bot` pill that
+ * unfolds the same four-bot picker right under it; on Expanded a tap previews the puzzle.
  */
 @Composable
 fun DocketScreen(
@@ -205,6 +223,20 @@ fun DocketScreen(
         AppWindowClass.Expanded -> { id -> onUiEvent(DocketUiEvent.CaseSelected(id)) }
         else -> { id -> onUiEvent(DocketUiEvent.CaseOpened(id)) }
     }
+    // Off Expanded there is no preview pane: the bot match unfolds under the card whose `vs Bot` was tapped.
+    var pickerFor by rememberSaveable { mutableStateOf<String?>(null) }
+    val race = if (windowClass == AppWindowClass.Expanded) {
+        null
+    } else {
+        BotRaceEntry(
+            openFor = pickerFor,
+            onToggle = { id -> pickerFor = if (pickerFor == id) null else id },
+            onStart = { caseId, proberId ->
+                pickerFor = null
+                onStartBotRace(caseId, proberId)
+            },
+        )
+    }
     Box(
         modifier
             .fillMaxSize()
@@ -212,19 +244,25 @@ fun DocketScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         when (windowClass) {
-            AppWindowClass.Compact -> LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                item(key = "header") { DocketHeader(uiState, onUiEvent, onCase, windowClass) }
-                listBody(uiState, onUiEvent, onCase)
+            AppWindowClass.Compact -> {
+                val listState = rememberLazyListState()
+                // The header (Daily Puzzle and mode pills) leaves composition once scrolled past: the tour scrolls back.
+                TourScroller { id -> scrollToHeader(id, listState.firstVisibleItemIndex) { listState.animateScrollToItem(0) } }
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    state = listState,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    item(key = "header") { DocketHeader(uiState, onUiEvent, onCase, windowClass, race) }
+                    listBody(uiState, onUiEvent, onCase, race)
+                }
             }
 
-            AppWindowClass.Medium -> DocketGrid(uiState, onUiEvent, onCase, windowClass, Modifier.fillMaxSize())
+            AppWindowClass.Medium -> DocketGrid(uiState, onUiEvent, onCase, windowClass, Modifier.fillMaxSize(), race)
 
             AppWindowClass.Expanded -> Row(Modifier.fillMaxSize()) {
-                DocketGrid(uiState, onUiEvent, onCase, windowClass, Modifier.weight(0.62f).fillMaxHeight())
+                DocketGrid(uiState, onUiEvent, onCase, windowClass, Modifier.weight(0.62f).fillMaxHeight(), race = null)
                 ColumnDivider()
                 PreviewPane(
                     uiState.preview,
@@ -237,6 +275,26 @@ fun DocketScreen(
     }
 }
 
+/** The anchors the Docket header item carries (a lazy item, so the tour scrolls back to it). */
+private val HEADER_ANCHORS = setOf(TourAnchorId.DocketDaily, TourAnchorId.DocketModes)
+
+/** The lazy lists' tour scroller: a header anchor while the header item is scrolled past goes back to the top. */
+private suspend fun scrollToHeader(id: TourAnchorId, firstVisibleItem: Int, scrollToTop: suspend () -> Unit): Boolean {
+    if (id !in HEADER_ANCHORS || firstVisibleItem == 0) return false
+    scrollToTop()
+    return true
+}
+
+/**
+ * The phone and tablet way into a bot match: [openFor] is the case whose picker is unfolded (one at a time),
+ * [onToggle] opens or folds a card's picker, and [onStart] starts the match (and folds it).
+ */
+private class BotRaceEntry(
+    val openFor: String?,
+    val onToggle: (caseId: String) -> Unit,
+    val onStart: (caseId: String, proberId: String) -> Unit,
+)
+
 @Composable
 private fun DocketGrid(
     uiState: DocketUiState,
@@ -244,42 +302,65 @@ private fun DocketGrid(
     onCase: (String) -> Unit,
     windowClass: AppWindowClass,
     modifier: Modifier,
+    race: BotRaceEntry?,
 ) {
+    val gridState = rememberLazyGridState()
+    TourScroller { id -> scrollToHeader(id, gridState.firstVisibleItemIndex) { gridState.animateScrollToItem(0) } }
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         modifier = modifier,
+        state = gridState,
         contentPadding = PaddingValues(horizontal = 28.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(key = "header", span = { GridItemSpan(maxLineSpan) }) { DocketHeader(uiState, onUiEvent, onCase, windowClass) }
-        gridBody(uiState, onUiEvent, onCase, highlightSelection = windowClass == AppWindowClass.Expanded)
+        item(key = "header", span = { GridItemSpan(maxLineSpan) }) { DocketHeader(uiState, onUiEvent, onCase, windowClass, race) }
+        gridBody(uiState, onUiEvent, onCase, highlightSelection = windowClass == AppWindowClass.Expanded, race = race)
     }
 }
 
-private fun LazyListScope.listBody(uiState: DocketUiState, onUiEvent: (DocketUiEvent) -> Unit, onCase: (String) -> Unit) {
+private fun LazyListScope.listBody(uiState: DocketUiState, onUiEvent: (DocketUiEvent) -> Unit, onCase: (String) -> Unit, race: BotRaceEntry?) {
     if (uiState.loading || uiState.isEmpty) {
         item(key = "empty") { EmptyNote(uiState, onUiEvent) }
         return
     }
     items(uiState.cases, key = { it.id }) { case ->
-        PuzzleCard(case, selected = false, onClick = { onCase(case.id) })
+        PuzzleCardWithRace(case, selected = false, onClick = { onCase(case.id) }, race = race)
     }
 }
 
-private fun LazyGridScope.gridBody(uiState: DocketUiState, onUiEvent: (DocketUiEvent) -> Unit, onCase: (String) -> Unit, highlightSelection: Boolean) {
+private fun LazyGridScope.gridBody(
+    uiState: DocketUiState,
+    onUiEvent: (DocketUiEvent) -> Unit,
+    onCase: (String) -> Unit,
+    highlightSelection: Boolean,
+    race: BotRaceEntry?,
+) {
     if (uiState.loading || uiState.isEmpty) {
         item(key = "empty", span = { GridItemSpan(maxLineSpan) }) { EmptyNote(uiState, onUiEvent) }
         return
     }
     items(uiState.cases, key = { it.id }) { case ->
-        PuzzleCard(case, selected = highlightSelection && case.id == uiState.selectedCaseId, onClick = { onCase(case.id) })
+        PuzzleCardWithRace(case, selected = highlightSelection && case.id == uiState.selectedCaseId, onClick = { onCase(case.id) }, race = race)
+    }
+}
+
+/**
+ * A puzzle card with, when [race] is offered and the puzzle supports a bot match, its `vs Bot` pill and (while open)
+ * the one-column bot picker under it (one column fits a 360 dp phone card and a two-column tablet grid cell alike).
+ */
+@Composable
+private fun PuzzleCardWithRace(case: DocketCaseUi, selected: Boolean, onClick: () -> Unit, race: BotRaceEntry?) {
+    val entry = race?.takeIf { case.supportsBotMatch }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PuzzleCard(case, selected, onClick, vsBot = entry?.let { { VsBotPill(case, open = it.openFor == case.id, onClick = { it.onToggle(case.id) }) } })
+        if (entry != null && entry.openFor == case.id) BotMatchPicker(case.id, columns = 1, onStartBotRace = entry.onStart)
     }
 }
 
 /** Title and solved counter, the Daily Puzzle spotlight and the compact filter bar. */
 @Composable
-private fun DocketHeader(uiState: DocketUiState, onUiEvent: (DocketUiEvent) -> Unit, onCase: (String) -> Unit, windowClass: AppWindowClass) {
+private fun DocketHeader(uiState: DocketUiState, onUiEvent: (DocketUiEvent) -> Unit, onCase: (String) -> Unit, windowClass: AppWindowClass, race: BotRaceEntry?) {
     val compact = windowClass == AppWindowClass.Compact
     Column(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -302,14 +383,24 @@ private fun DocketHeader(uiState: DocketUiState, onUiEvent: (DocketUiEvent) -> U
         }
         uiState.daily?.let { daily ->
             val par = uiState.preview?.takeIf { it.case.id == daily.id }?.parProbes
-            DailyCard(daily, par, selected = !compact && windowClass == AppWindowClass.Expanded && uiState.selectedCaseId == daily.id, onClick = { onCase(daily.id) })
+            val entry = race?.takeIf { daily.supportsBotMatch }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DailyCard(
+                    daily,
+                    par,
+                    selected = !compact && windowClass == AppWindowClass.Expanded && uiState.selectedCaseId == daily.id,
+                    onClick = { onCase(daily.id) },
+                    vsBot = entry?.let { { VsBotPill(daily, open = it.openFor == daily.id, onClick = { it.onToggle(daily.id) }) } },
+                )
+                if (entry != null && entry.openFor == daily.id) BotMatchPicker(daily.id, columns = if (compact) 1 else 2, onStartBotRace = entry.onStart)
+            }
         }
         FilterBar(uiState, onUiEvent, compact)
     }
 }
 
 @Composable
-private fun DailyCard(case: DocketCaseUi, par: Int?, selected: Boolean, onClick: () -> Unit) {
+private fun DailyCard(case: DocketCaseUi, par: Int?, selected: Boolean, onClick: () -> Unit, vsBot: (@Composable () -> Unit)? = null) {
     val description = stringResource(Res.string.docket_daily_case)
     val subtitle = listOfNotNull(stringResource(Res.string.docket_difficulty, case.resilience), par?.let { stringResource(Res.string.docket_par, it) }).joinToString(" · ")
     AccentCard(
@@ -334,7 +425,10 @@ private fun DailyCard(case: DocketCaseUi, par: Int?, selected: Boolean, onClick:
             Text(statusWord(case), style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary, maxLines = 1)
         }
         Text(case.title, style = CounterproofTypography.titlePhone, color = CounterproofColors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(subtitle, style = CounterproofTypography.uiBody, color = CounterproofColors.textSecondary, maxLines = 1)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(subtitle, style = CounterproofTypography.uiBody, color = CounterproofColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            vsBot?.invoke()
+        }
     }
 }
 
@@ -479,7 +573,7 @@ private fun DropdownLikePill(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PuzzleCard(case: DocketCaseUi, selected: Boolean, onClick: () -> Unit) {
+private fun PuzzleCard(case: DocketCaseUi, selected: Boolean, onClick: () -> Unit, vsBot: (@Composable () -> Unit)? = null) {
     val description = stringResource(Res.string.docket_puzzle_cd, case.title)
     val solvedWord = stringResource(Res.string.docket_status_solved)
     val unsolvedWord = stringResource(Res.string.docket_status_open)
@@ -499,9 +593,10 @@ private fun PuzzleCard(case: DocketCaseUi, selected: Boolean, onClick: () -> Uni
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(case.title, style = CounterproofTypography.titleCard, color = CounterproofColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ModeBadge(case.claim)
-            Text(case.familyLabel, style = CounterproofTypography.uiBody, color = CounterproofColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(case.familyLabel, style = CounterproofTypography.uiBody, color = CounterproofColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            vsBot?.invoke()
         }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth().heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -590,7 +685,9 @@ private fun PreviewPane(
             modifier = Modifier.fillMaxWidth(),
             height = 46.dp,
         )
-        if (case.claim != ClaimKind.ARBITRATE) RaceSection(case.id, onStartBotRace)
+        if (case.supportsBotMatch) {
+            RaceSection(case.id, onStartBotRace, Modifier.padding(top = 8.dp).dividerTop().padding(top = 20.dp))
+        }
     }
 }
 
@@ -640,20 +737,20 @@ private fun CodeRow(index: Int, lane: DocketLaneUi, claim: ClaimKind, solved: Bo
     }
 }
 
-/** `Match vs Bot`: the four local bots as a 2×2 grid of pills and a tonal `Play <bot>` (turn-based). */
+/**
+ * `Match vs Bot`: the four local bots as a grid of pills ([columns] per row: two in the preview pane, one on a phone
+ * card) and a tonal `Play <bot>` (turn-based).
+ */
 @Composable
-private fun RaceSection(caseId: String, onStartBotRace: (caseId: String, proberId: String) -> Unit) {
+private fun RaceSection(caseId: String, onStartBotRace: (caseId: String, proberId: String) -> Unit, modifier: Modifier = Modifier, columns: Int = 2) {
     var selectedId by rememberSaveable { mutableStateOf(DEFAULT_RACE_PROBER) }
     val selected = RaceBots.all.firstOrNull { it.id == selectedId } ?: RaceBots.all[1]
-    Column(
-        Modifier.fillMaxWidth().padding(top = 8.dp).dividerTop().padding(top = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(stringResource(Res.string.menu_race), style = CounterproofTypography.uiLabel.copy(fontSize = 14.sp), color = CounterproofColors.textPrimary)
             Text(stringResource(Res.string.docket_race_hint), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
         }
-        RaceBots.all.chunked(2).forEach { row ->
+        RaceBots.all.chunked(columns.coerceAtLeast(1)).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { bot -> BotPill(bot, bot.id == selected.id, Modifier.weight(1f)) { selectedId = bot.id } }
             }
@@ -664,6 +761,50 @@ private fun RaceSection(caseId: String, onStartBotRace: (caseId: String, proberI
             modifier = Modifier.fillMaxWidth(),
             height = 44.dp,
         )
+    }
+}
+
+/**
+ * The phone and tablet bot picker unfolded under a card by its `vs Bot` pill: the same four bots and `Play <bot>` as the
+ * Desktop preview pane, on a quiet surface card.
+ */
+@Composable
+private fun BotMatchPicker(caseId: String, columns: Int, onStartBotRace: (caseId: String, proberId: String) -> Unit) {
+    val shape = RoundedCornerShape(CounterproofTokens.CardRadius)
+    RaceSection(
+        caseId,
+        onStartBotRace,
+        Modifier
+            .clip(shape)
+            .background(CounterproofColors.bgSurface)
+            .border(1.dp, CounterproofColors.borderSubtle, shape)
+            .testTag(DocketTags.BOT_PICKER)
+            .padding(14.dp),
+        columns = columns,
+    )
+}
+
+/** A compact tonal `vs Bot` pill on a card: unfolds (or folds, while [open]) the bot picker under it. */
+@Composable
+private fun VsBotPill(case: DocketCaseUi, open: Boolean, onClick: () -> Unit) {
+    val description = stringResource(Res.string.docket_vs_bot_cd, case.title)
+    val openState = stringResource(if (open) Res.string.docket_vs_bot_open else Res.string.docket_vs_bot_closed)
+    Box(
+        Modifier
+            .heightIn(min = 28.dp)
+            .clip(CircleShape)
+            .background(if (open) CounterproofColors.bgHover else CounterproofColors.bgElevated)
+            .then(if (open) Modifier.border(CounterproofTokens.SelectionRing, CounterproofColors.buggyAccent, CircleShape) else Modifier)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics {
+                contentDescription = description
+                stateDescription = openState
+            }
+            .testTag(DocketTags.vsBot(case.id))
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(stringResource(Res.string.docket_vs_bot), style = CounterproofTypography.uiLabel, color = CounterproofColors.textPrimary, maxLines = 1)
     }
 }
 

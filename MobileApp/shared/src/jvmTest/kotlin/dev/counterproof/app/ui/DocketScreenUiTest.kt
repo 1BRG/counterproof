@@ -1,26 +1,41 @@
 package dev.counterproof.app.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.screens.docket.ClaimFilter
 import dev.counterproof.app.presentation.screens.docket.DocketPreviewData
 import dev.counterproof.app.presentation.screens.docket.DocketScreen
 import dev.counterproof.app.presentation.screens.docket.DocketSort
+import dev.counterproof.app.presentation.screens.docket.DocketTags
 import dev.counterproof.app.presentation.screens.docket.DocketUiEvent
 import dev.counterproof.app.presentation.screens.docket.DocketUiState
 import dev.counterproof.app.presentation.screens.docket.StatusFilter
@@ -34,14 +49,35 @@ import kotlin.test.assertTrue
 class DocketScreenUiTest {
     private val races = mutableListOf<Pair<String, String>>()
 
-    private fun ComposeUiTest.docket(state: DocketUiState = DocketPreviewData.docket, windowClass: AppWindowClass = AppWindowClass.Compact): MutableList<DocketUiEvent> {
+    private fun ComposeUiTest.docket(state: DocketUiState = DocketPreviewData.docket, windowClass: AppWindowClass = AppWindowClass.Compact, phone: Boolean = false): MutableList<DocketUiEvent> {
         val events = mutableListOf<DocketUiEvent>()
         setContent {
             CounterproofPreviewTheme {
-                DocketScreen(uiState = state, onUiEvent = { events += it }, windowClass = windowClass, onStartBotRace = { c, p -> races += c to p })
+                val screen = @Composable {
+                    DocketScreen(uiState = state, onUiEvent = { events += it }, windowClass = windowClass, onStartBotRace = { c, p -> races += c to p })
+                }
+                if (phone) Box(Modifier.size(360.dp, 640.dp)) { screen() } else screen()
             }
         }
         return events
+    }
+
+    /**
+     * The single-line text under this (unmerged) node shows in full: one line, no ellipsis, nothing past the line end,
+     * and its node at least as wide as the text's intrinsic width.
+     */
+    private fun SemanticsNodeInteraction.assertTextNotClipped(): SemanticsNodeInteraction {
+        val node = fetchSemanticsNode()
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        val layout = layouts.single()
+        val text = layout.layoutInput.text.text
+        val needed = layout.multiParagraph.intrinsics.maxIntrinsicWidth
+        assertTrue(
+            layout.lineCount == 1 && !layout.isLineEllipsized(0) && layout.getLineEnd(0) == text.length && node.size.width + 0.5f >= needed,
+            "\"$text\" is clipped: node ${node.size.width} px for $needed px of text, ${layout.lineCount} line(s)",
+        )
+        return this
     }
 
     private fun state(value: String) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, value)
@@ -164,5 +200,72 @@ class DocketScreenUiTest {
         onNodeWithText("Clear").assertExists()
         onNodeWithText("Clear filters").performClick()
         assertEquals(listOf<DocketUiEvent>(DocketUiEvent.ClearFilters), events)
+    }
+
+    @Test
+    fun `a 360 dp phone card offers vs Bot, unfolds the four bots and starts the picked match`() = runComposeUiTest {
+        val events = docket(phone = true)
+
+        val pill = onNodeWithTag(DocketTags.vsBot("mean-empty")).performScrollTo().assertIsDisplayed()
+        val pillBounds = pill.getBoundsInRoot()
+        assertTrue(pillBounds.left >= 0.dp && pillBounds.right <= 360.dp, "the vs Bot pill at $pillBounds leaves the 360 dp phone")
+        onNode(hasText("vs Bot") and hasAnyAncestor(hasTestTag(DocketTags.vsBot("mean-empty"))), useUnmergedTree = true).assertTextNotClipped()
+        onNodeWithTag(DocketTags.BOT_PICKER).assertDoesNotExist()
+
+        pill.performClick()
+        waitForIdle()
+        onNodeWithTag(DocketTags.BOT_PICKER).performScrollTo().assertIsDisplayed()
+        onNodeWithText("Match vs Bot").assertExists()
+        for (bot in listOf("Scatter · 800", "Edgewalker · 1150", "Saboteur · 1300", "Gradient · 1500")) {
+            onNodeWithText(bot).performScrollTo().assertIsDisplayed()
+            onNode(hasText(bot) and hasAnyAncestor(hasTestTag(DocketTags.BOT_PICKER)), useUnmergedTree = true).assertTextNotClipped()
+        }
+        onNodeWithText("Saboteur · 1300").performScrollTo().performClick()
+        onNodeWithText("Play Saboteur").performScrollTo().performClick()
+        waitForIdle()
+
+        assertEquals(listOf("mean-empty" to "saboteur"), races)
+        assertTrue(events.isEmpty(), "a bot match never opens the puzzle: $events")
+        onNodeWithTag(DocketTags.BOT_PICKER).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the daily card has its own vs Bot, a second tap folds the picker, and a card tap still opens the puzzle`() = runComposeUiTest {
+        val events = docket(phone = true)
+
+        onNodeWithTag(DocketTags.vsBot("longest-run")).assertIsDisplayed().performClick()
+        waitForIdle()
+        onNodeWithTag(DocketTags.BOT_PICKER).performScrollTo().assertIsDisplayed()
+        onNodeWithText("Play Edgewalker").performScrollTo().performClick()
+        assertEquals(listOf("longest-run" to "edgewalker"), races)
+
+        onNodeWithTag(DocketTags.vsBot("max-zero-seed")).performScrollTo().performClick()
+        waitForIdle()
+        onNodeWithTag(DocketTags.BOT_PICKER).assertExists()
+        onNodeWithTag(DocketTags.vsBot("max-zero-seed")).performClick()
+        waitForIdle()
+        onNodeWithTag(DocketTags.BOT_PICKER).assertDoesNotExist()
+
+        onNodeWithContentDescription("Puzzle Maximum of an array").performScrollTo().performClick()
+        assertEquals(listOf<DocketUiEvent>(DocketUiEvent.CaseOpened("max-zero-seed")), events)
+    }
+
+    @Test
+    fun `vs Bot follows the preview pane's eligibility and stays off expanded`() = runComposeUiTest {
+        val docket = DocketPreviewData.docket
+        val cases = docket.cases.map { if (it.id == "coins-greedy") it.copy(claim = ClaimKind.ARBITRATE) else it }
+        var windowClass by mutableStateOf(AppWindowClass.Medium)
+        setContent {
+            CounterproofPreviewTheme {
+                DocketScreen(uiState = docket.copy(cases = cases), onUiEvent = {}, windowClass = windowClass, onStartBotRace = { c, p -> races += c to p })
+            }
+        }
+        onNodeWithTag(DocketTags.vsBot("sum-int")).performScrollTo().assertIsDisplayed()
+        onNodeWithContentDescription("Puzzle Fewest coins").performScrollTo()
+        onNodeWithTag(DocketTags.vsBot("coins-greedy")).assertDoesNotExist()
+
+        windowClass = AppWindowClass.Expanded
+        waitForIdle()
+        assertTrue(onAllNodesWithText("vs Bot").fetchSemanticsNodes().isEmpty(), "Expanded keeps the bot match in the preview pane")
     }
 }

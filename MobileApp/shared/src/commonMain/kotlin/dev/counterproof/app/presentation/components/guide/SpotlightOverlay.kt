@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -131,6 +132,15 @@ fun TourHost(
 ) {
     val state = controller.state
     if (!state.active) return
+    // An off-screen target (below the fold of a scrolled screen, or a lazy item not composed yet) scrolls into view
+    // first, so the cutout lands on it instead of the card centering itself. A frame passes first, so a screen the tour
+    // just switched to has composed its anchors.
+    val anchor = state.step.anchor
+    LaunchedEffect(state.active, state.kind, state.index) {
+        if (anchor == null) return@LaunchedEffect
+        withFrameNanos { }
+        registry.reveal(anchor)
+    }
     val sound = LocalStudioSound.current
     SpotlightOverlay(
         state = state,

@@ -54,8 +54,6 @@ import dev.counterproof.app.presentation.screens.settings.SettingsScreen
 import dev.counterproof.app.presentation.screens.settings.SettingsViewModel
 import dev.counterproof.app.presentation.screens.telemetry.LocalModalSheetGate
 import dev.counterproof.app.presentation.screens.telemetry.ModalSheetGate
-import dev.counterproof.app.presentation.screens.telemetry.TelemetryConsentHost
-import dev.counterproof.app.presentation.screens.telemetry.TelemetryConsentViewModel
 import dev.counterproof.app.presentation.screens.telemetry.TelemetryScreen
 import dev.counterproof.app.presentation.screens.telemetry.TelemetryViewModel
 import dev.counterproof.app.presentation.screens.tunnel.TunnelScreen
@@ -138,10 +136,7 @@ fun AppNavigation(
         }
     }
 
-    // The one-time telemetry consent sheet: only over a top-level screen, never on top of the Bench's Debrief sheet or
-    // the How It Works guide ([sheetGate] is the app root's when it draws the guide).
-    val consent = koinViewModel<TelemetryConsentViewModel>()
-
+    // Telemetry is strictly opt-in from AI Lab → Diagnostics & Telemetry: no consent sheet ever pops up by itself.
     val guideActions = LocalGuideActions.current
 
     CompositionLocalProvider(LocalNavigator provides navigator, LocalModalSheetGate provides sheetGate) {
@@ -165,10 +160,6 @@ fun AppNavigation(
                     onBack = { navigator.goBack() },
                 )
             }
-            TelemetryConsentHost(
-                viewModel = consent,
-                allowed = navigationState.currentBackstack.lastOrNull() is TopLevelScreenRoute && !sheetGate.isBlocked,
-            )
         }
     }
 }

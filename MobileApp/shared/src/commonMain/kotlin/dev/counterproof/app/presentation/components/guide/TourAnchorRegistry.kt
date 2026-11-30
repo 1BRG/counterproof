@@ -1,10 +1,16 @@
 package dev.counterproof.app.presentation.components.guide
 
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -14,6 +20,9 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.toSize
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The places the guided tour can spotlight. Each is attached once, with [tourAnchor], on the surface it names. */
 enum class TourAnchorId {
@@ -195,12 +204,18 @@ enum class TourAnchorId {
  * Every write comes from a layout callback and stores only a changed value, so nothing reads or writes these maps per
  * frame while the tour is closed. Each entry remembers its owner: a screen leaving composition removes only its own
  * anchor, never one an incoming screen registered for the same id.
+ *
+ * The registry can also [reveal] an anchor that sits below the fold: every [tourAnchor] registers a
+ * [BringIntoViewRequester] (which scrolls any `verticalScroll` parent), and a lazy list whose off-screen items are not
+ * composed yet registers a scroller ([registerScroller]) that scrolls the owning item into composition first.
  */
 @Stable
 class TourAnchorRegistry {
     private val bounds: SnapshotStateMap<TourAnchorId, Rect> = mutableStateMapOf()
     private val fullBounds: SnapshotStateMap<TourAnchorId, Rect> = mutableStateMapOf()
     private val owners = mutableMapOf<TourAnchorId, Any>()
+    private val requesters: SnapshotStateMap<TourAnchorId, OwnedRequester> = mutableStateMapOf()
+    private val scrollers = mutableMapOf<Any, suspend (TourAnchorId) -> Boolean>()
 
     /** The clipped bounds of [id] in root coordinates, or null while nothing on screen carries it. */
     operator fun get(id: TourAnchorId): Rect? = bounds[id]
@@ -214,14 +229,60 @@ class TourAnchorRegistry {
         if (fullBounds[id] != full) fullBounds[id] = full
     }
 
-    /** Removes [id]; with an [owner], only when that owner still holds it. */
+    /** Removes [id] (its bounds and its requester); with an [owner], only what that owner still holds. */
     fun unregister(id: TourAnchorId, owner: Any? = null) {
+        if (owner == null || requesters[id]?.owner === owner) requesters.remove(id)
         if (owner != null && owners[id] !== owner) return
         owners.remove(id)
         bounds.remove(id)
         fullBounds.remove(id)
     }
+
+    /** Lets [reveal] scroll [id] into view through [requester] while [owner] holds it. */
+    fun registerRequester(id: TourAnchorId, requester: BringIntoViewRequester, owner: Any) {
+        requesters[id] = OwnedRequester(owner, requester)
+    }
+
+    /** Whether a composed element carrying [id] can be brought into view. */
+    fun hasRequester(id: TourAnchorId): Boolean = requesters[id] != null
+
+    /**
+     * Registers [scrollTo] for [owner] (a lazy list): given an anchor, it scrolls the item that carries it into
+     * composition and returns true, or returns false when the anchor is not one of its own.
+     */
+    fun registerScroller(owner: Any, scrollTo: suspend (TourAnchorId) -> Boolean) {
+        scrollers[owner] = scrollTo
+    }
+
+    fun unregisterScroller(owner: Any) {
+        scrollers.remove(owner)
+    }
+
+    /**
+     * Scrolls [id] into view: the registered scrollers run first (the first that owns [id] scrolls its lazy item into
+     * composition), then the anchor's own requester brings it fully into view inside every scrolling parent. Waits up to
+     * [settleMillis] for a requester that has not been composed yet (a screen the tour just switched to). Returns
+     * whether anything could act on [id].
+     */
+    suspend fun reveal(id: TourAnchorId, settleMillis: Long = REVEAL_SETTLE_MS): Boolean {
+        var scrolled = false
+        for (scrollTo in scrollers.values.toList()) {
+            if (scrollTo(id)) {
+                scrolled = true
+                break
+            }
+        }
+        val requester = requesters[id]?.requester
+            ?: withTimeoutOrNull(settleMillis) { snapshotFlow { requesters[id]?.requester }.filterNotNull().first() }
+        requester?.bringIntoView()
+        return scrolled || requester != null
+    }
+
+    private class OwnedRequester(val owner: Any, val requester: BringIntoViewRequester)
 }
+
+/** How long [TourAnchorRegistry.reveal] waits for an anchor's screen to compose it. */
+const val REVEAL_SETTLE_MS = 1_500L
 
 /** The app root's [TourAnchorRegistry]; null outside it (previews and screen tests), where [tourAnchor] does nothing. */
 val LocalTourRegistry = staticCompositionLocalOf<TourAnchorRegistry?> { null }
@@ -229,14 +290,36 @@ val LocalTourRegistry = staticCompositionLocalOf<TourAnchorRegistry?> { null }
 /** Whether the guided tour is running: screens close their own popovers and leave keyboard focus to the tour. */
 val LocalTourActive = compositionLocalOf { false }
 
-/** Records this element's bounds as [id] for the guided tour while it is composed. A no-op without a registry. */
+/**
+ * Records this element's bounds as [id] for the guided tour while it is composed, and registers a
+ * [BringIntoViewRequester] so the tour can scroll it into view inside any scrolling parent. A no-op without a registry.
+ */
 fun Modifier.tourAnchor(id: TourAnchorId): Modifier = composed {
     val registry = LocalTourRegistry.current ?: return@composed Modifier
     val owner = remember { Any() }
-    DisposableEffect(registry, id) { onDispose { registry.unregister(id, owner) } }
-    Modifier.onGloballyPositioned { coordinates ->
+    val requester = remember { BringIntoViewRequester() }
+    DisposableEffect(registry, id) {
+        registry.registerRequester(id, requester, owner)
+        onDispose { registry.unregister(id, owner) }
+    }
+    Modifier.bringIntoViewRequester(requester).onGloballyPositioned { coordinates ->
         val full = Rect(coordinates.positionInRoot(), coordinates.size.toSize())
         registry.register(id, coordinates.boundsInRoot(), full, owner)
+    }
+}
+
+/**
+ * Registers [scrollTo] with the root's [TourAnchorRegistry] while this composable is in composition (a lazy-list
+ * screen whose below-the-fold anchors are not composed until scrolled to). A no-op without a registry.
+ */
+@Composable
+fun TourScroller(scrollTo: suspend (TourAnchorId) -> Boolean) {
+    val registry = LocalTourRegistry.current ?: return
+    val latest by rememberUpdatedState(scrollTo)
+    DisposableEffect(registry) {
+        val owner = Any()
+        registry.registerScroller(owner) { id -> latest(id) }
+        onDispose { registry.unregisterScroller(owner) }
     }
 }
 

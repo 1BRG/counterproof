@@ -56,6 +56,9 @@ data class DocketCaseUi(
     val isDaily: Boolean = false,
 ) {
     val claimLabel: String get() = claimLabel(claim)
+
+    /** Whether a Match vs Bot can be played on it: every mode but Compare & Vote. */
+    val supportsBotMatch: Boolean get() = claim != ClaimKind.ARBITRATE
 }
 
 /** A lane of the previewed case; a [sealed] lane hides its source on the Bench. */

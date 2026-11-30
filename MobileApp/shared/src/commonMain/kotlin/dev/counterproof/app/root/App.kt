@@ -109,13 +109,14 @@ private fun AppScaffold(autoStartTour: Boolean) {
         }
     }
     // The guide and the guided tour sit above every screen (below the launch overlay) and hold the nav host's sheet
-    // gate while shown, so the telemetry consent sheet never stacks on them.
+    // gate while shown, so no screen's own sheet stacks on them. The guide reads the anchor registry to open on the
+    // Solve panel that is on screen.
     val settingsRepository = koinInject<SettingsRepository>()
     val settings by settingsRepository.settings.collectAsState()
     val scope = rememberCoroutineScope()
-    val guide = remember { GuideController() }
-    val sheetGate = remember { ModalSheetGate() }
     val tourRegistry = remember { TourAnchorRegistry() }
+    val guide = remember(tourRegistry) { GuideController(tourRegistry) }
+    val sheetGate = remember { ModalSheetGate() }
     val tour = remember(settingsRepository) {
         TourController(onCompleted = { scope.launch { settingsRepository.update { it.copy(tourSeen = true) } } })
     }
@@ -167,8 +168,8 @@ private fun AppScaffold(autoStartTour: Boolean) {
 }
 
 /**
- * The open How It Works guide, on the page the [guide] opened it on (the root holds the telemetry consent sheet back
- * while it is shown). A sub-page's tour button shows only while [tourRegistry] or the route says its screen is up.
+ * The open How It Works guide, on the page the [guide] opened it on. A sub-page's tour button shows only while
+ * [tourRegistry] or the route says its screen is up.
  */
 @Composable
 private fun GuideHost(guide: GuideController, actions: GuideActions, windowClass: AppWindowClass, tourRegistry: TourAnchorRegistry) {

@@ -133,6 +133,8 @@ import dev.counterproof.app.presentation.components.bench.gradeLabel
 import dev.counterproof.app.presentation.components.builder.ARRAY_BARS_CONTROLS
 import dev.counterproof.app.presentation.components.builder.BrushStrip
 import dev.counterproof.app.presentation.components.builder.StructureBuilder
+import dev.counterproof.app.presentation.components.guide.GuidePage
+import dev.counterproof.app.presentation.components.guide.PageGuideButton
 import dev.counterproof.app.presentation.components.guide.TourAnchorId
 import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.replay.TraceAction
@@ -146,6 +148,7 @@ import dev.counterproof.app.presentation.components.studio.LineagePairStrip
 import dev.counterproof.app.presentation.components.studio.LineagePairUi
 import dev.counterproof.app.presentation.components.studio.OutputPill
 import dev.counterproof.app.presentation.components.studio.OutputSide
+import dev.counterproof.app.presentation.components.studio.Overline
 import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
 import dev.counterproof.app.presentation.components.studio.SyntaxCodeCard
 import dev.counterproof.app.presentation.components.studio.TonalPillButton
@@ -154,6 +157,7 @@ import dev.counterproof.app.presentation.components.studio.horizontalScrollFade
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.theme.CounterproofTokens
 import dev.counterproof.app.presentation.theme.CounterproofTypography
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
@@ -831,6 +835,8 @@ internal fun TraceDrawer(
             if (showProof) DrawerTab(stringResource(Res.string.drawer_proof), selected = open && tab == InspectorTab.Capsule) { select(InspectorTab.Capsule) }
             Spacer(Modifier.width(4.dp))
             OutputsRow(state, Modifier.weight(1f))
+            // Open, the drawer's `?` explains the tab it shows (Trace, Results or Proof Card) in one tap.
+            if (open) PageGuideButton(drawerGuidePage(tab))
             TonalPillButton(
                 stringResource(if (open) Res.string.drawer_collapse else Res.string.drawer_expand),
                 onClick = onToggle,
@@ -848,6 +854,13 @@ internal fun TraceDrawer(
             }
         }
     }
+}
+
+/** The guide page that explains the drawer's [tab]. */
+internal fun drawerGuidePage(tab: InspectorTab): GuidePage = when (tab) {
+    InspectorTab.Debrief -> GuidePage.Results
+    InspectorTab.Capsule -> GuidePage.ProofCard
+    else -> GuidePage.Trace
 }
 
 internal val DRAWER_BAR = 44.dp
@@ -1094,9 +1107,13 @@ internal fun SidePanel(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, s
     val case = state.case ?: return
     Box(modifier.background(CounterproofColors.bgRail)) {
         when {
-            state.isArbitrate && slots.rulings != null -> key(case.id) { slots.rulings.invoke(case.id) }
+            state.isArbitrate && slots.rulings != null -> EmbeddedPanel(Res.string.side_panel_votes, GuidePage.CompareVote) {
+                key(case.id) { slots.rulings.invoke(case.id) }
+            }
 
-            state.isStress && slots.tunnel != null -> key("tunnel:${case.id}") { slots.tunnel.invoke(case.id) }
+            state.isStress && slots.tunnel != null -> EmbeddedPanel(Res.string.side_panel_benchmark, GuidePage.StressTest) {
+                key("tunnel:${case.id}") { slots.tunnel.invoke(case.id) }
+            }
 
             else -> Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
@@ -1116,6 +1133,21 @@ internal fun SidePanel(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, s
                 )
             }
         }
+    }
+}
+
+/**
+ * A live panel embedded in the Solve side panel: a slim overline header naming it, with its own `?` that opens the
+ * guide straight on [page] (the pushed screen carries its `?` in its own top bar instead), over the panel itself.
+ */
+@Composable
+private fun EmbeddedPanel(title: StringResource, page: GuidePage, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Overline(stringResource(title), Modifier.weight(1f))
+            PageGuideButton(page)
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) { content() }
     }
 }
 

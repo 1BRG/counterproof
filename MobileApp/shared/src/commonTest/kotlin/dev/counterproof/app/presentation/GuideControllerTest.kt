@@ -25,6 +25,7 @@ import dev.counterproof.app.presentation.navigation.ScreenRoute
 import dev.counterproof.app.presentation.navigation.SettingsScreenRoute
 import dev.counterproof.app.presentation.navigation.TelemetryScreenRoute
 import dev.counterproof.app.presentation.navigation.TunnelScreenRoute
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -214,5 +215,73 @@ class GuideControllerTest {
 
         assertFalse(guide.isOpen)
         assertEquals(GuidePage.Overview, guide.activePage)
+    }
+    // ── A plain open on Solve lands on the embedded panel on screen ──
+
+    private val anywhere = Rect(0f, 0f, 120f, 48f)
+
+    @Test
+    fun `a plain open on Solve opens compare and vote while its side panel is on screen, and Solve otherwise`() {
+        val registry = TourAnchorRegistry()
+        val guide = GuideController(registry)
+        guide.updateRoute(BenchScreenRoute)
+
+        guide.open()
+        assertEquals(GuidePage.Solve, guide.activePage, "no embedded panel: the Solve page")
+
+        registry.register(TourAnchorId.RulingsFuzzBar, anywhere)
+        guide.close()
+        guide.open()
+        assertEquals(GuidePage.CompareVote, guide.activePage)
+
+        // An explicit page always wins.
+        guide.open(GuidePage.Overview)
+        assertEquals(GuidePage.Overview, guide.activePage)
+
+        registry.unregister(TourAnchorId.RulingsFuzzBar)
+        guide.open()
+        assertEquals(GuidePage.Solve, guide.activePage)
+    }
+
+    @Test
+    fun `each embedded panel maps to its own page, and only on Solve`() {
+        val cases = listOf(
+            TourAnchorId.TunnelFamilies to GuidePage.StressTest,
+            TourAnchorId.DebriefRating to GuidePage.Results,
+            TourAnchorId.CapsuleCard to GuidePage.ProofCard,
+            TourAnchorId.ReplayLanes to GuidePage.Trace,
+        )
+        for ((anchor, page) in cases) {
+            val registry = TourAnchorRegistry()
+            registry.register(anchor, anywhere)
+            assertEquals(page, GuideController.embeddedPage(BenchScreenRoute, registry), "$anchor")
+            assertEquals(null, GuideController.embeddedPage(LedgerScreenRoute, registry), "$anchor off Solve")
+            assertEquals(null, GuideController.embeddedPage(BenchScreenRoute, null))
+        }
+        // The always-present drawer bar is Solve's own anchor, not an embedded panel.
+        val registry = TourAnchorRegistry()
+        registry.register(TourAnchorId.TraceDrawer, anywhere)
+        assertEquals(null, GuideController.embeddedPage(BenchScreenRoute, registry))
+    }
+
+    // ── TourAnchorRegistry.reveal ──
+
+    @Test
+    fun `reveal runs the scroller that owns the anchor and stops after an unregister`() = runTest {
+        val registry = TourAnchorRegistry()
+        val asked = mutableListOf<TourAnchorId>()
+        val owner = Any()
+        registry.registerScroller(owner) { id ->
+            asked += id
+            id == TourAnchorId.LedgerProofs
+        }
+
+        assertTrue(registry.reveal(TourAnchorId.LedgerProofs, settleMillis = 0))
+        assertFalse(registry.reveal(TourAnchorId.LabReplays, settleMillis = 0), "no scroller owns it and nothing carries it")
+        assertEquals(listOf(TourAnchorId.LedgerProofs, TourAnchorId.LabReplays), asked)
+
+        registry.unregisterScroller(owner)
+        assertFalse(registry.reveal(TourAnchorId.LedgerProofs, settleMillis = 0))
+        assertEquals(2, asked.size, "an unregistered scroller is never asked again")
     }
 }

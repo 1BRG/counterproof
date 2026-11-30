@@ -153,10 +153,11 @@ enum class GuidePage(val tab: GuideTab, val defaultTourKind: TourKind) {
 /**
  * Whether the How It Works guide is open, and on which [activePage] (and so [activeTab]). Owned by the app root, which
  * draws the [GuideSheet] over everything; the nav host reports the screen on top through [updateRoute], so a plain
- * [open] lands on the page that explains it.
+ * [open] lands on the page that explains it. On Solve, [registry] tells which embedded panel (Compare & Vote, Stress
+ * Test, Results, Proof Card or the open Trace drawer) is on screen, so a plain [open] lands on that panel's page.
  */
 @Stable
-class GuideController {
+class GuideController(private val registry: TourAnchorRegistry? = null) {
     var isOpen: Boolean by mutableStateOf(false)
         private set
 
@@ -173,9 +174,12 @@ class GuideController {
         currentRoute = route
     }
 
-    /** Opens the guide on [page], or on the current screen's page when [page] is null. */
+    /**
+     * Opens the guide on [page], or, when [page] is null, on the current screen's page: on Solve, the page of the
+     * embedded panel whose anchors are on screen ([embeddedPage]), else Solve itself.
+     */
     fun open(page: GuidePage? = null) {
-        activePage = page ?: GuidePage.forRoute(currentRoute)
+        activePage = page ?: embeddedPage(currentRoute, registry) ?: GuidePage.forRoute(currentRoute)
         isOpen = true
     }
 
@@ -190,6 +194,26 @@ class GuideController {
 
     fun close() {
         isOpen = false
+    }
+
+    companion object {
+        /** The Solve sub-pages the Bench embeds as panels, in the order a plain open checks them. */
+        val EMBEDDED_PAGES: List<GuidePage> = listOf(
+            GuidePage.CompareVote,
+            GuidePage.StressTest,
+            GuidePage.Results,
+            GuidePage.ProofCard,
+            GuidePage.Trace,
+        )
+
+        /**
+         * The page of the Bench panel on screen: on [BenchScreenRoute], the first of [EMBEDDED_PAGES] with one of its
+         * [GuidePage.primaryAnchors] registered in [registry]; null elsewhere or with none showing.
+         */
+        fun embeddedPage(route: ScreenRoute?, registry: TourAnchorRegistry?): GuidePage? {
+            if (route != BenchScreenRoute || registry == null) return null
+            return EMBEDDED_PAGES.firstOrNull { page -> page.primaryAnchors.any { registry[it] != null } }
+        }
     }
 }
 
