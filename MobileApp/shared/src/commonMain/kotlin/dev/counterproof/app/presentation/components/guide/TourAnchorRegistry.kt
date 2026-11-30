@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.toSize
 
 /** The places the guided tour can spotlight. Each is attached once, with [tourAnchor], on the surface it names. */
 enum class TourAnchorId {
-    /** The Bench input stage (the structure builder). */
+    /** The Bench input stage (the structure builder) together with its presets row. */
     InputStage,
 
     /** The Bench closeness strip (the signal that climbs as a run nears a split). */
@@ -31,6 +31,30 @@ enum class TourAnchorId {
 
     /** The Bench top-bar Hint, `⌘K` and `⋯` cluster. */
     TopBarTools,
+
+    /** The Bench spec and code column. */
+    SpecAndCode,
+
+    /** The Bench Trace drawer bar (Trace, Results and Proof tabs, the outputs and the toggle). */
+    TraceDrawer,
+
+    /** The Puzzles Daily Puzzle card. */
+    DocketDaily,
+
+    /** The Puzzles preview pane (the selected puzzle, with Solve and the bot match). */
+    DocketPreview,
+
+    /** The Progress current rating and its history chart. */
+    LedgerRating,
+
+    /** The Progress Proof Cards section. */
+    LedgerProofs,
+
+    /** The AI Lab Bug Hunter and Puzzle Creator cards. */
+    LabAgents,
+
+    /** The AI Lab bundled runs shelf. */
+    LabReplays,
 }
 
 /**

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -67,6 +68,11 @@ import dev.counterproof.app.generated.resources.guide_ai_explainer
 import dev.counterproof.app.generated.resources.guide_ai_explainer_body
 import dev.counterproof.app.generated.resources.guide_ai_overline
 import dev.counterproof.app.generated.resources.guide_ai_providers
+import dev.counterproof.app.generated.resources.guide_chapter_ai
+import dev.counterproof.app.generated.resources.guide_chapter_progress
+import dev.counterproof.app.generated.resources.guide_chapter_puzzles
+import dev.counterproof.app.generated.resources.guide_chapter_solve
+import dev.counterproof.app.generated.resources.guide_chapters_label
 import dev.counterproof.app.generated.resources.guide_close
 import dev.counterproof.app.generated.resources.guide_footer
 import dev.counterproof.app.generated.resources.guide_loop_build
@@ -108,6 +114,7 @@ import dev.counterproof.app.generated.resources.guide_trace_slice
 import dev.counterproof.app.generated.resources.guide_trace_slice_body
 import dev.counterproof.app.presentation.components.studio.Overline
 import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
+import dev.counterproof.app.presentation.components.studio.TonalPillButton
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import dev.counterproof.app.presentation.theme.CounterproofTypography
@@ -127,6 +134,10 @@ object GuideTags {
     const val AI = "guide_ai"
     const val SHORTCUTS = "guide_shortcuts"
     const val FOOTER = "guide_footer"
+    const val CHAPTERS = "guide_chapters"
+
+    /** The chapter pill that starts the [kind] mini-tour. */
+    fun chapter(kind: TourKind): String = "guide_chapter_${kind.name}"
 }
 
 /**
@@ -134,7 +145,8 @@ object GuideTags {
  * Medium and Expanded centre a `bgSurface` card at most 720 dp wide; Compact rises as a full-width sheet with rounded
  * top corners inside the safe area. One scrolling column: the header with a prominent Replay Guided Tour, the
  * Build → Probe → Prove loop, the four verification modes in their accents, the forensic trace, the AI Lab, the
- * Desktop shortcuts ([isDesktop] and not Compact only) and the version footer.
+ * Desktop shortcuts ([isDesktop] and not Compact only) and the version footer. Under Replay Guided Tour (the Quick
+ * Overview, [onReplayTour]) a row of chapter pills starts one tab's mini-tour through [onStartTour].
  *
  * The root takes focus on open, so Esc works at once on Desktop.
  */
@@ -146,6 +158,7 @@ fun GuideSheet(
     isDesktop: Boolean,
     versionInfo: String,
     modifier: Modifier = Modifier,
+    onStartTour: (TourKind) -> Unit = { onReplayTour() },
 ) {
     val compact = windowClass == AppWindowClass.Compact
     val focus = remember { FocusRequester() }
@@ -206,7 +219,7 @@ fun GuideSheet(
                     .padding(horizontal = if (compact) 18.dp else 28.dp, vertical = if (compact) 18.dp else 24.dp),
                 verticalArrangement = Arrangement.spacedBy(if (compact) 22.dp else 26.dp),
             ) {
-                Header(title, close, compact, onDismiss, onReplayTour)
+                Header(title, close, compact, onDismiss, onReplayTour, onStartTour)
                 CoreLoop(compact)
                 Modes(compact)
                 Trace()
@@ -226,7 +239,7 @@ fun GuideSheet(
 private val SCRIM = Color(0x99000000)
 
 @Composable
-private fun Header(title: String, close: String, compact: Boolean, onDismiss: () -> Unit, onReplayTour: () -> Unit) {
+private fun Header(title: String, close: String, compact: Boolean, onDismiss: () -> Unit, onReplayTour: () -> Unit, onStartTour: (TourKind) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -258,6 +271,27 @@ private fun Header(title: String, close: String, compact: Boolean, onDismiss: ()
             modifier = (if (compact) Modifier.fillMaxWidth() else Modifier).testTag(GuideTags.REPLAY_TOUR),
             height = 44.dp,
         )
+        ChapterPills(onStartTour)
+    }
+}
+
+/** The four one-tab mini-tours, `Or tour one tab: [Solve & Trace] [Puzzles & Bots] [Progress & Proofs] [AI Lab]`. */
+private val CHAPTERS: List<Pair<TourKind, StringResource>> = listOf(
+    TourKind.SolveTrace to Res.string.guide_chapter_solve,
+    TourKind.PuzzlesBots to Res.string.guide_chapter_puzzles,
+    TourKind.ProgressProofs to Res.string.guide_chapter_progress,
+    TourKind.AiLab to Res.string.guide_chapter_ai,
+)
+
+@Composable
+private fun ChapterPills(onStartTour: (TourKind) -> Unit) {
+    Column(Modifier.fillMaxWidth().testTag(GuideTags.CHAPTERS), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(Res.string.guide_chapters_label), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            CHAPTERS.forEach { (kind, label) ->
+                TonalPillButton(stringResource(label), onClick = { onStartTour(kind) }, modifier = Modifier.testTag(GuideTags.chapter(kind)), height = 36.dp)
+            }
+        }
     }
 }
 

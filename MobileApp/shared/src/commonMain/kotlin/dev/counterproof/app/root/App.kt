@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import dev.counterproof.app.data.repository.SettingsRepository
 import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.presentation.audio.AiStage
 import dev.counterproof.app.presentation.audio.LocalStudioSound
 import dev.counterproof.app.presentation.audio.NoOpStudioSound
 import dev.counterproof.app.presentation.audio.StudioSoundEngine
@@ -33,6 +34,7 @@ import dev.counterproof.app.presentation.components.guide.LocalTourRegistry
 import dev.counterproof.app.presentation.components.guide.TourAnchorRegistry
 import dev.counterproof.app.presentation.components.guide.TourController
 import dev.counterproof.app.presentation.components.guide.TourHost
+import dev.counterproof.app.presentation.components.guide.TourKind
 import dev.counterproof.app.presentation.navigation.AdaptiveRoot
 import dev.counterproof.app.presentation.navigation.AppNavigation
 import dev.counterproof.app.presentation.navigation.AppWindowClass
@@ -117,14 +119,19 @@ private fun AppScaffold(autoStartTour: Boolean) {
     val tour = remember(settingsRepository) {
         TourController(onCompleted = { scope.launch { settingsRepository.update { it.copy(tourSeen = true) } } })
     }
-    // Replay Guided Tour (the guide, Settings, the Solve ⋯ menu): close the guide and start from step 1.
-    val guideActions = remember(guide, tour) {
+    // Replay Guided Tour (the guide, Settings, the Solve ⋯ menu) and the guide's chapter pills: close the guide and
+    // start from step 1, with the AI Lab's quiet Plan note (the first-launch tour below starts silently).
+    val sound = LocalStudioSound.current
+    val guideActions = remember(guide, tour, sound) {
+        val startTour: (TourKind) -> Unit = { kind ->
+            guide.close()
+            sound.aiTelemetry(AiStage.Plan)
+            tour.start(isReplay = true, kind = kind)
+        }
         GuideActions(
             openGuide = guide::open,
-            replayTour = {
-                guide.close()
-                tour.start(isReplay = true)
-            },
+            replayTour = { startTour(TourKind.QuickOverview) },
+            startTour = startTour,
         )
     }
     val tourActive = tour.state.active
@@ -150,7 +157,7 @@ private fun AppScaffold(autoStartTour: Boolean) {
                 Box(Modifier.fillMaxSize()) {
                     AppNavigation(windowClass = windowClass, sheetGate = sheetGate, tour = tour)
                     if (guide.isOpen) GuideHost(guide, guideActions, windowClass)
-                    TourHost(tour, tourRegistry, windowClass, reduceMotion = settings?.reduceMotion == true)
+                    TourHost(tour, tourRegistry, windowClass, reduceMotion = settings?.reduceMotion == true, isDesktop = getPlatform() == Platform.Desktop)
                 }
             }
         }
@@ -165,6 +172,7 @@ private fun GuideHost(guide: GuideController, actions: GuideActions, windowClass
     GuideSheet(
         onDismiss = guide::close,
         onReplayTour = actions.replayTour,
+        onStartTour = actions.startTour,
         windowClass = windowClass,
         isDesktop = getPlatform() == Platform.Desktop,
         versionInfo = version,

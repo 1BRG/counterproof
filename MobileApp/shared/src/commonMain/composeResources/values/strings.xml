@@ -1050,28 +1050,73 @@
     <string name="tour_progress">Step %1$d of %2$d</string>
     <string name="tour_skip">Skip</string>
     <string name="tour_skip_tour">Skip tour</string>
-    <string name="tour_start">Start Tour (35s)</string>
+    <string name="tour_start">Start Tour (25s)</string>
     <string name="tour_next">Next</string>
     <string name="tour_back">Back</string>
     <string name="tour_finish">Finish</string>
     <string name="tour_keys">→ Next · ← Back · Esc Skip</string>
+    <!-- Quick overview (5 steps) -->
     <string name="tour_welcome_title">Welcome to Counterproof</string>
-    <string name="tour_welcome_body">Counterproof is a verification bench: shape an input, run every implementation on it in lockstep, and prove the smallest input where they disagree. This short tour shows where everything lives.</string>
-    <string name="tour_inputs_title">Craft Inputs Visually</string>
-    <string name="tour_inputs_body">Drag, tap and brush the input stage to shape arrays, intervals, graphs and numbers. No typing needed, and the presets jump straight to classic edge cases.</string>
+    <string name="tour_welcome_body">Break buggy code by crafting the smallest input where implementations disagree.</string>
+    <string name="tour_inputs_title">Shape Any Input</string>
+    <string name="tour_inputs_body">Drag or tap to build an input, or jump straight to edge cases with the presets below.</string>
     <string name="tour_closeness_title">Follow the Closeness Signal</string>
-    <string name="tour_closeness_body">Run your input and watch closeness climb as the implementations near a split. Once they disagree, shrink the input to the smallest counterexample and save the proof.</string>
-    <string name="tour_modes_title">Four Verification Modes</string>
-    <string name="tour_modes_body">The 42 bundled puzzles come in four modes: Find the Bug, Compare &amp; Vote, Stress Test and Version History. Filter by mode here, or start with the Daily Puzzle.</string>
-    <string name="tour_lab_title">AI Lab &amp; Verified Replays</string>
-    <string name="tour_lab_body">Bug Hunter hunts for failing inputs, Explainer walks a trace to its root cause, and Puzzle Creator turns a spec into competing implementations. Use the Contest Demo Server with no key, bring your own key, or replay bundled runs offline, hash-verified on your local Kite VM.</string>
-    <string name="tour_tools_title">Hints, Shortcuts &amp; Guide</string>
-    <string name="tour_tools_body">Stuck? Hint nudges you toward the next step, ⌘K opens quick actions on desktop, and ⋯ holds How It Works and Replay Tour whenever you want this again.</string>
-    <string name="tour_anchor_input">input stage</string>
+    <string name="tour_closeness_body">Every edit runs live in the Kite VM. Watch closeness warm up, then hit Run to split and auto-shrink.</string>
+    <string name="tour_modes_title">42 Puzzles, 4 Modes</string>
+    <string name="tour_modes_body">Filter across Find the Bug, Compare &amp; Vote, Stress Test, and Version History — or race a bot.</string>
+    <string name="tour_lab_title">AI Lab &amp; Deep Guides</string>
+    <string name="tour_lab_body">Run 3 Koog agents via the free Contest Demo Server or offline replays. Open Guide anytime for per-tab tours.</string>
+    <!-- Chapter: Solve & Trace (4 steps) -->
+    <string name="tour_solve_spec_title">Read Spec &amp; Code</string>
+    <string name="tour_solve_spec_body">The spec says what correct means. Below it, switch between the implementations to read each one.</string>
+    <string name="tour_solve_input_title">Build &amp; Preset</string>
+    <string name="tour_solve_input_body">Shape the input on the stage, or tap a preset to load a classic edge case in one move.</string>
+    <string name="tour_solve_run_title">Run, Split &amp; Auto-Shrink</string>
+    <string name="tour_solve_run_body">Run your input. Once the outputs split, Shrink cuts it down to the smallest input that still disagrees, ready to save as a proof.</string>
+    <string name="tour_solve_trace_title">Forensic Trace &amp; What-If</string>
+    <string name="tour_solve_trace_body">Open Trace to scrub every run step by step, land on the first divergence, and fork a What-If from any value.</string>
+    <string name="tour_solve_trace_desktop">Press ⌘J anytime to toggle Trace.</string>
+    <!-- Chapter: Puzzles & Bots (3 steps) -->
+    <string name="tour_puzzles_daily_title">Daily Puzzle</string>
+    <string name="tour_puzzles_daily_body">A fresh puzzle every day, with a par to beat. Start here for one quick win.</string>
+    <string name="tour_puzzles_modes_title">Four Verification Modes</string>
+    <string name="tour_puzzles_modes_body">Find the Bug, Compare &amp; Vote, Stress Test and Version History each ask a different question. Filter to one, or browse all 42.</string>
+    <string name="tour_puzzles_preview_title">Preview &amp; Match vs Bot</string>
+    <string name="tour_puzzles_preview_body">Pick a puzzle to preview its spec and code, then start it, or take turns against a local bot in Match vs Bot.</string>
+    <!-- Chapter: Progress & Proofs (3 steps) -->
+    <string name="tour_progress_rating_title">Glicko-2 Skill Rating</string>
+    <string name="tour_progress_rating_body">Every finished puzzle moves your rating and narrows its confidence band. It stays Provisional until the band is tight.</string>
+    <string name="tour_progress_proofs_title">Cross-Platform Proof Cards</string>
+    <string name="tour_progress_proofs_body">Each proof you save is a .cproof card that re-verifies by trace hash on Android and Desktop alike. Import one with + Import Proof.</string>
+    <string name="tour_progress_suites_title">Exported Test Suites</string>
+    <string name="tour_progress_suites_body">Compare &amp; Vote rulings export as a minimal kotlin.test suite. Every suite you save waits here under Saved test suites.</string>
+    <!-- Chapter: AI Lab (3 steps) -->
+    <string name="tour_ai_provider_title">Zero-Setup or Your Own Model</string>
+    <string name="tour_ai_provider_body">The Contest Demo Server works with no key. Or bring your own API key, or a local Ollama model on Desktop.</string>
+    <string name="tour_ai_agents_title">Three Koog Agents</string>
+    <string name="tour_ai_agents_body">Bug Hunter hunts for failing inputs, Puzzle Creator turns a spec into competing implementations, and Explainer walks a counterexample to its root cause.</string>
+    <string name="tour_ai_replays_title">Offline Verified Replays</string>
+    <string name="tour_ai_replays_body">Bundled runs replay with no network, each re-checked on your local Kite VM by trace hash.</string>
+    <!-- Spotlight names (accessibility) -->
+    <string name="tour_anchor_input">input stage and presets</string>
     <string name="tour_anchor_closeness">closeness signal</string>
     <string name="tour_anchor_modes">mode filters</string>
     <string name="tour_anchor_provider">AI provider status</string>
     <string name="tour_anchor_tools">Hint and menu buttons</string>
+    <string name="tour_anchor_spec_code">spec and code</string>
+    <string name="tour_anchor_trace">Trace drawer</string>
+    <string name="tour_anchor_daily">Daily Puzzle</string>
+    <string name="tour_anchor_preview">puzzle preview</string>
+    <string name="tour_anchor_rating">skill rating</string>
+    <string name="tour_anchor_proofs">Proof Cards</string>
+    <string name="tour_anchor_agents">Bug Hunter and Puzzle Creator</string>
+    <string name="tour_anchor_replays">bundled runs</string>
+    <!-- How It Works: chapter mini-tours -->
+    <string name="guide_chapters_label">Or tour one tab</string>
+    <string name="guide_chapter_solve">Solve &amp; Trace</string>
+    <string name="guide_chapter_puzzles">Puzzles &amp; Bots</string>
+    <string name="guide_chapter_progress">Progress &amp; Proofs</string>
+    <string name="guide_chapter_ai">AI Lab</string>
 
     <!-- Compare and Vote consensus -->
     <string name="rulings_not_started">Not started yet. Start the search to find where the options disagree.</string>

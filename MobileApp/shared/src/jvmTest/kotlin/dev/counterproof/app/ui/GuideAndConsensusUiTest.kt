@@ -23,6 +23,7 @@ import dev.counterproof.app.engine.fuzz.StopReason
 import dev.counterproof.app.presentation.components.distill.DISTILL_CONSENSUS_TAG
 import dev.counterproof.app.presentation.components.guide.GuideSheet
 import dev.counterproof.app.presentation.components.guide.GuideTags
+import dev.counterproof.app.presentation.components.guide.TourKind
 import dev.counterproof.app.presentation.components.rulings.GuardAlertUi
 import dev.counterproof.app.presentation.components.rulings.RULING_CONSENSUS_TAG
 import dev.counterproof.app.presentation.components.rulings.RulingsPreviewCards
@@ -45,6 +46,7 @@ class GuideAndConsensusUiTest {
     private class GuideCalls {
         var dismissed = 0
         var replays = 0
+        val chapters = mutableListOf<TourKind>()
     }
 
     private fun ComposeUiTest.guide(windowClass: AppWindowClass, isDesktop: Boolean): GuideCalls {
@@ -57,6 +59,7 @@ class GuideAndConsensusUiTest {
                     windowClass = windowClass,
                     isDesktop = isDesktop,
                     versionInfo = "9.9.9",
+                    onStartTour = { calls.chapters += it },
                 )
             }
         }
@@ -109,6 +112,30 @@ class GuideAndConsensusUiTest {
 
         assertEquals(1, calls.replays)
         assertEquals(2, calls.dismissed)
+    }
+
+    @Test
+    fun `the four chapter pills start their mini-tours`() = runComposeUiTest {
+        val calls = guide(AppWindowClass.Expanded, isDesktop = true)
+
+        onNodeWithTag(GuideTags.CHAPTERS).assertIsDisplayed()
+        for ((kind, label) in listOf(TourKind.SolveTrace to "Solve & Trace", TourKind.PuzzlesBots to "Puzzles & Bots", TourKind.ProgressProofs to "Progress & Proofs", TourKind.AiLab to "AI Lab")) {
+            onNodeWithTag(GuideTags.chapter(kind)).assertIsDisplayed().assert(hasText(label))
+        }
+        onNodeWithTag(GuideTags.chapter(TourKind.SolveTrace)).performClick()
+        waitForIdle()
+
+        assertEquals(listOf(TourKind.SolveTrace), calls.chapters)
+        assertEquals(0, calls.replays, "a chapter is not the Quick Overview")
+    }
+
+    @Test
+    fun `the phone guide shows the chapter pills too`() = runComposeUiTest {
+        guide(AppWindowClass.Compact, isDesktop = false)
+
+        for (kind in listOf(TourKind.SolveTrace, TourKind.PuzzlesBots, TourKind.ProgressProofs, TourKind.AiLab)) {
+            onNodeWithTag(GuideTags.chapter(kind)).performScrollTo().assertExists()
+        }
     }
 
     // ── Compare & Vote consensus ───────────────────────────────────────────────────────────────────────────────

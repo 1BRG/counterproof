@@ -90,6 +90,9 @@ import dev.counterproof.app.generated.resources.tour_spotlight
 import dev.counterproof.app.generated.resources.tour_spotlight_off
 import dev.counterproof.app.generated.resources.tour_spotlight_on
 import dev.counterproof.app.generated.resources.tour_start
+import dev.counterproof.app.presentation.audio.LaunchBeat
+import dev.counterproof.app.presentation.audio.LocalStudioSound
+import dev.counterproof.app.presentation.audio.PresetShape
 import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
 import dev.counterproof.app.presentation.components.studio.TonalPillButton
 import dev.counterproof.app.presentation.navigation.AppWindowClass
@@ -108,27 +111,51 @@ object TourTags {
     const val NEXT = "tour_next"
     const val BACK = "tour_back"
     const val SKIP = "tour_skip"
+    const val KEYS = "tour_keys"
+    const val DESKTOP_HINT = "tour_desktop_hint"
 }
 
-/** Draws the tour above the app while [controller] runs it; nothing at all otherwise. */
+/**
+ * Draws the tour above the app while [controller] runs it; nothing at all otherwise. Each move has a quiet tactile cue
+ * on [LocalStudioSound]: a fader detent that climbs with every Next and dips on Back, the rising preset on Finish, and
+ * the settled launch beat on Skip (the button or `Esc`). [isDesktop] shows the keyboard lines (Desktop only).
+ */
 @Composable
 fun TourHost(
     controller: TourController,
     registry: TourAnchorRegistry,
     windowClass: AppWindowClass,
     reduceMotion: Boolean,
+    isDesktop: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val state = controller.state
     if (!state.active) return
+    val sound = LocalStudioSound.current
     SpotlightOverlay(
         state = state,
         registry = registry,
         windowClass = windowClass,
         reduceMotion = reduceMotion,
-        onNext = controller::next,
-        onBack = controller::back,
-        onSkip = controller::skip,
+        isDesktop = isDesktop,
+        onNext = {
+            val now = controller.state
+            if (now.isLast) {
+                sound.faderPreset(PresetShape.Rising)
+            } else {
+                val nextIndex = now.index + 1
+                sound.faderDetent((nextIndex * 2 - 4).toLong(), isZero = false)
+            }
+            controller.next()
+        },
+        onBack = {
+            if (!controller.state.isFirst) sound.faderDetent(-5L, isZero = false)
+            controller.back()
+        },
+        onSkip = {
+            sound.launchBeat(LaunchBeat.Settled)
+            controller.skip()
+        },
         modifier = modifier,
     )
 }
@@ -140,7 +167,8 @@ fun TourHost(
  * off screen; with [reduceMotion] every change snaps.
  *
  * It owns input while shown: the scrim swallows every pointer event, and the overlay holds keyboard focus so `Enter` /
- * `→` (next), `←` (back) and `Esc` (skip) reach it before any screen's shortcuts.
+ * `→` (next), `←` (back) and `Esc` (skip) reach it before any screen's shortcuts. The key legend and a step's
+ * [TourStep.desktopHint] show only when [isDesktop] and the window is not Compact (never on an Android tablet).
  */
 @Composable
 fun SpotlightOverlay(
@@ -148,6 +176,7 @@ fun SpotlightOverlay(
     registry: TourAnchorRegistry,
     windowClass: AppWindowClass,
     reduceMotion: Boolean,
+    isDesktop: Boolean = true,
     onNext: () -> Unit,
     onBack: () -> Unit,
     onSkip: () -> Unit,
@@ -230,7 +259,7 @@ fun SpotlightOverlay(
                     }
                 },
         )
-        CoachCardLayer(state, spot, windowClass, reduceMotion, onNext, onBack, onSkip)
+        CoachCardLayer(state, spot, windowClass, reduceMotion, isDesktop, onNext, onBack, onSkip)
     }
 
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -264,6 +293,7 @@ private fun CoachCardLayer(
     spot: Rect?,
     windowClass: AppWindowClass,
     reduceMotion: Boolean,
+    isDesktop: Boolean,
     onNext: () -> Unit,
     onBack: () -> Unit,
     onSkip: () -> Unit,
@@ -273,7 +303,7 @@ private fun CoachCardLayer(
     val topInset = WindowInsets.statusBars.getTop(density)
     val bottomInset = WindowInsets.navigationBars.getBottom(density)
     Layout(
-        content = { CoachCard(state, compact, reduceMotion, onNext, onBack, onSkip) },
+        content = { CoachCard(state, compact, showKeys = isDesktop && !compact, reduceMotion, onNext, onBack, onSkip) },
         modifier = Modifier.fillMaxSize(),
     ) { measurables, constraints ->
         val w = constraints.maxWidth
@@ -300,6 +330,7 @@ private fun CoachCardLayer(
 private fun CoachCard(
     state: TourUiState,
     compact: Boolean,
+    showKeys: Boolean,
     reduceMotion: Boolean,
     onNext: () -> Unit,
     onBack: () -> Unit,
@@ -354,6 +385,10 @@ private fun CoachCard(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(step.title), style = CounterproofTypography.titleCard, color = CounterproofColors.textPrimary)
                     Text(stringResource(step.body), style = CounterproofTypography.uiBody, color = CounterproofColors.textSecondary)
+                    val hint = step.desktopHint
+                    if (showKeys && hint != null) {
+                        Text(stringResource(hint), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, modifier = Modifier.testTag(TourTags.DESKTOP_HINT))
+                    }
                 }
             }
         }
@@ -366,14 +401,19 @@ private fun CoachCard(
             }
             Spacer(Modifier.weight(1f))
             val primary = when {
-                state.isFirst -> Res.string.tour_start
+                // Only the Quick Overview announces its length; a chapter just moves on.
+                state.isFirst && state.kind == TourKind.QuickOverview -> Res.string.tour_start
+
+                state.isFirst && !state.isLast -> Res.string.tour_next
+
                 state.isLast -> Res.string.tour_finish
+
                 else -> Res.string.tour_next
             }
             PrimaryPillButton(stringResource(primary), onNext, Modifier.testTag(TourTags.NEXT), height = 40.dp)
         }
-        if (!compact) {
-            Text(stringResource(Res.string.tour_keys), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
+        if (showKeys) {
+            Text(stringResource(Res.string.tour_keys), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, modifier = Modifier.testTag(TourTags.KEYS))
         }
     }
 }

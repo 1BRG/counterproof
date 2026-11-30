@@ -79,6 +79,8 @@ import dev.counterproof.app.presentation.components.studio.TonalPillButton
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.theme.CounterproofTokens
 import dev.counterproof.app.presentation.theme.CounterproofTypography
+import dev.counterproof.app.util.Platform
+import dev.counterproof.app.util.getPlatform
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -163,8 +165,9 @@ internal fun DesktopHeader(chrome: SolveChrome, meta: String?, modifier: Modifie
         Row(Modifier.tourAnchor(TourAnchorId.TopBarTools), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             HintPill(onClick = { chrome.open(BenchOverlay.Hint) })
             val quick = stringResource(Res.string.solve_quick_actions)
+            // The `⌘K` key label is Desktop's; Android tablets get the plain words.
             TonalPillButton(
-                stringResource(Res.string.solve_quick_actions_shortcut),
+                if (isDesktop()) stringResource(Res.string.solve_quick_actions_shortcut) else quick,
                 onClick = { chrome.open(BenchOverlay.QuickActions) },
                 height = 36.dp,
                 modifier = Modifier.semantics { contentDescription = quick },
@@ -321,6 +324,9 @@ private fun PopoverList(title: String? = null, content: @Composable ColumnScope.
     }
 }
 
+/** Keyboard shortcut labels (`⌘O`, `⌘K` …) are Desktop's: Android, tablets included, never shows them. */
+private fun isDesktop(): Boolean = getPlatform() == Platform.Desktop
+
 @Composable
 private fun MenuItem(text: String, shortcut: String? = null, enabled: Boolean = true, color: Color = CounterproofColors.textPrimary, onClick: () -> Unit) {
     Row(
@@ -332,7 +338,7 @@ private fun MenuItem(text: String, shortcut: String? = null, enabled: Boolean = 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text, style = CounterproofTypography.uiBody, color = if (enabled) color else CounterproofColors.textSecondary, modifier = Modifier.weight(1f))
-        if (shortcut != null) Text(shortcut, style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary, textAlign = TextAlign.End)
+        if (shortcut != null && isDesktop()) Text(shortcut, style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary, textAlign = TextAlign.End)
     }
 }
 
@@ -355,7 +361,7 @@ private fun OverflowMenu(
         if (!inBout && !state.isArbitrate && onStartRace != null) MenuItem(stringResource(Res.string.menu_race)) { act { onStartRace(case.id, DEFAULT_RACE_PROBER) } }
         if (onAskBugHunter != null) MenuItem(stringResource(Res.string.menu_ask_ai)) { act { onAskBugHunter(case.id) } }
         if (state.isLineage) MenuItem(stringResource(Res.string.menu_version_ladder)) { act { onUiEvent(BenchUiEvent.OpenLineage) } }
-        MenuItem(stringResource(Res.string.menu_import_proof), shortcut = "⌘O") { act { onUiEvent(BenchUiEvent.ImportCapsule) } }
+        MenuItem(stringResource(Res.string.menu_import_proof), shortcut = "⌘O".takeIf { isDesktop() }) { act { onUiEvent(BenchUiEvent.ImportCapsule) } }
         GuideMenuItems(::act)
         if (!inBout) MenuItem(stringResource(Res.string.menu_abandon), color = CounterproofColors.error) { act { onUiEvent(BenchUiEvent.AbandonCase) } }
     }

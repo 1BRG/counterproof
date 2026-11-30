@@ -21,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
+import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.studio.SpecCard
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 
@@ -47,13 +49,14 @@ internal fun BenchCompact(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit
         val codeHeight = (maxHeight - COMPACT_CODE_ROOM).coerceIn(CODE_WINDOW_MIN, CODE_WINDOW_HEIGHT)
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PhoneTopBar(chrome)
-            SpecCard(case.statement, compact = true, showOverline = false, verticalPadding = 10.dp)
-            if (state.isLineage) VersionStrip(state, onUiEvent)
-            CompactCodeCard(state, onUiEvent, onExpand = { chrome.open(BenchOverlay.Code) }, windowHeight = codeHeight)
+            Column(Modifier.fillMaxWidth().tourAnchor(TourAnchorId.SpecAndCode), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SpecCard(case.statement, compact = true, showOverline = false, verticalPadding = 10.dp)
+                if (state.isLineage) VersionStrip(state, onUiEvent)
+                CompactCodeCard(state, onUiEvent, onExpand = { chrome.open(BenchOverlay.Code) }, windowHeight = codeHeight)
+            }
             ClosenessStrip(state, detailed = false, showOutputs = true)
             dockHeader?.invoke()
-            InputStage(state, onUiEvent, radius = 20.dp, modifier = Modifier.weight(1f).fillMaxWidth())
-            PresetsRow(state, onUiEvent)
+            InputStageWithPresets(state, onUiEvent, radius = 20.dp, spacing = 8.dp, modifier = Modifier.weight(1f).fillMaxWidth())
             PhoneDock(state, onUiEvent, onOpenTries = { chrome.open(BenchOverlay.Tries) }, modifier = Modifier.padding(bottom = 8.dp), demote = chrome.demotePrimaryCta)
         }
     }
@@ -76,7 +79,7 @@ internal fun BenchMedium(
     Column(modifier.fillMaxSize()) {
         DesktopHeader(chrome, meta = null)
         Row(Modifier.weight(1f).fillMaxWidth()) {
-            Column(Modifier.weight(0.44f).fillMaxHeight().endDivider().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(0.44f).fillMaxHeight().endDivider().padding(16.dp).tourAnchor(TourAnchorId.SpecAndCode), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SpecCard(case.statement, compact = true, showOverline = true)
                 if (state.isLineage) VersionStrip(state, onUiEvent)
                 ImplementationPills(state, onUiEvent)
@@ -84,8 +87,7 @@ internal fun BenchMedium(
             }
             Column(Modifier.weight(0.56f).fillMaxHeight().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 dockHeader?.invoke()
-                InputStage(state, onUiEvent, radius = CARD_RADIUS, modifier = Modifier.weight(1f).fillMaxWidth())
-                PresetsRow(state, onUiEvent)
+                InputStageWithPresets(state, onUiEvent, radius = CARD_RADIUS, spacing = 12.dp, modifier = Modifier.weight(1f).fillMaxWidth())
                 ClosenessStrip(state, detailed = false, showOutputs = panelMode)
                 DesktopDock(state, onUiEvent, AppWindowClass.Medium, onShowTrace = chrome.showTrace, onShowResults = chrome.showResults, demote = chrome.demotePrimaryCta)
             }
@@ -124,18 +126,31 @@ internal fun BenchExpanded(
                     left = {
                         Column(Modifier.fillMaxSize().endDivider()) {
                             Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                SpecCard(case.statement, compact = false, showOverline = true)
                                 if (state.isArbitrate) {
                                     // Compare & Vote: spec, then `Code | Test Input`, so the code card owns the column
                                     // (14+ lines) by default instead of being crushed under the input stage and dock.
-                                    ArbitrateStageColumn(state, onUiEvent, chrome, case.id, dockHeader)
+                                    // The spec + code anchor is the whole stage column (on its Code tab by default).
+                                    Column(Modifier.weight(1f).fillMaxWidth().tourAnchor(TourAnchorId.SpecAndCode), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        SpecCard(case.statement, compact = false, showOverline = true)
+                                        ArbitrateStageColumn(state, onUiEvent, chrome, case.id, dockHeader)
+                                    }
                                 } else {
-                                    ImplementationPills(state, onUiEvent)
-                                    CodePanel(state, onUiEvent, Modifier.weight(1f).fillMaxWidth().heightIn(min = CODE_MIN_HEIGHT))
+                                    Column(Modifier.weight(1f).fillMaxWidth().tourAnchor(TourAnchorId.SpecAndCode), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        SpecCard(case.statement, compact = false, showOverline = true)
+                                        ImplementationPills(state, onUiEvent)
+                                        CodePanel(state, onUiEvent, Modifier.weight(1f).fillMaxWidth().heightIn(min = CODE_MIN_HEIGHT))
+                                    }
                                     dockHeader?.invoke()
-                                    InputStage(state, onUiEvent, radius = CARD_RADIUS, modifier = Modifier.fillMaxWidth().height(if (chrome.drawerOpen) 180.dp else 240.dp))
+                                    InputStageWithPresets(
+                                        state,
+                                        onUiEvent,
+                                        radius = CARD_RADIUS,
+                                        spacing = 12.dp,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        stageModifier = Modifier.fillMaxWidth().height(if (chrome.drawerOpen) 180.dp else 240.dp),
+                                        showPresets = !benchmarkActive,
+                                    )
                                     if (!benchmarkActive) {
-                                        PresetsRow(state, onUiEvent)
                                         DesktopDock(state, onUiEvent, AppWindowClass.Expanded, onShowTrace = chrome.showTrace, onShowResults = chrome.showResults, demote = chrome.demotePrimaryCta)
                                     }
                                 }
@@ -150,7 +165,7 @@ internal fun BenchExpanded(
                     share = leftShare,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     left = {
-                        Column(Modifier.fillMaxSize().endDivider().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.fillMaxSize().endDivider().padding(24.dp).tourAnchor(TourAnchorId.SpecAndCode), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             SpecCard(case.statement, compact = false, showOverline = true)
                             if (state.isLineage) VersionStrip(state, onUiEvent)
                             ImplementationPills(state, onUiEvent)
@@ -160,8 +175,7 @@ internal fun BenchExpanded(
                     right = {
                         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             dockHeader?.invoke()
-                            InputStage(state, onUiEvent, radius = CARD_RADIUS, modifier = Modifier.weight(1f).fillMaxWidth())
-                            PresetsRow(state, onUiEvent)
+                            InputStageWithPresets(state, onUiEvent, radius = CARD_RADIUS, spacing = 14.dp, modifier = Modifier.weight(1f).fillMaxWidth())
                             ClosenessStrip(state, detailed = true, showOutputs = false)
                             DesktopDock(state, onUiEvent, AppWindowClass.Expanded, onShowTrace = chrome.showTrace, onShowResults = chrome.showResults, demote = chrome.demotePrimaryCta)
                         }
@@ -196,8 +210,7 @@ private fun ColumnScope.ArbitrateStageColumn(
 
         ArbitrateStage.Input -> {
             dockHeader?.invoke()
-            InputStage(state, onUiEvent, radius = CARD_RADIUS, modifier = Modifier.weight(1f).fillMaxWidth())
-            PresetsRow(state, onUiEvent)
+            InputStageWithPresets(state, onUiEvent, radius = CARD_RADIUS, spacing = 12.dp, modifier = Modifier.weight(1f).fillMaxWidth())
             DesktopDock(state, onUiEvent, AppWindowClass.Expanded, onShowTrace = chrome.showTrace, onShowResults = chrome.showResults, demote = true)
         }
     }

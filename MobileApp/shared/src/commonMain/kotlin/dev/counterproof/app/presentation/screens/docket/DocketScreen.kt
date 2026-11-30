@@ -228,7 +228,7 @@ fun DocketScreen(
                     uiState.preview,
                     onOpen = { onUiEvent(DocketUiEvent.CaseOpened(it)) },
                     onStartBotRace = onStartBotRace,
-                    modifier = Modifier.weight(0.38f).fillMaxHeight(),
+                    modifier = Modifier.weight(0.38f).fillMaxHeight().tourAnchor(TourAnchorId.DocketPreview),
                 )
             }
         }
@@ -310,6 +310,7 @@ private fun DailyCard(case: DocketCaseUi, par: Int?, selected: Boolean, onClick:
     val subtitle = listOfNotNull(stringResource(Res.string.docket_difficulty, case.resilience), par?.let { stringResource(Res.string.docket_par, it) }).joinToString(" · ")
     AccentCard(
         modifier = Modifier
+            .tourAnchor(TourAnchorId.DocketDaily)
             .clip(RoundedCornerShape(16.dp))
             .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {

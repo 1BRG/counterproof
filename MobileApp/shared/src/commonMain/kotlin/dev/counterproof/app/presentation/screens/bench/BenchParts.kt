@@ -451,7 +451,7 @@ private const val OUTPUT_CHARS = 28
  */
 @Composable
 internal fun InputStage(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, radius: Dp, modifier: Modifier = Modifier) {
-    BoxWithConstraints(modifier.tourAnchor(TourAnchorId.InputStage).clip(RoundedCornerShape(radius)).background(CounterproofColors.bgSurface)) {
+    BoxWithConstraints(modifier.clip(RoundedCornerShape(radius)).background(CounterproofColors.bgSurface)) {
         val pills = if (state.params.size > 1) 42.dp else 0.dp
         val reduction = state.reduction
         // The array faders need only their `×` strip and the cue under the canvas: reserving the tree / graph control
@@ -497,6 +497,27 @@ private val SUMMARY_HEADER = 54.dp
 private val MIN_CANVAS = 140.dp
 private val MIN_THEATRE_CANVAS = 72.dp
 private val MAX_CANVAS = 420.dp
+
+/**
+ * The input stage with its presets row below, [spacing] apart, as one guided-tour anchor ([TourAnchorId.InputStage]) so
+ * the spotlight frames both. [stageModifier] sizes the stage inside the column (by default it takes the room left over
+ * by the presets); [showPresets] false leaves the stage alone (the Benchmark owns the patterns).
+ */
+@Composable
+internal fun InputStageWithPresets(
+    state: BenchUiState,
+    onUiEvent: (BenchUiEvent) -> Unit,
+    radius: Dp,
+    spacing: Dp,
+    modifier: Modifier = Modifier,
+    stageModifier: Modifier? = null,
+    showPresets: Boolean = true,
+) {
+    Column(modifier.tourAnchor(TourAnchorId.InputStage), verticalArrangement = Arrangement.spacedBy(spacing)) {
+        InputStage(state, onUiEvent, radius = radius, modifier = stageModifier ?: Modifier.weight(1f).fillMaxWidth())
+        if (showPresets) PresetsRow(state, onUiEvent)
+    }
+}
 
 /** The borderless preset row of the selected input (36 dp, scrolling, never squeezed). */
 @Composable
@@ -801,7 +822,7 @@ internal fun TraceDrawer(
     Column(modifier.fillMaxWidth().background(CounterproofColors.bgRail).topDivider()) {
         if (open && onResize != null) DrawerResizeHandle(onResize)
         Row(
-            Modifier.fillMaxWidth().height(DRAWER_BAR).padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().height(DRAWER_BAR).tourAnchor(TourAnchorId.TraceDrawer).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

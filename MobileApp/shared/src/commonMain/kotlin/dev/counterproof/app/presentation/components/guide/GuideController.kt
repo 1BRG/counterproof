@@ -22,12 +22,14 @@ class GuideController {
 }
 
 /**
- * The guide's two entry actions, offered to every surface that links to it (the rail, the Solve `⋯` and `⌘K` menus,
- * Settings) without threading callbacks through each screen.
+ * The guide's entry actions, offered to every surface that links to it (the rail, the Solve `⋯` and `⌘K` menus,
+ * Settings) without threading callbacks through each screen. [replayTour] runs the Quick Overview; [startTour] runs any
+ * [TourKind] (the guide's chapter pills), and by default falls back to [replayTour].
  */
 class GuideActions(
     val openGuide: () -> Unit,
     val replayTour: () -> Unit,
+    val startTour: (TourKind) -> Unit = { replayTour() },
 )
 
 /** The app root's [GuideActions]; no-ops outside it (previews and tests). */

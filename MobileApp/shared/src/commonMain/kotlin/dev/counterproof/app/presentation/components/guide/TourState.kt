@@ -8,11 +8,25 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import dev.counterproof.app.generated.resources.Res
+import dev.counterproof.app.generated.resources.tour_ai_agents_body
+import dev.counterproof.app.generated.resources.tour_ai_agents_title
+import dev.counterproof.app.generated.resources.tour_ai_provider_body
+import dev.counterproof.app.generated.resources.tour_ai_provider_title
+import dev.counterproof.app.generated.resources.tour_ai_replays_body
+import dev.counterproof.app.generated.resources.tour_ai_replays_title
+import dev.counterproof.app.generated.resources.tour_anchor_agents
 import dev.counterproof.app.generated.resources.tour_anchor_closeness
+import dev.counterproof.app.generated.resources.tour_anchor_daily
 import dev.counterproof.app.generated.resources.tour_anchor_input
 import dev.counterproof.app.generated.resources.tour_anchor_modes
+import dev.counterproof.app.generated.resources.tour_anchor_preview
+import dev.counterproof.app.generated.resources.tour_anchor_proofs
 import dev.counterproof.app.generated.resources.tour_anchor_provider
+import dev.counterproof.app.generated.resources.tour_anchor_rating
+import dev.counterproof.app.generated.resources.tour_anchor_replays
+import dev.counterproof.app.generated.resources.tour_anchor_spec_code
 import dev.counterproof.app.generated.resources.tour_anchor_tools
+import dev.counterproof.app.generated.resources.tour_anchor_trace
 import dev.counterproof.app.generated.resources.tour_closeness_body
 import dev.counterproof.app.generated.resources.tour_closeness_title
 import dev.counterproof.app.generated.resources.tour_inputs_body
@@ -21,34 +35,105 @@ import dev.counterproof.app.generated.resources.tour_lab_body
 import dev.counterproof.app.generated.resources.tour_lab_title
 import dev.counterproof.app.generated.resources.tour_modes_body
 import dev.counterproof.app.generated.resources.tour_modes_title
-import dev.counterproof.app.generated.resources.tour_tools_body
-import dev.counterproof.app.generated.resources.tour_tools_title
+import dev.counterproof.app.generated.resources.tour_progress_proofs_body
+import dev.counterproof.app.generated.resources.tour_progress_proofs_title
+import dev.counterproof.app.generated.resources.tour_progress_rating_body
+import dev.counterproof.app.generated.resources.tour_progress_rating_title
+import dev.counterproof.app.generated.resources.tour_progress_suites_body
+import dev.counterproof.app.generated.resources.tour_progress_suites_title
+import dev.counterproof.app.generated.resources.tour_puzzles_daily_body
+import dev.counterproof.app.generated.resources.tour_puzzles_daily_title
+import dev.counterproof.app.generated.resources.tour_puzzles_modes_body
+import dev.counterproof.app.generated.resources.tour_puzzles_modes_title
+import dev.counterproof.app.generated.resources.tour_puzzles_preview_body
+import dev.counterproof.app.generated.resources.tour_puzzles_preview_title
+import dev.counterproof.app.generated.resources.tour_solve_input_body
+import dev.counterproof.app.generated.resources.tour_solve_input_title
+import dev.counterproof.app.generated.resources.tour_solve_run_body
+import dev.counterproof.app.generated.resources.tour_solve_run_title
+import dev.counterproof.app.generated.resources.tour_solve_spec_body
+import dev.counterproof.app.generated.resources.tour_solve_spec_title
+import dev.counterproof.app.generated.resources.tour_solve_trace_body
+import dev.counterproof.app.generated.resources.tour_solve_trace_desktop
+import dev.counterproof.app.generated.resources.tour_solve_trace_title
 import dev.counterproof.app.generated.resources.tour_welcome_body
 import dev.counterproof.app.generated.resources.tour_welcome_title
 import dev.counterproof.app.presentation.navigation.BenchScreenRoute
 import dev.counterproof.app.presentation.navigation.DocketScreenRoute
 import dev.counterproof.app.presentation.navigation.LabScreenRoute
+import dev.counterproof.app.presentation.navigation.LedgerScreenRoute
 import dev.counterproof.app.presentation.navigation.ScreenRoute
 import dev.counterproof.app.presentation.navigation.TopLevelScreenRoute
 import org.jetbrains.compose.resources.StringResource
 
-/** One stop of the guided tour: the tab it shows, what it spotlights (null = a centered card) and its copy. */
+/**
+ * Which tour runs: the five-step [QuickOverview] across the app (first launch and Replay Guided Tour), or a chapter
+ * mini-tour of one tab, started from the How It Works guide.
+ */
+enum class TourKind { QuickOverview, SolveTrace, PuzzlesBots, ProgressProofs, AiLab }
+
+/**
+ * One stop of a tour: the tab it shows, what it spotlights (null = a centered card) and its platform-neutral copy.
+ * [desktopHint] is an extra keyboard line the card shows only on Desktop, never on Android or a Compact window.
+ */
 data class TourStep(
     val route: TopLevelScreenRoute,
     val anchor: TourAnchorId?,
     val title: StringResource,
     val body: StringResource,
+    val desktopHint: StringResource? = null,
 )
 
-/** The six-step, ~35 second script: Solve, Solve, Solve, Puzzles, AI Lab, and back to Solve. */
+/** The scripts: the ~25 second Quick Overview and one 3–4 step chapter per tab. */
 object TourScript {
-    val steps: List<TourStep> = listOf(
+    /** The Quick Overview (kept for callers that predate the chapters). */
+    val steps: List<TourStep> get() = stepsFor(TourKind.QuickOverview)
+
+    fun stepsFor(kind: TourKind): List<TourStep> = when (kind) {
+        TourKind.QuickOverview -> quickOverview
+        TourKind.SolveTrace -> solveTrace
+        TourKind.PuzzlesBots -> puzzlesBots
+        TourKind.ProgressProofs -> progressProofs
+        TourKind.AiLab -> aiLab
+    }
+
+    private val quickOverview = listOf(
         TourStep(BenchScreenRoute, null, Res.string.tour_welcome_title, Res.string.tour_welcome_body),
         TourStep(BenchScreenRoute, TourAnchorId.InputStage, Res.string.tour_inputs_title, Res.string.tour_inputs_body),
         TourStep(BenchScreenRoute, TourAnchorId.ClosenessAndRun, Res.string.tour_closeness_title, Res.string.tour_closeness_body),
         TourStep(DocketScreenRoute, TourAnchorId.DocketModes, Res.string.tour_modes_title, Res.string.tour_modes_body),
         TourStep(LabScreenRoute, TourAnchorId.LabProvider, Res.string.tour_lab_title, Res.string.tour_lab_body),
-        TourStep(BenchScreenRoute, TourAnchorId.TopBarTools, Res.string.tour_tools_title, Res.string.tour_tools_body),
+    )
+
+    private val solveTrace = listOf(
+        TourStep(BenchScreenRoute, TourAnchorId.SpecAndCode, Res.string.tour_solve_spec_title, Res.string.tour_solve_spec_body),
+        TourStep(BenchScreenRoute, TourAnchorId.InputStage, Res.string.tour_solve_input_title, Res.string.tour_solve_input_body),
+        TourStep(BenchScreenRoute, TourAnchorId.ClosenessAndRun, Res.string.tour_solve_run_title, Res.string.tour_solve_run_body),
+        TourStep(
+            BenchScreenRoute,
+            TourAnchorId.TraceDrawer,
+            Res.string.tour_solve_trace_title,
+            Res.string.tour_solve_trace_body,
+            desktopHint = Res.string.tour_solve_trace_desktop,
+        ),
+    )
+
+    private val puzzlesBots = listOf(
+        TourStep(DocketScreenRoute, TourAnchorId.DocketDaily, Res.string.tour_puzzles_daily_title, Res.string.tour_puzzles_daily_body),
+        TourStep(DocketScreenRoute, TourAnchorId.DocketModes, Res.string.tour_puzzles_modes_title, Res.string.tour_puzzles_modes_body),
+        TourStep(DocketScreenRoute, TourAnchorId.DocketPreview, Res.string.tour_puzzles_preview_title, Res.string.tour_puzzles_preview_body),
+    )
+
+    private val progressProofs = listOf(
+        TourStep(LedgerScreenRoute, TourAnchorId.LedgerRating, Res.string.tour_progress_rating_title, Res.string.tour_progress_rating_body),
+        TourStep(LedgerScreenRoute, TourAnchorId.LedgerProofs, Res.string.tour_progress_proofs_title, Res.string.tour_progress_proofs_body),
+        TourStep(LedgerScreenRoute, null, Res.string.tour_progress_suites_title, Res.string.tour_progress_suites_body),
+    )
+
+    private val aiLab = listOf(
+        TourStep(LabScreenRoute, TourAnchorId.LabProvider, Res.string.tour_ai_provider_title, Res.string.tour_ai_provider_body),
+        TourStep(LabScreenRoute, TourAnchorId.LabAgents, Res.string.tour_ai_agents_title, Res.string.tour_ai_agents_body),
+        TourStep(LabScreenRoute, TourAnchorId.LabReplays, Res.string.tour_ai_replays_title, Res.string.tour_ai_replays_body),
     )
 
     /** How the spotlight names each anchor to accessibility services. */
@@ -58,16 +143,28 @@ object TourScript {
         TourAnchorId.DocketModes -> Res.string.tour_anchor_modes
         TourAnchorId.LabProvider -> Res.string.tour_anchor_provider
         TourAnchorId.TopBarTools -> Res.string.tour_anchor_tools
+        TourAnchorId.SpecAndCode -> Res.string.tour_anchor_spec_code
+        TourAnchorId.TraceDrawer -> Res.string.tour_anchor_trace
+        TourAnchorId.DocketDaily -> Res.string.tour_anchor_daily
+        TourAnchorId.DocketPreview -> Res.string.tour_anchor_preview
+        TourAnchorId.LedgerRating -> Res.string.tour_anchor_rating
+        TourAnchorId.LedgerProofs -> Res.string.tour_anchor_proofs
+        TourAnchorId.LabAgents -> Res.string.tour_anchor_agents
+        TourAnchorId.LabReplays -> Res.string.tour_anchor_replays
     }
 }
 
-/** The tour as the overlay draws it. [originRoute] is the tab the user was on when it started, restored at the end. */
+/**
+ * The tour as the overlay draws it. [originRoute] is the tab the user was on when it started, restored when a Quick
+ * Overview ends or any tour is skipped.
+ */
 data class TourUiState(
     val active: Boolean = false,
     val index: Int = 0,
     val isReplay: Boolean = false,
     val originRoute: TopLevelScreenRoute? = null,
-    val steps: List<TourStep> = TourScript.steps,
+    val kind: TourKind = TourKind.QuickOverview,
+    val steps: List<TourStep> = TourScript.stepsFor(kind),
 ) {
     val step: TourStep get() = steps[index]
     val total: Int get() = steps.size
@@ -92,15 +189,18 @@ interface TourRouteHost {
 }
 
 /**
- * Runs the guided tour: [start] remembers where the user was, every step switches to its tab through the bound
- * [TourRouteHost], and [skip] / [finish] put the user back and call [onCompleted] (the app persists `tourSeen`).
+ * Runs a guided tour: [start] remembers where the user was, every step switches to its tab through the bound
+ * [TourRouteHost], and [skip] / [finish] end it and call [onCompleted] (the app persists `tourSeen`).
+ *
+ * [skip] always puts the user back where they started. [finish] does too for the Quick Overview, but a chapter
+ * mini-tour finishes on its own tab (with any set-aside Settings screen left closed), so the user can try it at once.
  */
 @Stable
 class TourController(
-    private val steps: List<TourStep> = TourScript.steps,
+    private val script: (TourKind) -> List<TourStep> = TourScript::stepsFor,
     private val onCompleted: () -> Unit = {},
 ) {
-    var state: TourUiState by mutableStateOf(TourUiState(steps = steps))
+    var state: TourUiState by mutableStateOf(TourUiState(steps = script(TourKind.QuickOverview)))
         private set
 
     private var host: TourRouteHost? = null
@@ -112,14 +212,16 @@ class TourController(
         if (routeHost != null && state.active) routeHost.showTab(state.step.route)
     }
 
-    fun start(isReplay: Boolean) {
+    /** Starts the [kind] tour on its first step; while a tour runs, switches to [kind] and keeps the first origin. */
+    fun start(isReplay: Boolean, kind: TourKind = TourKind.QuickOverview) {
         if (state.active) {
-            go(0)
+            state = state.copy(index = 0, kind = kind, steps = script(kind))
+            host?.showTab(state.step.route)
             return
         }
         val origin = host?.currentTab
         covering = host?.takeCovering().orEmpty()
-        state = TourUiState(active = true, index = 0, isReplay = isReplay, originRoute = origin, steps = steps)
+        state = TourUiState(active = true, index = 0, isReplay = isReplay, originRoute = origin, kind = kind, steps = script(kind))
         host?.showTab(state.step.route)
     }
 
@@ -133,20 +235,25 @@ class TourController(
         if (state.active && !state.isFirst) go(state.index - 1)
     }
 
-    fun skip() = end()
+    fun skip() = end(restoreOrigin = true)
 
-    fun finish() = end()
+    fun finish() = end(restoreOrigin = state.kind == TourKind.QuickOverview)
 
     private fun go(index: Int) {
-        state = state.copy(index = index.coerceIn(0, steps.lastIndex))
+        state = state.copy(index = index.coerceIn(0, state.steps.lastIndex))
         host?.showTab(state.step.route)
     }
 
-    private fun end() {
+    private fun end(restoreOrigin: Boolean) {
         if (!state.active) return
         val origin = state.originRoute
+        val here = state.step.route
         state = state.copy(active = false)
-        if (origin != null) host?.restore(origin, covering)
+        if (restoreOrigin) {
+            if (origin != null) host?.restore(origin, covering)
+        } else {
+            host?.showTab(here)
+        }
         covering = emptyList()
         onCompleted()
     }

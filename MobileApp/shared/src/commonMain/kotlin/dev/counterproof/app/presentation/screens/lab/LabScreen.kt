@@ -232,10 +232,12 @@ fun LabScreen(
                     Text(stringResource(Res.string.lab_provider_fallback_note), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
                 }
                 if (compact) {
-                    BugHunterCard(uiState, onUiEvent, Modifier.fillMaxWidth())
-                    PuzzleCreatorCard(onUiEvent, Modifier.fillMaxWidth())
+                    Column(Modifier.fillMaxWidth().tourAnchor(TourAnchorId.LabAgents), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                        BugHunterCard(uiState, onUiEvent, Modifier.fillMaxWidth())
+                        PuzzleCreatorCard(onUiEvent, Modifier.fillMaxWidth())
+                    }
                 } else {
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).tourAnchor(TourAnchorId.LabAgents), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         BugHunterCard(uiState, onUiEvent, Modifier.weight(1f).fillMaxHeight())
                         PuzzleCreatorCard(onUiEvent, Modifier.weight(1f).fillMaxHeight())
                     }
@@ -246,6 +248,7 @@ fun LabScreen(
                     empty = stringResource(if (uiState.loading) Res.string.lab_loading else Res.string.lab_bundled_empty),
                     onUiEvent = onUiEvent,
                     caption = stringResource(Res.string.lab_bundled_caption),
+                    modifier = Modifier.tourAnchor(TourAnchorId.LabReplays),
                 )
                 RunsShelf(
                     title = stringResource(Res.string.lab_my_runs_title),
@@ -600,8 +603,8 @@ private fun StrategySchematic() {
 }
 
 @Composable
-private fun RunsShelf(title: String, runs: List<LabRunUi>, empty: String, onUiEvent: (LabUiEvent) -> Unit, caption: String? = null) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+private fun RunsShelf(title: String, runs: List<LabRunUi>, empty: String, onUiEvent: (LabUiEvent) -> Unit, caption: String? = null, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Overline(title)
         caption?.let { Text(it, style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted) }
         if (runs.isEmpty()) {

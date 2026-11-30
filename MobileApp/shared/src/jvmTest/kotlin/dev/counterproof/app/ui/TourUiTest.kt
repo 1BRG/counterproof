@@ -25,18 +25,28 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.counterproof.app.designsystem.theme.AppTheme
+import dev.counterproof.app.presentation.audio.LaunchBeat
+import dev.counterproof.app.presentation.audio.LocalStudioSound
+import dev.counterproof.app.presentation.audio.PresetShape
+import dev.counterproof.app.presentation.audio.StudioCue
+import dev.counterproof.app.presentation.audio.StudioSoundEngine
 import dev.counterproof.app.presentation.components.guide.LocalTourRegistry
+import dev.counterproof.app.presentation.components.guide.SpotlightOverlay
 import dev.counterproof.app.presentation.components.guide.TourAnchorId
 import dev.counterproof.app.presentation.components.guide.TourAnchorRegistry
 import dev.counterproof.app.presentation.components.guide.TourController
 import dev.counterproof.app.presentation.components.guide.TourHost
+import dev.counterproof.app.presentation.components.guide.TourKind
 import dev.counterproof.app.presentation.components.guide.TourRouteHost
+import dev.counterproof.app.presentation.components.guide.TourScript
 import dev.counterproof.app.presentation.components.guide.TourTags
+import dev.counterproof.app.presentation.components.guide.TourUiState
 import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.navigation.BenchScreenRoute
 import dev.counterproof.app.presentation.navigation.DocketScreenRoute
 import dev.counterproof.app.presentation.navigation.LabScreenRoute
+import dev.counterproof.app.presentation.navigation.LedgerScreenRoute
 import dev.counterproof.app.presentation.navigation.ScreenRoute
 import dev.counterproof.app.presentation.navigation.TopLevelScreenRoute
 import kotlin.math.abs
@@ -45,7 +55,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The guided spotlight tour, headlessly, over a stand-in app: an Expanded 1024 × 700 root whose anchors sit on the
+ * The guided spotlight tours, headlessly, over a stand-in app: an Expanded 1024 × 700 root whose anchors sit on the
  * "tab" the tour last switched to, exactly like the real screens registering and leaving composition.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -68,40 +78,77 @@ class TourUiTest {
         }
     }
 
-    private class Harness(val tour: TourController, val host: Host, val completed: IntArray)
+    /** A silent engine that records every cue the tour plays. */
+    private class RecordingSound : StudioSoundEngine {
+        val cues = mutableListOf<StudioCue>()
+        override val enabled: Boolean get() = true
 
-    /** Mounts the stand-in app; [withInputStage] false drops the Bench input stage anchor (the missing-anchor case). */
-    private fun ComposeUiTest.mount(withInputStage: Boolean = true): Harness {
+        override fun setEnabled(enabled: Boolean) = Unit
+
+        override fun play(cue: StudioCue) {
+            cues += cue
+        }
+
+        override fun playOnce(key: String, cue: StudioCue) = play(cue)
+
+        override fun stopAll() = Unit
+
+        override fun release() = Unit
+    }
+
+    private class Harness(val tour: TourController, val host: Host, val completed: IntArray, val sound: RecordingSound)
+
+    /**
+     * Mounts the stand-in app and starts the [kind] tour; [withInputStage] false drops the Bench input stage anchor
+     * (the missing-anchor case).
+     */
+    private fun ComposeUiTest.mount(withInputStage: Boolean = true, kind: TourKind = TourKind.QuickOverview, isDesktop: Boolean = true): Harness {
         val completed = intArrayOf(0)
         val host = Host()
+        val sound = RecordingSound()
         val tour = TourController(onCompleted = { completed[0]++ })
         val registry = TourAnchorRegistry()
         tour.bindRouteHost(host)
         setContent {
             AppTheme(isDarkMode = true) {
-                CompositionLocalProvider(LocalTourRegistry provides registry) {
+                CompositionLocalProvider(LocalTourRegistry provides registry, LocalStudioSound provides sound) {
                     Box(Modifier.size(ROOT_W, ROOT_H)) {
                         when (host.tab) {
                             BenchScreenRoute -> {
                                 Box(Modifier.offset(24.dp, 8.dp).size(200.dp, 40.dp).tourAnchor(TourAnchorId.TopBarTools))
-                                if (withInputStage) Box(Modifier.offset(24.dp, 80.dp).size(300.dp, 420.dp).tourAnchor(TourAnchorId.InputStage))
+                                Box(Modifier.offset(24.dp, 60.dp).size(300.dp, 400.dp).tourAnchor(TourAnchorId.SpecAndCode))
+                                if (withInputStage) Box(Modifier.offset(360.dp, 60.dp).size(300.dp, 400.dp).tourAnchor(TourAnchorId.InputStage))
                                 Box(Modifier.offset(24.dp, 520.dp).size(300.dp, 48.dp).tourAnchor(TourAnchorId.ClosenessAndRun))
+                                Box(Modifier.offset(0.dp, 650.dp).size(1024.dp, 44.dp).tourAnchor(TourAnchorId.TraceDrawer))
                             }
 
-                            DocketScreenRoute -> Box(Modifier.offset(28.dp, 120.dp).size(520.dp, 36.dp).tourAnchor(TourAnchorId.DocketModes))
+                            DocketScreenRoute -> {
+                                Box(Modifier.offset(28.dp, 40.dp).size(520.dp, 60.dp).tourAnchor(TourAnchorId.DocketDaily))
+                                Box(Modifier.offset(28.dp, 120.dp).size(520.dp, 36.dp).tourAnchor(TourAnchorId.DocketModes))
+                                Box(Modifier.offset(640.dp, 0.dp).size(384.dp, 700.dp).tourAnchor(TourAnchorId.DocketPreview))
+                            }
 
-                            LabScreenRoute -> Box(Modifier.offset(700.dp, 10.dp).size(280.dp, 36.dp).tourAnchor(TourAnchorId.LabProvider))
+                            LedgerScreenRoute -> {
+                                Box(Modifier.offset(28.dp, 40.dp).size(960.dp, 200.dp).tourAnchor(TourAnchorId.LedgerRating))
+                                Box(Modifier.offset(600.dp, 280.dp).size(380.dp, 160.dp).tourAnchor(TourAnchorId.LedgerProofs))
+                            }
+
+                            LabScreenRoute -> {
+                                Box(Modifier.offset(700.dp, 10.dp).size(280.dp, 36.dp).tourAnchor(TourAnchorId.LabProvider))
+                                Box(Modifier.offset(28.dp, 80.dp).size(960.dp, 240.dp).tourAnchor(TourAnchorId.LabAgents))
+                                Box(Modifier.offset(28.dp, 360.dp).size(960.dp, 160.dp).tourAnchor(TourAnchorId.LabReplays))
+                            }
 
                             else -> Unit
                         }
-                        TourHost(tour, registry, AppWindowClass.Expanded, reduceMotion = true)
+                        TourHost(tour, registry, AppWindowClass.Expanded, reduceMotion = true, isDesktop = isDesktop)
                     }
                 }
             }
         }
-        runOnIdle { tour.start(isReplay = false) }
+        runOnIdle { tour.start(isReplay = false, kind = kind) }
         waitForIdle()
-        return Harness(tour, host, completed)
+        return Harness(tour, host, completed, sound)
     }
 
     private fun ComposeUiTest.assertTitle(title: String) = onNodeWithText(title).assertIsDisplayed()
@@ -114,31 +161,28 @@ class TourUiTest {
     }
 
     @Test
-    fun `the tour walks steps one to six across tabs and finish restores the origin`() = runComposeUiTest {
+    fun `the quick overview walks steps one to five across tabs and finish restores the origin`() = runComposeUiTest {
         val h = mount()
 
         assertTitle("Welcome to Counterproof")
-        onNodeWithText("Start Tour (35s)").assertIsDisplayed()
-        onNodeWithText("Step 1 of 6").assertIsDisplayed()
+        onNodeWithText("Start Tour (25s)").assertIsDisplayed()
+        onNodeWithText("Step 1 of 5").assertIsDisplayed()
         assertSpotlight("Nothing highlighted")
 
         next()
-        assertTitle("Craft Inputs Visually")
-        assertSpotlight("Highlighting the input stage")
+        assertTitle("Shape Any Input")
+        assertSpotlight("Highlighting the input stage and presets")
         next()
         assertTitle("Follow the Closeness Signal")
         assertSpotlight("Highlighting the closeness signal")
         next()
-        assertTitle("Four Verification Modes")
+        assertTitle("42 Puzzles, 4 Modes")
         assertSpotlight("Highlighting the mode filters")
         assertEquals(DocketScreenRoute, h.host.tab)
         next()
-        assertTitle("AI Lab & Verified Replays")
+        assertTitle("AI Lab & Deep Guides")
         assertSpotlight("Highlighting the AI provider status")
         assertEquals(LabScreenRoute, h.host.tab)
-        next()
-        assertTitle("Hints, Shortcuts & Guide")
-        assertSpotlight("Highlighting the Hint and menu buttons")
         onNodeWithText("Finish").assertIsDisplayed()
 
         next()
@@ -151,7 +195,7 @@ class TourUiTest {
     fun `back returns to the previous step and tab`() = runComposeUiTest {
         val h = mount()
         repeat(3) { next() }
-        assertTitle("Four Verification Modes")
+        assertTitle("42 Puzzles, 4 Modes")
 
         onNodeWithTag(TourTags.BACK).performClick()
         waitForIdle()
@@ -184,13 +228,13 @@ class TourUiTest {
 
         overlay.performKeyInput { pressKey(Key.DirectionRight) }
         waitForIdle()
-        assertTitle("Craft Inputs Visually")
+        assertTitle("Shape Any Input")
         overlay.performKeyInput { pressKey(Key.DirectionRight) }
         waitForIdle()
         assertTitle("Follow the Closeness Signal")
         overlay.performKeyInput { pressKey(Key.DirectionLeft) }
         waitForIdle()
-        assertTitle("Craft Inputs Visually")
+        assertTitle("Shape Any Input")
         overlay.performKeyInput { pressKey(Key.Enter) }
         waitForIdle()
         assertTitle("Follow the Closeness Signal")
@@ -199,13 +243,14 @@ class TourUiTest {
         waitForIdle()
         onNodeWithTag(TourTags.OVERLAY).assertDoesNotExist()
         assertEquals(1, h.completed[0])
+        assertEquals(LabScreenRoute, h.host.restoredTo)
     }
 
     @Test
     fun `a missing anchor hides the cutout and centers the card, a present one moves it beside the spotlight`() = runComposeUiTest {
         mount(withInputStage = false)
         next()
-        assertTitle("Craft Inputs Visually")
+        assertTitle("Shape Any Input")
         assertSpotlight("Nothing highlighted")
         val centered = onNodeWithTag(TourTags.CARD).getBoundsInRoot()
         assertNear(ROOT_W / 2, (centered.left + centered.right) / 2)
@@ -216,6 +261,136 @@ class TourUiTest {
         val beside = onNodeWithTag(TourTags.CARD).getBoundsInRoot()
         // The closeness strip spans x 24..324 dp (plus the 8 dp spotlight padding): the card clears it to the right.
         assertTrue(beside.left >= 324.dp + 8.dp, "card at ${beside.left} overlaps the spotlight")
+    }
+
+    @Test
+    fun `the Solve and Trace chapter opens with Next, shows the Trace hint on Desktop and finishes on Solve`() = runComposeUiTest {
+        val h = mount(kind = TourKind.SolveTrace)
+
+        assertTitle("Read Spec & Code")
+        onNodeWithText("Step 1 of 4").assertIsDisplayed()
+        onNodeWithText("Next").assertIsDisplayed()
+        onNodeWithText("Start Tour (25s)").assertDoesNotExist()
+        assertSpotlight("Highlighting the spec and code")
+        assertEquals(BenchScreenRoute, h.host.tab)
+
+        repeat(3) { next() }
+        assertTitle("Forensic Trace & What-If")
+        assertSpotlight("Highlighting the Trace drawer")
+        onNodeWithTag(TourTags.DESKTOP_HINT).assertIsDisplayed()
+        onNodeWithText("Press ⌘J anytime to toggle Trace.").assertIsDisplayed()
+        onNodeWithTag(TourTags.KEYS).assertIsDisplayed()
+
+        next()
+        onNodeWithTag(TourTags.OVERLAY).assertDoesNotExist()
+        assertEquals(null, h.host.restoredTo, "a finished chapter stays on its tab")
+        assertEquals(BenchScreenRoute, h.host.tab)
+        assertEquals(1, h.completed[0])
+    }
+
+    @Test
+    fun `every chapter spotlights each of its anchors`() = runComposeUiTest {
+        val h = mount(kind = TourKind.PuzzlesBots)
+        val expected = mapOf(
+            TourKind.PuzzlesBots to listOf("Daily Puzzle", "mode filters", "puzzle preview"),
+            TourKind.ProgressProofs to listOf("skill rating", "Proof Cards", null),
+            TourKind.AiLab to listOf("AI provider status", "Bug Hunter and Puzzle Creator", "bundled runs"),
+        )
+        for ((kind, labels) in expected) {
+            runOnIdle { h.tour.start(isReplay = true, kind = kind) }
+            waitForIdle()
+            assertEquals(labels.size, TourScript.stepsFor(kind).size)
+            labels.forEachIndexed { i, label ->
+                if (i > 0) next()
+                assertSpotlight(if (label == null) "Nothing highlighted" else "Highlighting the $label")
+            }
+        }
+    }
+
+    @Test
+    fun `every move plays its tactile cue`() = runComposeUiTest {
+        val h = mount()
+        assertTrue(h.sound.cues.isEmpty(), "starting the tour programmatically is silent")
+
+        next() // to step 2
+        assertEquals(listOf<StudioCue>(StudioCue.FaderDetent(-2, isZero = false)), h.sound.cues)
+        next() // to step 3
+        assertEquals(StudioCue.FaderDetent(0, isZero = false), h.sound.cues.last())
+
+        onNodeWithTag(TourTags.BACK).performClick()
+        waitForIdle()
+        assertEquals(StudioCue.FaderDetent(-5, isZero = false), h.sound.cues.last())
+
+        onNodeWithText("Skip tour").performClick()
+        waitForIdle()
+        assertEquals(StudioCue.Launch(LaunchBeat.Settled), h.sound.cues.last())
+
+        runOnIdle { h.tour.start(isReplay = true, kind = TourKind.AiLab) }
+        waitForIdle()
+        repeat(2) { next() }
+        h.sound.cues.clear()
+        next() // Finish
+        assertEquals(listOf<StudioCue>(StudioCue.FaderPreset(PresetShape.Rising)), h.sound.cues)
+    }
+
+    @Test
+    fun `Escape plays the settled beat`() = runComposeUiTest {
+        val h = mount()
+        onNodeWithTag(TourTags.OVERLAY).performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        assertEquals(listOf<StudioCue>(StudioCue.Launch(LaunchBeat.Settled)), h.sound.cues)
+    }
+
+    @Test
+    fun `an Android tablet never sees the key legend or a Desktop hint`() = runComposeUiTest {
+        val traceStep = TourScript.stepsFor(TourKind.SolveTrace).lastIndex
+        setContent {
+            AppTheme(isDarkMode = true) {
+                Box(Modifier.size(ROOT_W, ROOT_H)) {
+                    SpotlightOverlay(
+                        state = TourUiState(active = true, index = traceStep, kind = TourKind.SolveTrace),
+                        registry = TourAnchorRegistry(),
+                        windowClass = AppWindowClass.Expanded,
+                        reduceMotion = true,
+                        isDesktop = false,
+                        onNext = {},
+                        onBack = {},
+                        onSkip = {},
+                    )
+                }
+            }
+        }
+        waitForIdle()
+        assertTitle("Forensic Trace & What-If")
+        onNodeWithTag(TourTags.KEYS).assertDoesNotExist()
+        onNodeWithTag(TourTags.DESKTOP_HINT).assertDoesNotExist()
+        onNodeWithText("→ Next · ← Back · Esc Skip").assertDoesNotExist()
+        onNodeWithText("Press ⌘J anytime to toggle Trace.").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a Compact Desktop window hides the key legend too`() = runComposeUiTest {
+        val traceStep = TourScript.stepsFor(TourKind.SolveTrace).lastIndex
+        setContent {
+            AppTheme(isDarkMode = true) {
+                Box(Modifier.size(390.dp, 844.dp)) {
+                    SpotlightOverlay(
+                        state = TourUiState(active = true, index = traceStep, kind = TourKind.SolveTrace),
+                        registry = TourAnchorRegistry(),
+                        windowClass = AppWindowClass.Compact,
+                        reduceMotion = true,
+                        isDesktop = true,
+                        onNext = {},
+                        onBack = {},
+                        onSkip = {},
+                    )
+                }
+            }
+        }
+        waitForIdle()
+        assertTitle("Forensic Trace & What-If")
+        onNodeWithTag(TourTags.KEYS).assertDoesNotExist()
+        onNodeWithTag(TourTags.DESKTOP_HINT).assertDoesNotExist()
     }
 
     private fun assertNear(expected: Dp, actual: Dp) = assertTrue(abs(expected.value - actual.value) <= 1f, "expected ~$expected, was $actual")

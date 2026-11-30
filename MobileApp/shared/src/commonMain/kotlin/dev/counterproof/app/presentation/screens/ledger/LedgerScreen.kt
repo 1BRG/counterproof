@@ -72,6 +72,8 @@ import dev.counterproof.app.generated.resources.rating_provisional
 import dev.counterproof.app.generated.resources.title_screen_ledger
 import dev.counterproof.app.presentation.components.capsule.CapsuleVerifyStatus
 import dev.counterproof.app.presentation.components.capsule.SealGlyph
+import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.ledger.FamilyGrid
 import dev.counterproof.app.presentation.components.ledger.RatingChart
 import dev.counterproof.app.presentation.components.studio.MetaPill
@@ -227,6 +229,7 @@ private fun HeroRatingCard(state: LedgerUiState, compact: Boolean) {
     Column(
         Modifier
             .fillMaxWidth()
+            .tourAnchor(TourAnchorId.LedgerRating)
             .clip(RoundedCornerShape(16.dp))
             .background(CounterproofColors.bgSurface)
             .topWash(ModeAccents.tint(ModeAccents.Sky, 0.06f), depth = 120.dp)
@@ -303,6 +306,7 @@ private fun ColumnScope.ShelvesColumn(state: LedgerUiState, onUiEvent: (LedgerUi
         title = stringResource(Res.string.ledger_capsules),
         trailing = state.capsules.takeIf { it.isNotEmpty() }?.let { stringResource(Res.string.ledger_saved_count, it.size) },
         empty = stringResource(Res.string.ledger_capsules_empty).takeIf { state.capsules.isEmpty() },
+        modifier = Modifier.tourAnchor(TourAnchorId.LedgerProofs),
     ) {
         state.capsules.forEach { c -> ProofRow(c) { onUiEvent(LedgerUiEvent.OpenCapsule(c.id)) } }
     }
@@ -321,8 +325,8 @@ private fun ColumnScope.ShelvesColumn(state: LedgerUiState, onUiEvent: (LedgerUi
 }
 
 @Composable
-private fun Shelf(title: String, trailing: String? = null, empty: String? = null, rows: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+private fun Shelf(title: String, trailing: String? = null, empty: String? = null, modifier: Modifier = Modifier, rows: @Composable () -> Unit) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionHeader(title, trailing)
         if (empty != null) {
             Text(empty, style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
