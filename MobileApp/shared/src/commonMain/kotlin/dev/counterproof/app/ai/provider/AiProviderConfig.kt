@@ -58,7 +58,7 @@ sealed interface AiProviderConfig {
             const val DEFAULT_TOKEN = "counterproof-kmp-contest-2026"
 
             /** The model the proxy forces upstream, whatever the client asks for. */
-            const val DEFAULT_MODEL = "gemini-3.8-flash"
+            const val DEFAULT_MODEL = "gemini-4-hydrogen"
         }
     }
 

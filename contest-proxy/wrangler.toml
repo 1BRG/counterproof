@@ -12,7 +12,7 @@ compatibility_date = "2026-11-29"
 
 [vars]
 DEMO_ENABLED = "true"
-FORCED_MODEL = "gemini-3.8-flash"
+FORCED_MODEL = "gemini-4-hydrogen"
 SUNSET_ISO = "2026-12-20T00:00:00Z"
 
 # Per client IP: 20 requests / 60 s.

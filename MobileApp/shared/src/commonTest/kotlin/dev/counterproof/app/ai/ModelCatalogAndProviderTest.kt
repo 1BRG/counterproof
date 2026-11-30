@@ -93,7 +93,7 @@ class ModelCatalogAndProviderTest {
             assertIs<AiProviderConfig.DemoProxy>(config)
             assertEquals(AiProviderConfig.DemoProxy(), config)
             assertEquals("demo", config.providerId)
-            assertEquals("gemini-3.8-flash", config.modelId)
+            assertEquals("gemini-4-hydrogen", config.modelId)
             assertEquals("https://counterproof-contest-demo.counterproof-app.workers.dev", config.baseUrl)
             assertEquals("counterproof-kmp-contest-2026", config.clientToken)
         }
@@ -111,13 +111,13 @@ class ModelCatalogAndProviderTest {
     fun `the demo proxy resolves to a tool-calling gemini model and builds a live executor`() {
         val model = ModelCatalog.resolve(AiProviderConfig.DemoProxy())
         assertEquals(LLMProvider.Google, model.provider)
-        assertEquals("gemini-3.8-flash", model.id)
+        assertEquals("gemini-4-hydrogen", model.id)
         assertTrue(LLMCapability.Tools in model.capabilities.orEmpty())
         assertEquals(model, ModelCatalog.resolve(AiProviderKind.DEMO, ""))
         assertEquals(LLMProvider.Google, ModelCatalog.providerOf(AiProviderKind.DEMO))
 
         val live = assertNotNull(ExecutorFactory().create(AiProviderConfig.DemoProxy()))
-        assertEquals("gemini-3.8-flash", live.model.id)
+        assertEquals("gemini-4-hydrogen", live.model.id)
         assertFalse(AiProviderConfig.DemoProxy.DEFAULT_TOKEN in live.toString(), live.toString())
         live.executor.close()
     }
