@@ -1,7 +1,11 @@
 package dev.counterproof.app.presentation
 
+import androidx.compose.ui.geometry.Rect
 import dev.counterproof.app.presentation.components.guide.GuideController
+import dev.counterproof.app.presentation.components.guide.GuidePage
 import dev.counterproof.app.presentation.components.guide.GuideTab
+import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.TourAnchorRegistry
 import dev.counterproof.app.presentation.components.guide.TourKind
 import dev.counterproof.app.presentation.navigation.AgentRunScreenRoute
 import dev.counterproof.app.presentation.navigation.BenchScreenRoute
@@ -26,40 +30,108 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** The guide's route → tab mapping and the controller's open / select / route sync. */
+/** The guide's route → page mapping, each page's tour, and the controller's open / select / route sync. */
 class GuideControllerTest {
 
+    /** Every [ScreenRoute] subclass (and no route at all), with the page that explains it. */
+    private val routes: List<Pair<ScreenRoute?, GuidePage>> = listOf(
+        null to GuidePage.Overview,
+        SettingsScreenRoute to GuidePage.Overview,
+        BenchScreenRoute to GuidePage.Solve,
+        ReplayScreenRoute("w") to GuidePage.Trace,
+        RulingsScreenRoute("c") to GuidePage.CompareVote,
+        DistillScreenRoute("c") to GuidePage.ExportTests,
+        TunnelScreenRoute("c") to GuidePage.StressTest,
+        LineageScreenRoute("c") to GuidePage.Versions,
+        DocketScreenRoute to GuidePage.Puzzles,
+        BoutScreenRoute("c", "p") to GuidePage.MatchBot,
+        LedgerScreenRoute to GuidePage.Progress,
+        DebriefScreenRoute("s") to GuidePage.Results,
+        CapsuleScreenRoute("x") to GuidePage.ProofCard,
+        LabScreenRoute to GuidePage.AiLab,
+        AgentRunScreenRoute(runId = "r") to GuidePage.AgentRun,
+        FoundryScreenRoute to GuidePage.PuzzleCreator,
+        TelemetryScreenRoute to GuidePage.Diagnostics,
+        ImportDataScreenRoute to GuidePage.Diagnostics,
+    )
+
     @Test
-    fun `every route maps to the tab that explains it`() {
-        val expected: List<Pair<ScreenRoute?, GuideTab>> = listOf(
-            BenchScreenRoute to GuideTab.SolveTrace,
-            ReplayScreenRoute("w") to GuideTab.SolveTrace,
-            RulingsScreenRoute("c") to GuideTab.SolveTrace,
-            TunnelScreenRoute("c") to GuideTab.SolveTrace,
-            LineageScreenRoute("c") to GuideTab.SolveTrace,
-            DocketScreenRoute to GuideTab.PuzzlesBots,
-            BoutScreenRoute("c", "p") to GuideTab.PuzzlesBots,
-            LedgerScreenRoute to GuideTab.ProgressProofs,
-            CapsuleScreenRoute("x") to GuideTab.ProgressProofs,
-            DebriefScreenRoute("s") to GuideTab.ProgressProofs,
-            DistillScreenRoute("c") to GuideTab.ProgressProofs,
-            LabScreenRoute to GuideTab.AiLab,
-            AgentRunScreenRoute(runId = "r") to GuideTab.AiLab,
-            FoundryScreenRoute to GuideTab.AiLab,
-            TelemetryScreenRoute to GuideTab.AiLab,
-            ImportDataScreenRoute to GuideTab.AiLab,
-            SettingsScreenRoute to GuideTab.Overview,
-            null to GuideTab.Overview,
-        )
-        for ((route, tab) in expected) assertEquals(tab, GuideTab.forRoute(route), "route $route")
+    fun `every route maps to the page that explains it`() {
+        assertEquals(18, routes.size)
+        for ((route, page) in routes) {
+            assertEquals(page, GuidePage.forRoute(route), "route $route")
+            assertEquals(page.tab, GuideTab.forRoute(route), "tab of route $route")
+        }
+        // Every page but the Overview has a screen of its own.
+        assertEquals(GuidePage.entries.toSet(), routes.map { it.second }.toSet())
     }
 
     @Test
-    fun `each tab starts its own tour`() {
+    fun `the sixteen pages sit in their five tabs, each tab opening on its top-level page`() {
+        assertEquals(16, GuidePage.entries.size)
         assertEquals(
-            listOf(TourKind.QuickOverview, TourKind.Solve, TourKind.Puzzles, TourKind.Progress, TourKind.AiLab),
-            GuideTab.entries.map { it.tourKind },
+            mapOf(
+                GuideTab.Overview to listOf(GuidePage.Overview),
+                GuideTab.SolveTrace to listOf(GuidePage.Solve, GuidePage.Trace, GuidePage.CompareVote, GuidePage.ExportTests, GuidePage.StressTest, GuidePage.Versions),
+                GuideTab.PuzzlesBots to listOf(GuidePage.Puzzles, GuidePage.MatchBot),
+                GuideTab.ProgressProofs to listOf(GuidePage.Progress, GuidePage.Results, GuidePage.ProofCard),
+                GuideTab.AiLab to listOf(GuidePage.AiLab, GuidePage.AgentRun, GuidePage.PuzzleCreator, GuidePage.Diagnostics),
+            ),
+            GuideTab.entries.associateWith { it.pages },
         )
+        for (tab in GuideTab.entries) assertEquals(tab.tourKind, tab.pages.first().defaultTourKind, "tab $tab")
+    }
+
+    @Test
+    fun `each page starts its own tour`() {
+        assertEquals(
+            listOf(
+                TourKind.QuickOverview,
+                TourKind.Solve, TourKind.Replay, TourKind.Rulings, TourKind.Distill, TourKind.Tunnel, TourKind.Lineage,
+                TourKind.Puzzles, TourKind.Bout,
+                TourKind.Progress, TourKind.Debrief, TourKind.Capsule,
+                TourKind.AiLab, TourKind.AgentRun, TourKind.Foundry, TourKind.Telemetry,
+            ),
+            GuidePage.entries.map { it.defaultTourKind },
+        )
+    }
+
+    @Test
+    fun `diagnostics tours import on the import screen and telemetry elsewhere`() {
+        assertEquals(TourKind.ImportData, GuidePage.Diagnostics.tourKindFor(ImportDataScreenRoute))
+        assertEquals(TourKind.Telemetry, GuidePage.Diagnostics.tourKindFor(TelemetryScreenRoute))
+        assertEquals(TourKind.Telemetry, GuidePage.Diagnostics.tourKindFor(null))
+        for (page in GuidePage.entries - GuidePage.Diagnostics) {
+            assertEquals(page.defaultTourKind, page.tourKindFor(ImportDataScreenRoute), "page $page")
+        }
+    }
+
+    @Test
+    fun `top-level pages can always tour, sub-pages only while their screen is up`() {
+        for (page in listOf(GuidePage.Overview, GuidePage.Solve, GuidePage.Puzzles, GuidePage.Progress, GuidePage.AiLab)) {
+            assertTrue(page.canTourNow(null, null), "page $page")
+        }
+        assertTrue(GuidePage.Trace.canTourNow(ReplayScreenRoute("w"), null))
+        assertFalse(GuidePage.Trace.canTourNow(BenchScreenRoute, TourAnchorRegistry()))
+        assertTrue(GuidePage.Diagnostics.canTourNow(ImportDataScreenRoute, null))
+        assertFalse(GuidePage.MatchBot.canTourNow(BenchScreenRoute, null))
+    }
+
+    @Test
+    fun `a sub-page can tour while one of its own anchors is on screen`() {
+        val registry = TourAnchorRegistry()
+        registry.register(TourAnchorId.RulingsDeck, Rect(0f, 0f, 100f, 100f))
+        assertTrue(GuidePage.CompareVote.canTourNow(BenchScreenRoute, registry))
+        assertFalse(GuidePage.ExportTests.canTourNow(BenchScreenRoute, registry))
+
+        // Match vs Bot's input and run steps reuse the Bench anchors: only its opponent strip counts.
+        registry.register(TourAnchorId.InputStage, Rect(0f, 0f, 100f, 100f))
+        assertFalse(GuidePage.MatchBot.canTourNow(BenchScreenRoute, registry))
+        registry.register(TourAnchorId.BoutOpponent, Rect(0f, 0f, 100f, 100f))
+        assertTrue(GuidePage.MatchBot.canTourNow(BenchScreenRoute, registry))
+
+        registry.unregister(TourAnchorId.RulingsDeck)
+        assertFalse(GuidePage.CompareVote.canTourNow(BenchScreenRoute, registry))
     }
 
     @Test
@@ -69,6 +141,7 @@ class GuideControllerTest {
         guide.open()
 
         assertTrue(guide.isOpen)
+        assertEquals(GuidePage.Overview, guide.activePage)
         assertEquals(GuideTab.Overview, guide.activeTab)
     }
 
@@ -78,31 +151,59 @@ class GuideControllerTest {
 
         guide.updateRoute(LedgerScreenRoute)
         guide.open()
+        assertEquals(GuidePage.Progress, guide.activePage)
         assertEquals(GuideTab.ProgressProofs, guide.activeTab)
 
         guide.close()
         assertFalse(guide.isOpen)
 
+        guide.updateRoute(RulingsScreenRoute("c"))
+        guide.open()
+        assertEquals(GuidePage.CompareVote, guide.activePage)
+        assertEquals(GuideTab.SolveTrace, guide.activeTab)
+        assertEquals(RulingsScreenRoute("c"), guide.currentRoute)
+
+        guide.close()
         guide.updateRoute(AgentRunScreenRoute(runId = "r"))
         guide.open()
+        assertEquals(GuidePage.AgentRun, guide.activePage)
         assertEquals(GuideTab.AiLab, guide.activeTab)
     }
 
     @Test
-    fun `an explicit tab wins over the route, and select switches tabs while open`() {
+    fun `an explicit page wins over the route`() {
         val guide = GuideController()
         guide.updateRoute(BenchScreenRoute)
 
-        guide.open(GuideTab.PuzzlesBots)
-        assertEquals(GuideTab.PuzzlesBots, guide.activeTab)
+        guide.open(GuidePage.ProofCard)
 
-        guide.selectTab(GuideTab.AiLab)
-        assertEquals(GuideTab.AiLab, guide.activeTab)
         assertTrue(guide.isOpen)
+        assertEquals(GuidePage.ProofCard, guide.activePage)
+        assertEquals(GuideTab.ProgressProofs, guide.activeTab)
 
         guide.close()
         guide.open()
-        assertEquals(GuideTab.SolveTrace, guide.activeTab, "a plain reopen goes back to the current screen's tab")
+        assertEquals(GuidePage.Solve, guide.activePage, "a plain reopen goes back to the current screen's page")
+    }
+
+    @Test
+    fun `select tab lands on its first page and select page moves within it`() {
+        val guide = GuideController()
+        guide.updateRoute(BoutScreenRoute("c", "p"))
+        guide.open()
+        assertEquals(GuidePage.MatchBot, guide.activePage)
+
+        guide.selectTab(GuideTab.AiLab)
+        assertEquals(GuidePage.AiLab, guide.activePage)
+        assertEquals(GuideTab.AiLab, guide.activeTab)
+
+        guide.selectPage(GuidePage.Diagnostics)
+        assertEquals(GuidePage.Diagnostics, guide.activePage)
+        assertEquals(GuideTab.AiLab, guide.activeTab)
+
+        guide.selectTab(GuideTab.SolveTrace)
+        assertEquals(GuidePage.Solve, guide.activePage)
+        assertTrue(guide.isOpen)
     }
 
     @Test
@@ -112,6 +213,6 @@ class GuideControllerTest {
         guide.updateRoute(DocketScreenRoute)
 
         assertFalse(guide.isOpen)
-        assertEquals(GuideTab.Overview, guide.activeTab)
+        assertEquals(GuidePage.Overview, guide.activePage)
     }
 }

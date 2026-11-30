@@ -45,8 +45,8 @@ import dev.counterproof.app.presentation.theme.CounterproofTypography
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The How It Works guide's five tabs, each tied to the [tourKind] its one-tap tour button starts: the Quick Overview
- * for [Overview], the top-level page tour for the others.
+ * The How It Works guide's five tabs. Each holds one or more [GuidePage]s; its [tourKind] is the tour of its first page
+ * (the Quick Overview for [Overview], the top-level page tour for the others).
  */
 enum class GuideTab(val tourKind: TourKind) {
     Overview(TourKind.QuickOverview),
@@ -56,46 +56,136 @@ enum class GuideTab(val tourKind: TourKind) {
     AiLab(TourKind.AiLab),
     ;
 
+    /** This tab's pages, in pill order; the first is the one the tab opens on. */
+    val pages: List<GuidePage> get() = GuidePage.entries.filter { it.tab == this }
+
     companion object {
         /** The tab the guide opens on from [route] (the screen on top of the back stack); no route or Settings is the Overview. */
-        fun forRoute(route: ScreenRoute?): GuideTab = when (route) {
+        fun forRoute(route: ScreenRoute?): GuideTab = GuidePage.forRoute(route).tab
+    }
+}
+
+/**
+ * One page of the How It Works guide: a screen (or the [Overview]) with its own mini-cards and its own tour. The first
+ * page of each [tab] is a top-level screen (or the Overview); the rest explain the screens reached from them.
+ */
+enum class GuidePage(val tab: GuideTab, val defaultTourKind: TourKind) {
+    Overview(GuideTab.Overview, TourKind.QuickOverview),
+
+    Solve(GuideTab.SolveTrace, TourKind.Solve),
+    Trace(GuideTab.SolveTrace, TourKind.Replay),
+    CompareVote(GuideTab.SolveTrace, TourKind.Rulings),
+    ExportTests(GuideTab.SolveTrace, TourKind.Distill),
+    StressTest(GuideTab.SolveTrace, TourKind.Tunnel),
+    Versions(GuideTab.SolveTrace, TourKind.Lineage),
+
+    Puzzles(GuideTab.PuzzlesBots, TourKind.Puzzles),
+    MatchBot(GuideTab.PuzzlesBots, TourKind.Bout),
+
+    Progress(GuideTab.ProgressProofs, TourKind.Progress),
+    Results(GuideTab.ProgressProofs, TourKind.Debrief),
+    ProofCard(GuideTab.ProgressProofs, TourKind.Capsule),
+
+    AiLab(GuideTab.AiLab, TourKind.AiLab),
+    AgentRun(GuideTab.AiLab, TourKind.AgentRun),
+    PuzzleCreator(GuideTab.AiLab, TourKind.Foundry),
+    Diagnostics(GuideTab.AiLab, TourKind.Telemetry),
+    ;
+
+    /** The Overview or a top-level screen: their tours open their own screen, so they run from anywhere. */
+    val isTopLevel: Boolean get() = this == Overview || this == Solve || this == Puzzles || this == Progress || this == AiLab
+
+    /**
+     * The anchors only this page's screen carries: while any of them is registered, its in-place tour has something to
+     * show. (Match vs Bot's input and closeness steps reuse the Bench anchors, so only its opponent strip counts.)
+     */
+    val primaryAnchors: List<TourAnchorId>
+        get() = when (this) {
+            Overview, Solve, Puzzles, Progress, AiLab -> TourScript.stepsFor(defaultTourKind).mapNotNull { it.anchor }
+            Trace -> listOf(TourAnchorId.ReplayTimeline, TourAnchorId.ReplayLanes, TourAnchorId.ReplaySlice, TourAnchorId.ReplayWatch)
+            CompareVote -> listOf(TourAnchorId.RulingsFuzzBar, TourAnchorId.RulingsSurvivors, TourAnchorId.RulingsDeck, TourAnchorId.RulingsExport)
+            ExportTests -> listOf(TourAnchorId.DistillMatrix, TourAnchorId.DistillSource, TourAnchorId.DistillActions)
+            StressTest -> listOf(TourAnchorId.TunnelFamilies, TourAnchorId.TunnelPlot, TourAnchorId.TunnelVerdict)
+            Versions -> listOf(TourAnchorId.LineageProgress, TourAnchorId.LineagePairs)
+            MatchBot -> listOf(TourAnchorId.BoutOpponent)
+            Results -> listOf(TourAnchorId.DebriefRating, TourAnchorId.DebriefWitness, TourAnchorId.DebriefActions)
+            ProofCard -> listOf(TourAnchorId.CapsuleCard, TourAnchorId.CapsuleImport)
+            AgentRun -> listOf(TourAnchorId.AgentGraph, TourAnchorId.AgentReplayBar, TourAnchorId.AgentProbes, TourAnchorId.AgentTranscript)
+            PuzzleCreator -> listOf(TourAnchorId.FoundryForm, TourAnchorId.FoundryGraph, TourAnchorId.FoundryVariants)
+            Diagnostics -> listOf(TourAnchorId.TelemetryOptIn, TourAnchorId.TelemetryExport, TourAnchorId.ImportCases, TourAnchorId.ImportSummary)
+        }
+
+    /** The tour this page's button starts from [currentRoute]: Diagnostics tours Import on the Import screen, Telemetry elsewhere. */
+    fun tourKindFor(currentRoute: ScreenRoute?): TourKind = if (this == Diagnostics && currentRoute is ImportDataScreenRoute) TourKind.ImportData else defaultTourKind
+
+    /**
+     * Whether this page's tour can run now: always for the Overview and the top-level screens (their tours navigate),
+     * and for a sub-page only while its screen is the one on top ([currentRoute]) or one of its [primaryAnchors] is on
+     * screen in [registry] (an Expanded inspector pane).
+     */
+    fun canTourNow(currentRoute: ScreenRoute?, registry: TourAnchorRegistry?): Boolean = isTopLevel ||
+        forRoute(currentRoute) == this ||
+        (registry != null && primaryAnchors.any { registry[it] != null })
+
+    companion object {
+        /** The page the guide opens on from [route] (the screen on top of the back stack); no route or Settings is the Overview. */
+        fun forRoute(route: ScreenRoute?): GuidePage = when (route) {
             null, SettingsScreenRoute -> Overview
-            BenchScreenRoute, is ReplayScreenRoute, is RulingsScreenRoute, is TunnelScreenRoute, is LineageScreenRoute -> SolveTrace
-            DocketScreenRoute, is BoutScreenRoute -> PuzzlesBots
-            LedgerScreenRoute, is CapsuleScreenRoute, is DebriefScreenRoute, is DistillScreenRoute -> ProgressProofs
-            LabScreenRoute, is AgentRunScreenRoute, FoundryScreenRoute, TelemetryScreenRoute, ImportDataScreenRoute -> AiLab
+            BenchScreenRoute -> Solve
+            is ReplayScreenRoute -> Trace
+            is RulingsScreenRoute -> CompareVote
+            is DistillScreenRoute -> ExportTests
+            is TunnelScreenRoute -> StressTest
+            is LineageScreenRoute -> Versions
+            DocketScreenRoute -> Puzzles
+            is BoutScreenRoute -> MatchBot
+            LedgerScreenRoute -> Progress
+            is DebriefScreenRoute -> Results
+            is CapsuleScreenRoute -> ProofCard
+            LabScreenRoute -> AiLab
+            is AgentRunScreenRoute -> AgentRun
+            FoundryScreenRoute -> PuzzleCreator
+            TelemetryScreenRoute, ImportDataScreenRoute -> Diagnostics
         }
     }
 }
 
 /**
- * Whether the How It Works guide is open, and on which [activeTab]. Owned by the app root, which draws the [GuideSheet]
- * over everything; the nav host reports the screen on top through [updateRoute], so a plain [open] lands on the tab
- * that explains it.
+ * Whether the How It Works guide is open, and on which [activePage] (and so [activeTab]). Owned by the app root, which
+ * draws the [GuideSheet] over everything; the nav host reports the screen on top through [updateRoute], so a plain
+ * [open] lands on the page that explains it.
  */
 @Stable
 class GuideController {
     var isOpen: Boolean by mutableStateOf(false)
         private set
 
-    var activeTab: GuideTab by mutableStateOf(GuideTab.Overview)
+    var activePage: GuidePage by mutableStateOf(GuidePage.Overview)
         private set
 
-    private var currentRoute: ScreenRoute? = null
+    val activeTab: GuideTab get() = activePage.tab
 
     /** The screen now on top of the back stack (null before the nav host reports one). */
+    var currentRoute: ScreenRoute? by mutableStateOf(null)
+        private set
+
     fun updateRoute(route: ScreenRoute?) {
         currentRoute = route
     }
 
-    /** Opens the guide on [tab], or on the current screen's tab when [tab] is null. */
-    fun open(tab: GuideTab? = null) {
-        activeTab = tab ?: GuideTab.forRoute(currentRoute)
+    /** Opens the guide on [page], or on the current screen's page when [page] is null. */
+    fun open(page: GuidePage? = null) {
+        activePage = page ?: GuidePage.forRoute(currentRoute)
         isOpen = true
     }
 
+    /** Switches to [tab]'s first page. */
     fun selectTab(tab: GuideTab) {
-        activeTab = tab
+        activePage = tab.pages.first()
+    }
+
+    fun selectPage(page: GuidePage) {
+        activePage = page
     }
 
     fun close() {
@@ -106,32 +196,34 @@ class GuideController {
 /**
  * The guide's entry actions, offered to every surface that links to it (the rail, the Solve `⋯` and `⌘K` menus,
  * Settings, the page `?` buttons) without threading callbacks through each screen. [replayTour] runs the Quick
- * Overview; [startTour] runs any [TourKind] (the guide's per-tab tour button), and by default falls back to
- * [replayTour]. [openGuideTab] opens the guide on one tab, and by default falls back to [openGuide].
+ * Overview; [startTour] runs any [TourKind] (the guide's per-page tour button), and by default falls back to
+ * [replayTour]. [openGuideTab] and [openGuidePage] open the guide on one tab or page, and by default fall back to
+ * [openGuide].
  */
 class GuideActions(
     val openGuide: () -> Unit,
     val replayTour: () -> Unit,
     val startTour: (TourKind) -> Unit = { replayTour() },
     val openGuideTab: (GuideTab) -> Unit = { openGuide() },
+    val openGuidePage: (GuidePage) -> Unit = { openGuide() },
 )
 
 /** The app root's [GuideActions]; no-ops outside it (previews and tests). */
 val LocalGuideActions = staticCompositionLocalOf { GuideActions(openGuide = {}, replayTour = {}) }
 
 /**
- * A page header's `?`: a 36 dp `bgElevated` disc inside a 44 dp touch target that opens the guide on [tab] through
+ * A page header's `?`: a 36 dp `bgElevated` disc inside a 44 dp touch target that opens the guide on [page] through
  * [LocalGuideActions], so screens keep their public signatures.
  */
 @Composable
-fun PageGuideButton(tab: GuideTab, modifier: Modifier = Modifier) {
+fun PageGuideButton(page: GuidePage, modifier: Modifier = Modifier) {
     val actions = LocalGuideActions.current
     val description = stringResource(Res.string.guide_page_help)
     Box(
         modifier
             .size(44.dp)
             .clip(CircleShape)
-            .clickable(role = Role.Button) { actions.openGuideTab(tab) }
+            .clickable(role = Role.Button) { actions.openGuidePage(page) }
             .semantics { contentDescription = description }
             .testTag(GuideTags.PAGE_HELP),
         contentAlignment = Alignment.Center,

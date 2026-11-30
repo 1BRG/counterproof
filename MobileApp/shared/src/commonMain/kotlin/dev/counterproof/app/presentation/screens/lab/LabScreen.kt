@@ -114,7 +114,7 @@ import dev.counterproof.app.generated.resources.lab_strategy_shrink
 import dev.counterproof.app.generated.resources.lab_tool_import
 import dev.counterproof.app.generated.resources.lab_tool_telemetry
 import dev.counterproof.app.generated.resources.title_screen_lab
-import dev.counterproof.app.presentation.components.guide.GuideTab
+import dev.counterproof.app.presentation.components.guide.GuidePage
 import dev.counterproof.app.presentation.components.guide.PageGuideButton
 import dev.counterproof.app.presentation.components.guide.TourAnchorId
 import dev.counterproof.app.presentation.components.guide.tourAnchor
@@ -294,7 +294,7 @@ private fun LabHeader(state: LabUiState, compact: Boolean, onUiEvent: (LabUiEven
             modifier = Modifier.weight(1f),
         )
         if (!compact) ProviderStatus(state, onUiEvent)
-        PageGuideButton(GuideTab.AiLab)
+        PageGuideButton(GuidePage.AiLab)
         if (phoneSettings) PhoneSettingsAction()
     }
 }

@@ -20,7 +20,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.counterproof.app.presentation.components.guide.GuideActions
-import dev.counterproof.app.presentation.components.guide.GuideTab
+import dev.counterproof.app.presentation.components.guide.GuidePage
 import dev.counterproof.app.presentation.components.guide.GuideTags
 import dev.counterproof.app.presentation.components.guide.LocalGuideActions
 import dev.counterproof.app.presentation.navigation.AppWindowClass
@@ -38,14 +38,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** The page `?` buttons on Puzzles, Progress and AI Lab: each opens the How It Works guide on its own tab. */
+/** The page `?` buttons on Puzzles, Progress and AI Lab: each opens the How It Works guide on its own page. */
 @OptIn(ExperimentalTestApi::class)
 class TourAndGuideUiTest {
 
     /** Mounts [content] in a [width] × [height] window under recording [GuideActions] (and the phone ⚙ when [phoneSettings]). */
-    private fun ComposeUiTest.page(width: Dp, height: Dp, phoneSettings: Boolean = false, content: @Composable () -> Unit): MutableList<GuideTab> {
-        val opened = mutableListOf<GuideTab>()
-        val actions = GuideActions(openGuide = {}, replayTour = {}, openGuideTab = { opened += it })
+    private fun ComposeUiTest.page(width: Dp, height: Dp, phoneSettings: Boolean = false, content: @Composable () -> Unit): MutableList<GuidePage> {
+        val opened = mutableListOf<GuidePage>()
+        val actions = GuideActions(openGuide = {}, replayTour = {}, openGuidePage = { opened += it })
         setContent {
             CounterproofPreviewTheme {
                 CompositionLocalProvider(LocalGuideActions provides actions, LocalPhoneSettingsAction provides if (phoneSettings) ({}) else null) {
@@ -75,7 +75,7 @@ class TourAndGuideUiTest {
     }
 
     @Test
-    fun `the puzzles header opens the guide on puzzles and bots`() = runComposeUiTest {
+    fun `the puzzles header opens the guide on puzzles`() = runComposeUiTest {
         val opened = page(360.dp, 640.dp) {
             DocketScreen(uiState = DocketPreviewData.docket, onUiEvent = {}, windowClass = AppWindowClass.Compact)
         }
@@ -83,7 +83,7 @@ class TourAndGuideUiTest {
         onNodeWithContentDescription("Page guide").assertExists()
         tapPageHelp()
 
-        assertEquals(listOf(GuideTab.PuzzlesBots), opened)
+        assertEquals(listOf(GuidePage.Puzzles), opened)
     }
 
     @Test
@@ -97,18 +97,18 @@ class TourAndGuideUiTest {
         onNodeWithTag(NavChromeTags.PHONE_SETTINGS).assertIsDisplayed()
         tapPageHelp()
 
-        assertEquals(listOf(GuideTab.ProgressProofs), opened)
+        assertEquals(listOf(GuidePage.Progress), opened)
     }
 
     @Test
-    fun `the progress header on desktop opens progress and proofs too`() = runComposeUiTest {
+    fun `the progress header on desktop opens progress too`() = runComposeUiTest {
         val opened = page(1200.dp, 800.dp) {
             LedgerScreen(uiState = LedgerPreviewData.ledger, onUiEvent = {}, windowClass = AppWindowClass.Expanded)
         }
 
         tapPageHelp()
 
-        assertEquals(listOf(GuideTab.ProgressProofs), opened)
+        assertEquals(listOf(GuidePage.Progress), opened)
     }
 
     @Test
@@ -123,7 +123,7 @@ class TourAndGuideUiTest {
         assertWhole(onNodeWithText("AI Lab"), 360.dp)
         tapPageHelp()
 
-        assertEquals(listOf(GuideTab.AiLab), opened)
+        assertEquals(listOf(GuidePage.AiLab), opened)
     }
 
     @Test
@@ -137,6 +137,6 @@ class TourAndGuideUiTest {
         assertTrue(help.left >= provider.right, "the ? sits right of the provider status: $help vs $provider")
         tapPageHelp()
 
-        assertEquals(listOf(GuideTab.AiLab), opened)
+        assertEquals(listOf(GuidePage.AiLab), opened)
     }
 }

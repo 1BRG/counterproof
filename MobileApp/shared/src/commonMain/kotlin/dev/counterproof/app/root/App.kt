@@ -132,7 +132,8 @@ private fun AppScaffold(autoStartTour: Boolean) {
             openGuide = { guide.open() },
             replayTour = { startTour(TourKind.QuickOverview) },
             startTour = startTour,
-            openGuideTab = { guide.open(it) },
+            openGuideTab = { guide.open(it.pages.first()) },
+            openGuidePage = { guide.open(it) },
         )
     }
     val tourActive = tour.state.active
@@ -157,7 +158,7 @@ private fun AppScaffold(autoStartTour: Boolean) {
             AdaptiveRoot { windowClass ->
                 Box(Modifier.fillMaxSize()) {
                     AppNavigation(windowClass = windowClass, sheetGate = sheetGate, tour = tour, guide = guide)
-                    if (guide.isOpen) GuideHost(guide, guideActions, windowClass)
+                    if (guide.isOpen) GuideHost(guide, guideActions, windowClass, tourRegistry)
                     TourHost(tour, tourRegistry, windowClass, reduceMotion = settings?.reduceMotion == true, isDesktop = getPlatform() == Platform.Desktop)
                 }
             }
@@ -166,11 +167,13 @@ private fun AppScaffold(autoStartTour: Boolean) {
 }
 
 /**
- * The open How It Works guide, on the tab the [guide] opened it on (the root holds the telemetry consent sheet back
- * while it is shown).
+ * The open How It Works guide, on the page the [guide] opened it on (the root holds the telemetry consent sheet back
+ * while it is shown). A sub-page's tour button shows only while [tourRegistry] or the route says its screen is up.
  */
 @Composable
-private fun GuideHost(guide: GuideController, actions: GuideActions, windowClass: AppWindowClass) {
+private fun GuideHost(guide: GuideController, actions: GuideActions, windowClass: AppWindowClass, tourRegistry: TourAnchorRegistry) {
+    val page = guide.activePage
+    val route = guide.currentRoute
     val appUtil = koinInject<AppUtil>()
     val version = remember(appUtil) { appUtil.getAppVersionInfo() }
     GuideSheet(
@@ -180,8 +183,11 @@ private fun GuideHost(guide: GuideController, actions: GuideActions, windowClass
         windowClass = windowClass,
         isDesktop = getPlatform() == Platform.Desktop,
         versionInfo = version,
-        activeTab = guide.activeTab,
+        activePage = page,
         onSelectTab = guide::selectTab,
+        onSelectPage = guide::selectPage,
+        canTourActivePage = page.canTourNow(route, tourRegistry),
+        activePageTourKind = page.tourKindFor(route),
     )
 }
 

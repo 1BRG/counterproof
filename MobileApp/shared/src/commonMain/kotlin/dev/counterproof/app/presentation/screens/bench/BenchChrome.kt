@@ -48,7 +48,7 @@ import dev.counterproof.app.generated.resources.bench_empty_description
 import dev.counterproof.app.generated.resources.bench_empty_title
 import dev.counterproof.app.generated.resources.bench_loading
 import dev.counterproof.app.generated.resources.guide_open
-import dev.counterproof.app.generated.resources.guide_replay_tour_short
+import dev.counterproof.app.generated.resources.guide_tour_this_page
 import dev.counterproof.app.generated.resources.hint_title
 import dev.counterproof.app.generated.resources.menu_abandon
 import dev.counterproof.app.generated.resources.menu_ask_ai
@@ -73,6 +73,7 @@ import dev.counterproof.app.presentation.components.bench.HintPopover
 import dev.counterproof.app.presentation.components.bench.HintTips
 import dev.counterproof.app.presentation.components.guide.LocalGuideActions
 import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.TourKind
 import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
 import dev.counterproof.app.presentation.components.studio.TonalPillButton
@@ -245,7 +246,7 @@ internal fun BenchOverlays(
             }
 
             BenchOverlay.QuickActions -> Box(Modifier.align(Alignment.TopEnd).then(popoverPadding)) {
-                QuickActionsMenu(state, windowClass, onUiEvent, onDismiss, chrome)
+                QuickActionsMenu(state, inBout, windowClass, onUiEvent, onDismiss, chrome)
             }
 
             BenchOverlay.Tries -> Sheet(stringResource(Res.string.solve_tries_title), onDismiss, sheetMax, Modifier.align(Alignment.BottomCenter)) {
@@ -342,7 +343,7 @@ private fun MenuItem(text: String, shortcut: String? = null, enabled: Boolean = 
     }
 }
 
-/** The `⋯` menu: Match vs Bot, Ask Bug Hunter AI, View Version Ladder, Import Proof, How It Works, Replay Tour, Abandon Puzzle. */
+/** The `⋯` menu: Match vs Bot, Ask Bug Hunter AI, View Version Ladder, Import Proof, How It Works, Tour This Page, Abandon Puzzle. */
 @Composable
 private fun OverflowMenu(
     state: BenchUiState,
@@ -362,14 +363,14 @@ private fun OverflowMenu(
         if (onAskBugHunter != null) MenuItem(stringResource(Res.string.menu_ask_ai)) { act { onAskBugHunter(case.id) } }
         if (state.isLineage) MenuItem(stringResource(Res.string.menu_version_ladder)) { act { onUiEvent(BenchUiEvent.OpenLineage) } }
         MenuItem(stringResource(Res.string.menu_import_proof), shortcut = "⌘O".takeIf { isDesktop() }) { act { onUiEvent(BenchUiEvent.ImportCapsule) } }
-        GuideMenuItems(::act)
+        GuideMenuItems(inBout, ::act)
         if (!inBout) MenuItem(stringResource(Res.string.menu_abandon), color = CounterproofColors.error) { act { onUiEvent(BenchUiEvent.AbandonCase) } }
     }
 }
 
 /** `⌘K`: the quick actions with their shortcuts. */
 @Composable
-private fun QuickActionsMenu(state: BenchUiState, windowClass: AppWindowClass, onUiEvent: (BenchUiEvent) -> Unit, onDismiss: () -> Unit, chrome: SolveChrome) {
+private fun QuickActionsMenu(state: BenchUiState, inBout: Boolean, windowClass: AppWindowClass, onUiEvent: (BenchUiEvent) -> Unit, onDismiss: () -> Unit, chrome: SolveChrome) {
     fun act(block: () -> Unit) {
         onDismiss()
         block()
@@ -385,16 +386,19 @@ private fun QuickActionsMenu(state: BenchUiState, windowClass: AppWindowClass, o
         MenuItem(stringResource(Res.string.run_bar_undo), "⌘Z", enabled = state.canUndo) { act { onUiEvent(BenchUiEvent.Undo) } }
         MenuItem(stringResource(Res.string.run_bar_redo), "⇧⌘Z", enabled = state.canRedo) { act { onUiEvent(BenchUiEvent.Redo) } }
         MenuItem(stringResource(Res.string.menu_import_proof), "⌘O") { act { onUiEvent(BenchUiEvent.ImportCapsule) } }
-        GuideMenuItems(::act)
+        GuideMenuItems(inBout, ::act)
     }
 }
 
-/** `How It Works` and `Replay Tour`: the app guide's entries in the `⋯` and `⌘K` menus (each closes the menu first). */
+/**
+ * `How It Works` and `Tour This Page`: the app guide's entries in the `⋯` and `⌘K` menus (each closes the menu first).
+ * The tour is Solve's own, or Match vs Bot's [inBout].
+ */
 @Composable
-private fun GuideMenuItems(act: (() -> Unit) -> Unit) {
+private fun GuideMenuItems(inBout: Boolean, act: (() -> Unit) -> Unit) {
     val guide = LocalGuideActions.current
     MenuItem(stringResource(Res.string.guide_open)) { act(guide.openGuide) }
-    MenuItem(stringResource(Res.string.guide_replay_tour_short)) { act(guide.replayTour) }
+    MenuItem(stringResource(Res.string.guide_tour_this_page)) { act { guide.startTour(if (inBout) TourKind.Bout else TourKind.Solve) } }
 }
 
 /**

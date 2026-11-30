@@ -26,6 +26,7 @@ import androidx.compose.ui.test.runComposeUiTest
 import dev.counterproof.app.designsystem.theme.AppTheme
 import dev.counterproof.app.engine.fuzz.StopReason
 import dev.counterproof.app.presentation.components.distill.DISTILL_CONSENSUS_TAG
+import dev.counterproof.app.presentation.components.guide.GuidePage
 import dev.counterproof.app.presentation.components.guide.GuideSheet
 import dev.counterproof.app.presentation.components.guide.GuideTab
 import dev.counterproof.app.presentation.components.guide.GuideTags
@@ -46,7 +47,7 @@ import dev.counterproof.app.presentation.screens.rulings.RulingsUiState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** The tabbed How It Works guide sheet and the Compare & Vote 0-disagreement consensus, headlessly. */
+/** The tabbed, paged How It Works guide sheet and the Compare & Vote 0-disagreement consensus, headlessly. */
 @OptIn(ExperimentalTestApi::class)
 class GuideAndConsensusUiTest {
     private class GuideCalls {
@@ -54,13 +55,23 @@ class GuideAndConsensusUiTest {
         var replays = 0
         val tours = mutableListOf<TourKind>()
         val selected = mutableListOf<GuideTab>()
+        val pages = mutableListOf<GuidePage>()
     }
 
-    /** The sheet with its tab hoisted here, as the app root hoists it in its `GuideController`. */
-    private fun ComposeUiTest.guide(windowClass: AppWindowClass, isDesktop: Boolean, initial: GuideTab = GuideTab.Overview): GuideCalls {
+    /**
+     * The sheet with its page hoisted here, as the app root hoists it in its `GuideController`. [canTour] and
+     * [tourKind] stand in for the root's `canTourNow` and `tourKindFor` of the active page.
+     */
+    private fun ComposeUiTest.guide(
+        windowClass: AppWindowClass,
+        isDesktop: Boolean,
+        initial: GuidePage = GuidePage.Overview,
+        canTour: (GuidePage) -> Boolean = { true },
+        tourKind: (GuidePage) -> TourKind = { it.defaultTourKind },
+    ): GuideCalls {
         val calls = GuideCalls()
         setContent {
-            var tab by remember { mutableStateOf(initial) }
+            var page by remember { mutableStateOf(initial) }
             AppTheme(isDarkMode = true) {
                 GuideSheet(
                     onDismiss = { calls.dismissed++ },
@@ -69,11 +80,17 @@ class GuideAndConsensusUiTest {
                     isDesktop = isDesktop,
                     versionInfo = "9.9.9",
                     onStartTour = { calls.tours += it },
-                    activeTab = tab,
+                    activePage = page,
                     onSelectTab = {
                         calls.selected += it
-                        tab = it
+                        page = it.pages.first()
                     },
+                    onSelectPage = {
+                        calls.pages += it
+                        page = it
+                    },
+                    canTourActivePage = canTour(page),
+                    activePageTourKind = tourKind(page),
                 )
             }
         }
@@ -86,14 +103,35 @@ class GuideAndConsensusUiTest {
         waitForIdle()
     }
 
-    /** Each tab's mini-cards (the Desktop shortcuts are tested on their own). */
-    private val cards: Map<GuideTab, List<String>> = mapOf(
-        GuideTab.Overview to listOf(GuideTags.LOOP, GuideTags.MODES),
-        GuideTab.SolveTrace to listOf(GuideTags.ANATOMY, GuideTags.SHRINK, GuideTags.TRACE),
-        GuideTab.PuzzlesBots to listOf(GuideTags.PUZZLE_CARD, GuideTags.BOTS, GuideTags.MATCH),
-        GuideTab.ProgressProofs to listOf(GuideTags.RATING, GuideTags.PROOF_CARD, GuideTags.SUITES),
-        GuideTab.AiLab to listOf(GuideTags.AI, GuideTags.REPLAYS, GuideTags.PROVIDERS),
+    private fun ComposeUiTest.selectPage(page: GuidePage) {
+        onNodeWithTag(GuideTags.page(page)).performScrollTo().performClick()
+        waitForIdle()
+    }
+
+    /** Each page's mini-cards (the Desktop shortcuts and the Trace keycap are tested on their own). */
+    private val cards: Map<GuidePage, List<String>> = mapOf(
+        GuidePage.Overview to listOf(GuideTags.LOOP, GuideTags.MODES),
+        GuidePage.Solve to listOf(GuideTags.ANATOMY, GuideTags.SHRINK, GuideTags.TRACE),
+        GuidePage.Trace to listOf(GuideTags.TIMELINE, GuideTags.TRACE),
+        GuidePage.CompareVote to listOf(GuideTags.VOTE_CARD, GuideTags.CONSENSUS),
+        GuidePage.ExportTests to listOf(GuideTags.SUITES, GuideTags.TEST_PREVIEW),
+        GuidePage.StressTest to listOf(GuideTags.BLOWUP),
+        GuidePage.Versions to listOf(GuideTags.LADDER),
+        GuidePage.Puzzles to listOf(GuideTags.PUZZLE_CARD, GuideTags.BOTS, GuideTags.MATCH),
+        GuidePage.MatchBot to listOf(GuideTags.BOTS, GuideTags.MATCH),
+        GuidePage.Progress to listOf(GuideTags.RATING, GuideTags.PROOF_CARD, GuideTags.SUITES),
+        GuidePage.Results to listOf(GuideTags.RESULTS),
+        GuidePage.ProofCard to listOf(GuideTags.PROOF_CARD, GuideTags.CROSS_PLATFORM),
+        GuidePage.AiLab to listOf(GuideTags.AI, GuideTags.REPLAYS, GuideTags.PROVIDERS),
+        GuidePage.AgentRun to listOf(GuideTags.STRATEGY),
+        GuidePage.PuzzleCreator to listOf(GuideTags.CREATOR_FLOW),
+        GuidePage.Diagnostics to listOf(GuideTags.DIAGNOSTICS),
     )
+
+    private fun ComposeUiTest.assertCards(page: GuidePage) {
+        onNodeWithTag(GuideTags.content(page)).assertExists()
+        for (tag in cards.getValue(page)) onNodeWithTag(tag).performScrollTo().assertExists()
+    }
 
     // ── Guide ──────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -112,6 +150,7 @@ class GuideAndConsensusUiTest {
         )
         for ((tab, label) in labels) onNodeWithTag(GuideTags.tab(tab)).assertExists().assert(hasText(label))
         onNodeWithTag(GuideTags.tab(GuideTab.Overview)).assertIsSelected()
+        onNodeWithTag(GuideTags.PAGES).assertDoesNotExist()
         onNodeWithTag(GuideTags.REPLAY_TOUR).assertIsDisplayed()
         onNodeWithTag(GuideTags.TOUR_TAB).assertIsDisplayed().assert(hasText("Replay Guided Tour"))
         for (tag in listOf(GuideTags.LOOP, GuideTags.MODES, GuideTags.SHORTCUTS, GuideTags.FOOTER)) {
@@ -154,18 +193,20 @@ class GuideAndConsensusUiTest {
     }
 
     @Test
-    fun `every tab renders its mini-cards and starts its own tour`() = runComposeUiTest {
+    fun `every tab opens on its first page and starts that page's tour`() = runComposeUiTest {
         val calls = guide(AppWindowClass.Expanded, isDesktop = true)
 
         for (tab in GuideTab.entries) {
             select(tab)
+            val page = tab.pages.first()
             onNodeWithTag(GuideTags.tab(tab)).assertIsSelected()
-            onNodeWithTag(GuideTags.content(tab)).assertExists()
             onNodeWithTag(GuideTags.PURPOSE).assertIsDisplayed()
-            for (tag in cards.getValue(tab)) onNodeWithTag(tag).performScrollTo().assertExists()
+            assertCards(page)
             if (tab != GuideTab.Overview) {
+                onNodeWithTag(GuideTags.page(page)).assertIsSelected()
                 onNodeWithTag(GuideTags.REPLAY_TOUR).assertDoesNotExist()
                 onNodeWithTag(GuideTags.SHORTCUTS).assertDoesNotExist()
+                onNodeWithTag(GuideTags.TOUR_TAB).performScrollTo().assert(hasText("Tour This Page"))
             }
             onNodeWithTag(GuideTags.TOUR_TAB).performScrollTo().performClick()
             waitForIdle()
@@ -177,10 +218,147 @@ class GuideAndConsensusUiTest {
     }
 
     @Test
-    fun `puzzles and bots shows the badge key and the four real bots`() = runComposeUiTest {
-        guide(AppWindowClass.Compact, isDesktop = false, initial = GuideTab.PuzzlesBots)
+    fun `every sub-page renders its pill, its mini-cards and its own tour`() = runComposeUiTest {
+        val calls = guide(AppWindowClass.Expanded, isDesktop = true)
+        val subPages = GuideTab.entries.flatMap { it.pages.drop(1) }
 
-        onNodeWithTag(GuideTags.TOUR_TAB).assert(hasText("Tour Puzzles & Bots"))
+        for (page in subPages) {
+            select(page.tab)
+            onNodeWithTag(GuideTags.PAGES).assertIsDisplayed()
+            selectPage(page)
+            onNodeWithTag(GuideTags.tab(page.tab)).assertIsSelected()
+            onNodeWithTag(GuideTags.page(page)).assertIsSelected()
+            onNodeWithTag(GuideTags.page(page.tab.pages.first())).assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, false))
+            assertCards(page)
+            onNodeWithTag(GuideTags.TOUR_TAB).performScrollTo().assert(hasText("Tour This Page")).performClick()
+            waitForIdle()
+        }
+
+        assertEquals(11, subPages.size)
+        assertEquals(subPages, calls.pages)
+        assertEquals(subPages.map { it.defaultTourKind }, calls.tours)
+    }
+
+    /** Opens the guide straight on [page] (as from its screen), checks its pills and cards, and taps its tour. */
+    private fun ComposeUiTest.opensOnPage(page: GuidePage, kind: TourKind, texts: List<String>) {
+        val calls = guide(AppWindowClass.Expanded, isDesktop = true, initial = page)
+
+        onNodeWithTag(GuideTags.tab(page.tab)).assertIsSelected()
+        onNodeWithTag(GuideTags.PAGES).assertIsDisplayed()
+        onNodeWithTag(GuideTags.page(page)).assertIsSelected()
+        assertCards(page)
+        for (text in texts) onNodeWithText(text).performScrollTo().assertExists()
+        onNodeWithTag(GuideTags.TOUR_TAB).performScrollTo().assert(hasText("Tour This Page")).performClick()
+        waitForIdle()
+
+        assertEquals(listOf(kind), calls.tours)
+    }
+
+    @Test
+    fun `the guide opens on trace with the timeline, the mismatch and the desktop D key`() = runComposeUiTest {
+        opensOnPage(GuidePage.Trace, TourKind.Replay, listOf("Step 9 / 32", "First mismatch · step 9", "Jump to the mismatch", "Output flipped: 2 → 1"))
+        onNodeWithTag(GuideTags.TIMELINE_KEY).assertExists()
+    }
+
+    @Test
+    fun `the guide opens on compare and vote with a vote card and the consensus`() = runComposeUiTest {
+        opensOnPage(
+            GuidePage.CompareVote,
+            TourKind.Rulings,
+            listOf("Input: [[0,1],[1,2]]", "Option A, B", "Option C", "Pick", "Both valid", "Neither", "0 disagreements", "✓ All options agreed"),
+        )
+    }
+
+    @Test
+    fun `the guide opens on match vs bot with the four bots`() = runComposeUiTest {
+        opensOnPage(GuidePage.MatchBot, TourKind.Bout, listOf("Scatter · 800", "Gradient · 1500", "First to split wins"))
+        onNodeWithTag(GuideTags.PUZZLE_CARD).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the guide opens on an agent run with the koog strategy loop`() = runComposeUiTest {
+        opensOnPage(GuidePage.AgentRun, TourKind.AgentRun, listOf("Ask model", "Run tools", "Return results", "Finish", "Offline verified replays"))
+    }
+
+    @Test
+    fun `the guide opens on the puzzle creator with its contract to puzzle flow`() = runComposeUiTest {
+        opensOnPage(GuidePage.PuzzleCreator, TourKind.Foundry, listOf("Contract", "compile_kite + run_probe", "4 distinct options", "Save as Puzzle"))
+    }
+
+    @Test
+    fun `the remaining sub-pages show their own literals`() = runComposeUiTest {
+        guide(AppWindowClass.Compact, isDesktop = false, initial = GuidePage.ExportTests)
+        onNodeWithText("@Test fun touchingIntervalsMerge() {", substring = true).performScrollTo().assertExists()
+
+        selectPage(GuidePage.StressTest)
+        for (text in listOf("n = 16 → 64 → 256", "1.4k → 35.3k", "(over budget)", "Fitted: n² · above n log n", "Save recipe")) onNodeWithText(text).performScrollTo().assertExists()
+
+        selectPage(GuidePage.Versions)
+        for (text in listOf("v1→v2 ✓", "v2→v3 ●", "v3→v4 ○")) onNodeWithText(text).performScrollTo().assertExists()
+
+        select(GuideTab.ProgressProofs)
+        selectPage(GuidePage.Results)
+        for (text in listOf("1500 → 1562", "+62", "95% efficiency", "Explain with AI", "Open Trace", "Save Proof")) onNodeWithText(text).performScrollTo().assertExists()
+
+        selectPage(GuidePage.ProofCard)
+        for (text in listOf("✓ Verified Offline", "Desktop JVM ↔ Android", "identical steps")) onNodeWithText(text).performScrollTo().assertExists()
+
+        select(GuideTab.AiLab)
+        selectPage(GuidePage.Diagnostics)
+        for (text in listOf("Local opt-in telemetry", "Desktop import & thesis CSVs")) onNodeWithText(text).performScrollTo().assertExists()
+    }
+
+    @Test
+    fun `a sub-page whose screen is not up shows a quiet note instead of the tour`() = runComposeUiTest {
+        val calls = guide(AppWindowClass.Compact, isDesktop = false, initial = GuidePage.CompareVote, canTour = { it.tab != GuideTab.SolveTrace || it == GuidePage.Solve })
+
+        onNodeWithTag(GuideTags.TOUR_TAB).assertDoesNotExist()
+        onNodeWithTag(GuideTags.TOUR_HINT).assertIsDisplayed().assert(hasText("Open this screen first: its tour runs in place."))
+        assertCards(GuidePage.CompareVote)
+
+        selectPage(GuidePage.Solve)
+        onNodeWithTag(GuideTags.TOUR_HINT).assertDoesNotExist()
+        onNodeWithTag(GuideTags.TOUR_TAB).assertIsDisplayed().performClick()
+        waitForIdle()
+
+        assertEquals(listOf(TourKind.Solve), calls.tours)
+    }
+
+    @Test
+    fun `diagnostics starts the tour the root picks for the screen on top`() = runComposeUiTest {
+        val calls = guide(AppWindowClass.Expanded, isDesktop = true, initial = GuidePage.Diagnostics, tourKind = { if (it == GuidePage.Diagnostics) TourKind.ImportData else it.defaultTourKind })
+
+        onNodeWithTag(GuideTags.TOUR_TAB).performScrollTo().performClick()
+        waitForIdle()
+
+        assertEquals(listOf(TourKind.ImportData), calls.tours)
+    }
+
+    @Test
+    fun `the trace D key and the shortcuts stay off phones and android`() = runComposeUiTest {
+        guide(AppWindowClass.Compact, isDesktop = true, initial = GuidePage.Trace)
+
+        onNodeWithTag(GuideTags.TIMELINE).performScrollTo().assertExists()
+        onNodeWithTag(GuideTags.TIMELINE_KEY).assertDoesNotExist()
+        onNodeWithText("Jump to the mismatch").assertDoesNotExist()
+        onNodeWithTag(GuideTags.SHORTCUTS).assertDoesNotExist()
+    }
+
+    @Test
+    fun `android desktop-sized windows never show the trace D key`() = runComposeUiTest {
+        guide(AppWindowClass.Expanded, isDesktop = false, initial = GuidePage.Trace)
+
+        onNodeWithTag(GuideTags.TIMELINE).performScrollTo().assertExists()
+        onNodeWithTag(GuideTags.TIMELINE_KEY).assertDoesNotExist()
+        onNodeWithTag(GuideTags.SHORTCUTS).assertDoesNotExist()
+    }
+
+    @Test
+    fun `puzzles shows the badge key and the four real bots`() = runComposeUiTest {
+        guide(AppWindowClass.Compact, isDesktop = false, initial = GuidePage.Puzzles)
+
+        onNodeWithTag(GuideTags.TOUR_TAB).assert(hasText("Tour This Page"))
+        onNodeWithTag(GuideTags.page(GuidePage.MatchBot)).assertExists()
         for (text in listOf("Duplicates", "Difficulty 938", "Par 5 tries")) onNodeWithText(text).performScrollTo().assertExists()
         for (bot in listOf("Scatter · 800", "Edgewalker · 1150", "Saboteur · 1300", "Gradient · 1500")) {
             onNodeWithText(bot).performScrollTo().assertIsDisplayed()
@@ -189,8 +367,8 @@ class GuideAndConsensusUiTest {
     }
 
     @Test
-    fun `solve and trace shows a whole counterproof with the real output pills`() = runComposeUiTest {
-        guide(AppWindowClass.Compact, isDesktop = false, initial = GuideTab.SolveTrace)
+    fun `solve shows a whole counterproof with the real output pills`() = runComposeUiTest {
+        guide(AppWindowClass.Compact, isDesktop = false, initial = GuidePage.Solve)
 
         onNodeWithText("// bug: >= counts ties", substring = true).assertExists()
         onNodeWithText("Input: [0, 0]").assertExists()
@@ -203,7 +381,7 @@ class GuideAndConsensusUiTest {
 
     @Test
     fun `progress and ai lab show the proof card and the offline replay`() = runComposeUiTest {
-        guide(AppWindowClass.Compact, isDesktop = false, initial = GuideTab.ProgressProofs)
+        guide(AppWindowClass.Compact, isDesktop = false, initial = GuidePage.Progress)
 
         onNodeWithContentDescription("Proof glyph").performScrollTo().assertExists()
         onNodeWithText("✓ Verified Offline").performScrollTo().assertExists()
@@ -211,19 +389,23 @@ class GuideAndConsensusUiTest {
         onNodeWithTag(GuideTags.SHORTCUTS).assertDoesNotExist()
 
         select(GuideTab.AiLab)
-        for (text in listOf("Bug Hunter", "Explainer", "Puzzle Creator", "✓ Reproduced", "Counterproof Server (No Key)", "BYO Key / Ollama", "Code redacted")) {
+        for (text in listOf("Bug Hunter", "Explainer", "✓ Reproduced", "Counterproof Server (No Key)", "BYO Key / Ollama", "Code redacted")) {
             onNodeWithText(text).performScrollTo().assertExists()
         }
     }
 
     @Test
-    fun `switching tabs scrolls the guide back to the top`() = runComposeUiTest {
+    fun `switching tabs or pages scrolls the guide back to the top`() = runComposeUiTest {
         guide(AppWindowClass.Compact, isDesktop = false)
 
         onNodeWithTag(GuideTags.FOOTER).performScrollTo()
         select(GuideTab.AiLab)
+        onNodeWithTag(GuideTags.TOUR_TAB).assertIsDisplayed().assert(hasText("Tour This Page"))
 
-        onNodeWithTag(GuideTags.TOUR_TAB).assertIsDisplayed().assert(hasText("Tour the AI Lab"))
+        onNodeWithTag(GuideTags.FOOTER).performScrollTo()
+        selectPage(GuidePage.AgentRun)
+        onNodeWithTag(GuideTags.PURPOSE).assertIsDisplayed()
+        onNodeWithTag(GuideTags.TOUR_TAB).assertIsDisplayed()
     }
 
     // ── Compare & Vote consensus ───────────────────────────────────────────────────────────────────────────────

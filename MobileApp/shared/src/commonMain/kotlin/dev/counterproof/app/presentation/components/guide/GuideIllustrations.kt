@@ -49,6 +49,10 @@ import dev.counterproof.app.generated.resources.guide_ai_explainer_body
 import dev.counterproof.app.generated.resources.guide_ai_overline
 import dev.counterproof.app.generated.resources.guide_anatomy_input
 import dev.counterproof.app.generated.resources.guide_anatomy_overline
+import dev.counterproof.app.generated.resources.guide_blowup_fit
+import dev.counterproof.app.generated.resources.guide_blowup_over
+import dev.counterproof.app.generated.resources.guide_blowup_overline
+import dev.counterproof.app.generated.resources.guide_blowup_save
 import dev.counterproof.app.generated.resources.guide_bot_edgewalker
 import dev.counterproof.app.generated.resources.guide_bot_gradient
 import dev.counterproof.app.generated.resources.guide_bot_saboteur
@@ -60,9 +64,26 @@ import dev.counterproof.app.generated.resources.guide_card_family
 import dev.counterproof.app.generated.resources.guide_card_overline
 import dev.counterproof.app.generated.resources.guide_card_par_key
 import dev.counterproof.app.generated.resources.guide_card_title
+import dev.counterproof.app.generated.resources.guide_consensus_agreed
+import dev.counterproof.app.generated.resources.guide_consensus_count
+import dev.counterproof.app.generated.resources.guide_consensus_overline
+import dev.counterproof.app.generated.resources.guide_creator_contract
+import dev.counterproof.app.generated.resources.guide_creator_options
+import dev.counterproof.app.generated.resources.guide_creator_overline
+import dev.counterproof.app.generated.resources.guide_creator_save
+import dev.counterproof.app.generated.resources.guide_cross_identical
+import dev.counterproof.app.generated.resources.guide_cross_overline
+import dev.counterproof.app.generated.resources.guide_cross_platforms
+import dev.counterproof.app.generated.resources.guide_diag_import
+import dev.counterproof.app.generated.resources.guide_diag_import_body
+import dev.counterproof.app.generated.resources.guide_diag_overline
+import dev.counterproof.app.generated.resources.guide_diag_telemetry
+import dev.counterproof.app.generated.resources.guide_diag_telemetry_body
 import dev.counterproof.app.generated.resources.guide_fork_flipped
 import dev.counterproof.app.generated.resources.guide_fork_step
 import dev.counterproof.app.generated.resources.guide_fork_title
+import dev.counterproof.app.generated.resources.guide_ladder_caption
+import dev.counterproof.app.generated.resources.guide_ladder_overline
 import dev.counterproof.app.generated.resources.guide_loop_build
 import dev.counterproof.app.generated.resources.guide_loop_build_body
 import dev.counterproof.app.generated.resources.guide_loop_overline
@@ -99,6 +120,11 @@ import dev.counterproof.app.generated.resources.guide_rating_overline
 import dev.counterproof.app.generated.resources.guide_replays_caption
 import dev.counterproof.app.generated.resources.guide_replays_overline
 import dev.counterproof.app.generated.resources.guide_replays_reproduced
+import dev.counterproof.app.generated.resources.guide_results_efficiency
+import dev.counterproof.app.generated.resources.guide_results_explain
+import dev.counterproof.app.generated.resources.guide_results_overline
+import dev.counterproof.app.generated.resources.guide_results_save
+import dev.counterproof.app.generated.resources.guide_results_trace
 import dev.counterproof.app.generated.resources.guide_shortcut_close
 import dev.counterproof.app.generated.resources.guide_shortcut_fuzz
 import dev.counterproof.app.generated.resources.guide_shortcut_import
@@ -118,9 +144,26 @@ import dev.counterproof.app.generated.resources.guide_shrink_split
 import dev.counterproof.app.generated.resources.guide_slice_caption
 import dev.counterproof.app.generated.resources.guide_slice_overline
 import dev.counterproof.app.generated.resources.guide_slice_title
+import dev.counterproof.app.generated.resources.guide_strategy_ask
+import dev.counterproof.app.generated.resources.guide_strategy_finish
+import dev.counterproof.app.generated.resources.guide_strategy_offline
+import dev.counterproof.app.generated.resources.guide_strategy_overline
+import dev.counterproof.app.generated.resources.guide_strategy_results
+import dev.counterproof.app.generated.resources.guide_strategy_tools
 import dev.counterproof.app.generated.resources.guide_suites_caption
 import dev.counterproof.app.generated.resources.guide_suites_matrix
 import dev.counterproof.app.generated.resources.guide_suites_overline
+import dev.counterproof.app.generated.resources.guide_test_overline
+import dev.counterproof.app.generated.resources.guide_timeline_jump
+import dev.counterproof.app.generated.resources.guide_timeline_mismatch
+import dev.counterproof.app.generated.resources.guide_timeline_overline
+import dev.counterproof.app.generated.resources.guide_timeline_step
+import dev.counterproof.app.generated.resources.guide_vote_both
+import dev.counterproof.app.generated.resources.guide_vote_neither
+import dev.counterproof.app.generated.resources.guide_vote_overline
+import dev.counterproof.app.generated.resources.guide_vote_pick
+import dev.counterproof.app.generated.resources.guide_vote_side_a
+import dev.counterproof.app.generated.resources.guide_vote_side_b
 import dev.counterproof.app.generated.resources.output_buggy
 import dev.counterproof.app.generated.resources.output_expected
 import dev.counterproof.app.generated.resources.rating_provisional
@@ -141,49 +184,87 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The [tab]'s mini-cards in the How It Works guide: small, scannable pictures built from the studio's own primitives
+ * The [page]'s mini-cards in the How It Works guide: small, scannable pictures built from the studio's own primitives
  * (the real [ClosenessBar], [OutputPill], [SealGlyph], [MetaPill] and [KotlinSyntax] colours), so the guide shows
  * exactly what the screens show. No bitmaps and no custom drawing beyond what those primitives already cache.
  *
- * [compact] stacks what sits side by side on wide layouts; the Desktop shortcuts show on the Overview only when
- * [isDesktop] and not [compact].
+ * [compact] stacks what sits side by side on wide layouts; the Desktop shortcuts (and the Trace timeline's `D` keycap)
+ * show only when [isDesktop] and not [compact].
  */
 @Composable
-fun GuideIllustrations(tab: GuideTab, compact: Boolean, isDesktop: Boolean, modifier: Modifier = Modifier) {
+fun GuideIllustrations(page: GuidePage, compact: Boolean, isDesktop: Boolean, modifier: Modifier = Modifier) {
+    val keys = isDesktop && !compact
     Column(
-        modifier.fillMaxWidth().testTag(GuideTags.content(tab)),
+        modifier.fillMaxWidth().testTag(GuideTags.content(page)),
         verticalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 16.dp),
     ) {
-        when (tab) {
-            GuideTab.Overview -> {
+        when (page) {
+            GuidePage.Overview -> {
                 CoreLoop(compact)
                 Modes()
-                if (isDesktop && !compact) Shortcuts()
+                if (keys) Shortcuts()
             }
 
-            GuideTab.SolveTrace -> {
+            GuidePage.Solve -> {
                 Anatomy()
                 ShrinkStrip()
                 SliceAndFork(compact)
             }
 
-            GuideTab.PuzzlesBots -> {
+            GuidePage.Trace -> {
+                TimelineAndMismatch(showKey = keys)
+                SliceAndFork(compact)
+            }
+
+            GuidePage.CompareVote -> {
+                VoteCard(compact)
+                Consensus()
+            }
+
+            GuidePage.ExportTests -> {
+                Suites()
+                TestPreview()
+            }
+
+            GuidePage.StressTest -> Blowup()
+
+            GuidePage.Versions -> Ladder()
+
+            GuidePage.Puzzles -> {
                 PuzzleCardKey()
                 Bots(compact)
                 MatchFlow()
             }
 
-            GuideTab.ProgressProofs -> {
+            GuidePage.MatchBot -> {
+                Bots(compact)
+                MatchFlow()
+            }
+
+            GuidePage.Progress -> {
                 RatingAndMastery()
                 ProofCard()
                 Suites()
             }
 
-            GuideTab.AiLab -> {
+            GuidePage.Results -> ResultsCallout()
+
+            GuidePage.ProofCard -> {
+                ProofCard()
+                CrossPlatform()
+            }
+
+            GuidePage.AiLab -> {
                 Agents()
                 Replays()
                 Providers()
             }
+
+            GuidePage.AgentRun -> StrategyLoop()
+
+            GuidePage.PuzzleCreator -> CreatorFlow()
+
+            GuidePage.Diagnostics -> Diagnostics()
         }
     }
 }
@@ -630,6 +711,226 @@ private fun Providers() {
     }
 }
 
+// ── Solve & Trace sub-pages ─────────────────────────────────────────────────────────────────────────────────────
+
+/** Where the walk stands (step 9 of 32), the two outputs that first part ways there, and Desktop's `D` to jump to it. */
+@Composable
+private fun TimelineAndMismatch(showKey: Boolean) {
+    Panel(Res.string.guide_timeline_overline, GuideTags.TIMELINE) {
+        val step = stringResource(Res.string.guide_timeline_step)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(CounterproofColors.closenessTrack)) {
+                Box(Modifier.fillMaxWidth(9f / 32f).fillMaxHeight().clip(CircleShape).background(ModeAccents.Violet))
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(step, style = CounterproofTypography.codeInline, color = CounterproofColors.textSecondary, maxLines = 1)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            OutputPill(OutputSide.Buggy, stringResource(Res.string.output_buggy), "2")
+            OutputPill(OutputSide.Expected, stringResource(Res.string.output_expected), "1")
+            Text(stringResource(Res.string.guide_timeline_mismatch), style = CounterproofTypography.uiLabel, color = ModeAccents.Coral, maxLines = 1)
+        }
+        if (showKey) {
+            Row(Modifier.testTag(GuideTags.TIMELINE_KEY), verticalAlignment = Alignment.CenterVertically) {
+                Keycap("D")
+                Spacer(Modifier.width(10.dp))
+                Text(stringResource(Res.string.guide_timeline_jump), style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** One Compare & Vote card: the input, the two sides with what each returns, and the three answers. */
+@Composable
+private fun VoteCard(compact: Boolean) {
+    Panel(Res.string.guide_vote_overline, GuideTags.VOTE_CARD) {
+        MonoChip(stringResource(Res.string.guide_anatomy_input, "[[0,1],[1,2]]"))
+        val sideA: @Composable (Modifier) -> Unit = { m -> VoteSide(Res.string.guide_vote_side_a, "[[0, 2]]", ModeAccents.Sky, m) }
+        val sideB: @Composable (Modifier) -> Unit = { m -> VoteSide(Res.string.guide_vote_side_b, "[[0, 1], [1, 2]]", ModeAccents.Amber, m) }
+        if (compact) {
+            sideA(Modifier.fillMaxWidth())
+            sideB(Modifier.fillMaxWidth())
+        } else {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                sideA(Modifier.weight(1f).fillMaxHeight())
+                sideB(Modifier.weight(1f).fillMaxHeight())
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            MetaPill(stringResource(Res.string.guide_vote_pick), dot = ModeAccents.Sky)
+            MetaPill(stringResource(Res.string.guide_vote_both), dot = ModeAccents.Mint)
+            MetaPill(stringResource(Res.string.guide_vote_neither), dot = ModeAccents.Coral)
+        }
+    }
+}
+
+@Composable
+private fun VoteSide(label: StringResource, output: String, accent: Color, modifier: Modifier) {
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        modifier
+            .clip(shape)
+            .background(ModeAccents.tint(accent, 0.08f))
+            .border(1.dp, ModeAccents.tint(accent, ModeAccents.BORDER_ALPHA), shape)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(stringResource(label), style = CounterproofTypography.uiLabel, color = accent, maxLines = 1)
+        MonoChip(output)
+    }
+}
+
+/** The mint state Compare & Vote settles into when the search finds no disagreement. */
+@Composable
+private fun Consensus() {
+    Section(Res.string.guide_consensus_overline, GuideTags.CONSENSUS) {
+        val shape = RoundedCornerShape(12.dp)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(CounterproofColors.solvedTint)
+                .border(1.dp, ModeAccents.tint(ModeAccents.Mint, ModeAccents.BORDER_ALPHA), shape)
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(Res.string.guide_consensus_count), style = CounterproofTypography.titleCard, color = CounterproofColors.textPrimary, maxLines = 1)
+            Spacer(Modifier.width(12.dp))
+            Check(stringResource(Res.string.guide_consensus_agreed))
+        }
+    }
+}
+
+/** The opening of a distilled suite, syntax-coloured exactly as Export Tests shows it. */
+@Composable
+private fun TestPreview() {
+    Panel(Res.string.guide_test_overline, GuideTags.TEST_PREVIEW) {
+        CodeLines(TEST_LINES)
+    }
+}
+
+private val TEST_LINES: List<String> = listOf(
+    "@Test fun touchingIntervalsMerge() {",
+    "    assertEquals(listOf(0..2), merge(listOf(0..1, 1..2)))",
+    "}",
+)
+
+/** Steps growing with n until one option leaves its budget, the fitted curve, and the recipe it saves. */
+@Composable
+private fun Blowup() {
+    Panel(Res.string.guide_blowup_overline, GuideTags.BLOWUP) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            MonoChip("n = 16 → 64 → 256")
+            MonoChip("1.4k → 35.3k", ink = ModeAccents.Coral)
+            Text("(${stringResource(Res.string.guide_blowup_over)})", style = CounterproofTypography.uiCaption, color = ModeAccents.Coral, maxLines = 1)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(Res.string.guide_blowup_fit), style = CounterproofTypography.uiLabel, color = ModeAccents.Coral, maxLines = 1)
+            MetaPill(stringResource(Res.string.guide_blowup_save), dot = ModeAccents.Mint, height = 22.dp)
+        }
+    }
+}
+
+/** Each version pair as one rung: separated, in progress, not yet. */
+@Composable
+private fun Ladder() {
+    Panel(Res.string.guide_ladder_overline, GuideTags.LADDER) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            MonoChip("v1→v2 ✓", ink = ModeAccents.Mint, fill = CounterproofColors.solvedTint)
+            MonoChip("v2→v3 ●", ink = ModeAccents.Violet)
+            MonoChip("v3→v4 ○", ink = CounterproofColors.textMuted)
+        }
+        Caption(Res.string.guide_ladder_caption)
+    }
+}
+
+// ── Progress & Proofs sub-pages ─────────────────────────────────────────────────────────────────────────────────
+
+/** What one finished puzzle earned, and the three ways on from Results. */
+@Composable
+private fun ResultsCallout() {
+    Panel(Res.string.guide_results_overline, GuideTags.RESULTS) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            Text("1500 → 1562", style = CounterproofTypography.titlePhone, color = CounterproofColors.textPrimary, maxLines = 1)
+            MetaPill("+62", fill = CounterproofColors.solvedTint, ink = CounterproofColors.solved, height = 22.dp)
+            MetaPill(stringResource(Res.string.guide_results_efficiency), dot = ModeAccents.Mint, height = 22.dp)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            MetaPill(stringResource(Res.string.guide_results_explain), dot = ModeAccents.Violet)
+            MetaPill(stringResource(Res.string.guide_results_trace))
+            MetaPill(stringResource(Res.string.guide_results_save))
+        }
+    }
+}
+
+/** The same proof re-run on both platforms lands on the same step count. */
+@Composable
+private fun CrossPlatform() {
+    Panel(Res.string.guide_cross_overline, GuideTags.CROSS_PLATFORM) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            MonoChip(stringResource(Res.string.guide_cross_platforms))
+            Text("·", style = CounterproofTypography.uiLabel, color = CounterproofColors.textMuted)
+            Check(stringResource(Res.string.guide_cross_identical))
+        }
+    }
+}
+
+// ── AI Lab sub-pages ────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The loop every Koog agent run follows, and the offline replay badge bundled runs carry. */
+@Composable
+private fun StrategyLoop() {
+    Panel(Res.string.guide_strategy_overline, GuideTags.STRATEGY) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            FlowChip(stringResource(Res.string.guide_strategy_ask), ModeAccents.Violet)
+            FlowArrow()
+            FlowChip(stringResource(Res.string.guide_strategy_tools), ModeAccents.Sky)
+            FlowArrow()
+            FlowChip(stringResource(Res.string.guide_strategy_results), ModeAccents.Sky)
+            FlowArrow()
+            FlowChip(stringResource(Res.string.guide_strategy_finish), ModeAccents.Mint)
+        }
+        MetaPill(stringResource(Res.string.guide_strategy_offline), dot = ModeAccents.Mint)
+    }
+}
+
+/** Puzzle Creator: a contract, the tools that check it, distinct options, a saved puzzle. */
+@Composable
+private fun CreatorFlow() {
+    Panel(Res.string.guide_creator_overline, GuideTags.CREATOR_FLOW) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            FlowChip(stringResource(Res.string.guide_creator_contract), ModeAccents.Sky)
+            FlowArrow()
+            MonoChip("compile_kite + run_probe", ink = ModeAccents.Violet)
+            FlowArrow()
+            FlowChip(stringResource(Res.string.guide_creator_options), ModeAccents.Amber)
+            FlowArrow()
+            FlowChip(stringResource(Res.string.guide_creator_save), ModeAccents.Mint)
+        }
+    }
+}
+
+/** Telemetry and Import & Thesis Export, one row each. */
+@Composable
+private fun Diagnostics() {
+    Panel(Res.string.guide_diag_overline, GuideTags.DIAGNOSTICS) {
+        DiagnosticsRow(Res.string.guide_diag_telemetry, Res.string.guide_diag_telemetry_body, ModeAccents.Violet)
+        DiagnosticsRow(Res.string.guide_diag_import, Res.string.guide_diag_import_body, ModeAccents.Sky)
+    }
+}
+
+@Composable
+private fun DiagnosticsRow(title: StringResource, body: StringResource, dot: Color) {
+    Row(verticalAlignment = Alignment.Top) {
+        StatusDot(dot, modifier = Modifier.padding(top = 6.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(title), style = CounterproofTypography.uiLabel, color = CounterproofColors.textPrimary, maxLines = 1)
+            Caption(body)
+        }
+    }
+}
+
 // ── Shared pieces ───────────────────────────────────────────────────────────────────────────────────────────────
 
 /** An overline heading over bare content (for content that brings its own card). */
@@ -694,6 +995,27 @@ private fun CodeLines(lines: List<String>) {
     }
 }
 
+/** A Desktop key on a raised plate with a hairline. */
+@Composable
+private fun Keycap(key: String) {
+    val shape = RoundedCornerShape(6.dp)
+    Text(
+        key,
+        style = CounterproofTypography.codeInline,
+        color = CounterproofColors.textPrimary,
+        modifier = Modifier
+            .clip(shape)
+            .background(CounterproofColors.bgElevated)
+            .border(1.dp, CounterproofColors.borderSubtle, shape)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    )
+}
+
+@Composable
+private fun FlowArrow() {
+    Text("→", style = CounterproofTypography.uiLabel, color = CounterproofColors.textMuted)
+}
+
 /** A mint `✓ …` verdict. */
 @Composable
 private fun Check(text: String) {
@@ -724,7 +1046,7 @@ private fun RowScope.Arrow() {
 private fun GuideIllustrationsCompactPreview() {
     CounterproofPreviewTheme {
         Column(Modifier.background(CounterproofColors.bgSurface).padding(18.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-            GuideTab.entries.forEach { GuideIllustrations(it, compact = true, isDesktop = false) }
+            GuidePage.entries.forEach { GuideIllustrations(it, compact = true, isDesktop = false) }
         }
     }
 }
@@ -734,7 +1056,7 @@ private fun GuideIllustrationsCompactPreview() {
 private fun GuideIllustrationsWidePreview() {
     CounterproofPreviewTheme {
         Column(Modifier.background(CounterproofColors.bgSurface).padding(28.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-            GuideTab.entries.forEach { GuideIllustrations(it, compact = false, isDesktop = true) }
+            GuidePage.entries.forEach { GuideIllustrations(it, compact = false, isDesktop = true) }
         }
     }
 }

@@ -119,7 +119,7 @@ import dev.counterproof.app.generated.resources.solve_buggy_code
 import dev.counterproof.app.generated.resources.solve_expected
 import dev.counterproof.app.generated.resources.solve_option_hidden
 import dev.counterproof.app.generated.resources.title_screen_docket
-import dev.counterproof.app.presentation.components.guide.GuideTab
+import dev.counterproof.app.presentation.components.guide.GuidePage
 import dev.counterproof.app.presentation.components.guide.PageGuideButton
 import dev.counterproof.app.presentation.components.guide.TourAnchorId
 import dev.counterproof.app.presentation.components.guide.tourAnchor
@@ -298,7 +298,7 @@ private fun DocketHeader(uiState: DocketUiState, onUiEvent: (DocketUiEvent) -> U
                 )
             }
             Spacer(Modifier.width(8.dp))
-            PageGuideButton(GuideTab.PuzzlesBots)
+            PageGuideButton(GuidePage.Puzzles)
         }
         uiState.daily?.let { daily ->
             val par = uiState.preview?.takeIf { it.case.id == daily.id }?.parProbes
