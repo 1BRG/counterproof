@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.em
 import dev.counterproof.app.designsystem.generated.resources.UiRes
 import dev.counterproof.app.designsystem.generated.resources.ic_back
 import dev.counterproof.app.designsystem.theme.CounterproofColors
+import dev.counterproof.app.presentation.components.guide.GuidePage
+import dev.counterproof.app.presentation.components.guide.PageGuideButton
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.theme.CounterproofTokens
 import dev.counterproof.app.presentation.theme.CounterproofTypography
@@ -54,7 +56,8 @@ import org.jetbrains.compose.resources.painterResource
 
 /**
  * The North Star chrome of a pushed screen (Compare & Vote, Export Tests, Stress Test, Version History): the warm
- * charcoal canvas inside the safe-drawing insets, a [StudioTopBar] and the [content] below it.
+ * charcoal canvas inside the safe-drawing insets, a [StudioTopBar] and the [content] below it. A non-null [guidePage]
+ * ends the bar's [trailing] actions with that page's `?` ([PageGuideButton]); the title still ellipsizes first.
  */
 @Composable
 fun StudioPushedScaffold(
@@ -64,6 +67,7 @@ fun StudioPushedScaffold(
     windowClass: AppWindowClass,
     modifier: Modifier = Modifier,
     badge: String? = null,
+    guidePage: GuidePage? = null,
     trailing: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -73,7 +77,17 @@ fun StudioPushedScaffold(
             .background(CounterproofColors.bgCanvas)
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
-        StudioTopBar(title = title, onBack = onBack, backLabel = backLabel, compact = windowClass == AppWindowClass.Compact, badge = badge, trailing = trailing)
+        StudioTopBar(
+            title = title,
+            onBack = onBack,
+            backLabel = backLabel,
+            compact = windowClass == AppWindowClass.Compact,
+            badge = badge,
+            trailing = {
+                trailing()
+                if (guidePage != null) PageGuideButton(guidePage)
+            },
+        )
         content()
     }
 }

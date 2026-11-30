@@ -349,6 +349,53 @@ class TourUiTest {
     }
 
     @Test
+    fun `an android sub-page tour plays its cues and never shows the key legend or a desktop hint`() = runComposeUiTest {
+        // Expanded but not Desktop: an Android tablet over the Trace Replay screen.
+        val h = mount(kind = TourKind.Replay, withReplay = true, isDesktop = false)
+        assertTitle("Scrub the Timeline")
+        assertTrue(h.sound.cues.isEmpty(), "starting the tour programmatically is silent")
+
+        val detents = mutableListOf<StudioCue>()
+        repeat(TourScript.stepsFor(TourKind.Replay).size - 1) { i ->
+            // Steps 1 and 3 carry a Desktop hint (the timeline keys, X for Root Cause); Android never shows it.
+            onNodeWithTag(TourTags.KEYS).assertDoesNotExist()
+            onNodeWithTag(TourTags.DESKTOP_HINT).assertDoesNotExist()
+            next()
+            detents += StudioCue.FaderDetent((i + 1) * 2 - 4, isZero = false)
+            assertEquals(detents, h.sound.cues, "step ${i + 2} plays one fader detent")
+        }
+        onNodeWithTag(TourTags.KEYS).assertDoesNotExist()
+        onNodeWithTag(TourTags.DESKTOP_HINT).assertDoesNotExist()
+
+        onNodeWithTag(TourTags.BACK).performClick()
+        waitForIdle()
+        assertEquals(StudioCue.FaderDetent(-5, isZero = false), h.sound.cues.last())
+        next()
+
+        h.sound.cues.clear()
+        next() // Finish
+        assertEquals(listOf<StudioCue>(StudioCue.FaderPreset(PresetShape.Rising)), h.sound.cues)
+        onNodeWithTag(TourTags.OVERLAY).assertDoesNotExist()
+        assertTrue(h.host.shown.isEmpty(), "an in-place tour never switches tabs")
+        assertEquals(1, h.completed[0])
+
+        runOnIdle { h.tour.start(isReplay = true, kind = TourKind.Replay) }
+        waitForIdle()
+        h.sound.cues.clear()
+        onNodeWithTag(TourTags.OVERLAY).performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        assertEquals(listOf<StudioCue>(StudioCue.Launch(LaunchBeat.Settled)), h.sound.cues)
+    }
+
+    @Test
+    fun `the same sub-page tour on desktop shows the key legend and its desktop hint`() = runComposeUiTest {
+        mount(kind = TourKind.Replay, withReplay = true, isDesktop = true)
+        assertTitle("Scrub the Timeline")
+        onNodeWithTag(TourTags.KEYS).assertIsDisplayed()
+        onNodeWithTag(TourTags.DESKTOP_HINT).assertIsDisplayed()
+    }
+
+    @Test
     fun `every move plays its tactile cue`() = runComposeUiTest {
         val h = mount()
         assertTrue(h.sound.cues.isEmpty(), "starting the tour programmatically is silent")

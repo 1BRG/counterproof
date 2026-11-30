@@ -296,7 +296,7 @@ private fun HeroRatingCard(state: LedgerUiState, compact: Boolean) {
 
 @Composable
 private fun MasterySection(state: LedgerUiState, columns: Int) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.tourAnchor(TourAnchorId.LedgerMastery), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionHeader(
             stringResource(Res.string.ledger_families),
             trailing = stringResource(Res.string.ledger_explored, state.families.count { it.probed }, state.families.size),
@@ -318,6 +318,7 @@ private fun ColumnScope.ShelvesColumn(state: LedgerUiState, onUiEvent: (LedgerUi
     Shelf(
         title = stringResource(Res.string.ledger_suites),
         empty = stringResource(Res.string.ledger_suites_empty).takeIf { state.suites.isEmpty() },
+        modifier = Modifier.tourAnchor(TourAnchorId.LedgerSuites),
     ) {
         state.suites.forEach { s -> SuiteRow(s) { onUiEvent(LedgerUiEvent.OpenSuite(s.id)) } }
     }

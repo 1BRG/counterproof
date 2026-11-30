@@ -1,9 +1,14 @@
 package dev.counterproof.app.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
@@ -23,29 +28,48 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.dp
 import dev.counterproof.app.designsystem.theme.AppTheme
 import dev.counterproof.app.engine.fuzz.StopReason
 import dev.counterproof.app.presentation.components.distill.DISTILL_CONSENSUS_TAG
+import dev.counterproof.app.presentation.components.guide.GuideActions
 import dev.counterproof.app.presentation.components.guide.GuidePage
 import dev.counterproof.app.presentation.components.guide.GuideSheet
 import dev.counterproof.app.presentation.components.guide.GuideTab
 import dev.counterproof.app.presentation.components.guide.GuideTags
+import dev.counterproof.app.presentation.components.guide.LocalGuideActions
 import dev.counterproof.app.presentation.components.guide.TourKind
 import dev.counterproof.app.presentation.components.rulings.GuardAlertUi
 import dev.counterproof.app.presentation.components.rulings.RULING_CONSENSUS_TAG
 import dev.counterproof.app.presentation.components.rulings.RulingsPreviewCards
 import dev.counterproof.app.presentation.navigation.AppWindowClass
+import dev.counterproof.app.presentation.screens.agentrun.AgentRunPreviewData
+import dev.counterproof.app.presentation.screens.agentrun.AgentRunScreen
+import dev.counterproof.app.presentation.screens.capsule.CapsulePreviewData
+import dev.counterproof.app.presentation.screens.capsule.CapsuleScreen
+import dev.counterproof.app.presentation.screens.debrief.DebriefPreviewData
+import dev.counterproof.app.presentation.screens.debrief.DebriefScreen
 import dev.counterproof.app.presentation.screens.distill.DistillPreviewData
 import dev.counterproof.app.presentation.screens.distill.DistillScreen
 import dev.counterproof.app.presentation.screens.distill.DistillUiEvent
 import dev.counterproof.app.presentation.screens.distill.DistillUiState
+import dev.counterproof.app.presentation.screens.docket.DocketPreviewData
+import dev.counterproof.app.presentation.screens.docket.DocketScreen
+import dev.counterproof.app.presentation.screens.foundry.FoundryPreviewData
+import dev.counterproof.app.presentation.screens.foundry.FoundryScreen
+import dev.counterproof.app.presentation.screens.lab.LabPreviewData
+import dev.counterproof.app.presentation.screens.lab.LabScreen
+import dev.counterproof.app.presentation.screens.ledger.LedgerPreviewData
+import dev.counterproof.app.presentation.screens.ledger.LedgerScreen
 import dev.counterproof.app.presentation.screens.rulings.FuzzStatusUi
 import dev.counterproof.app.presentation.screens.rulings.RulingsPreviewData
 import dev.counterproof.app.presentation.screens.rulings.RulingsScreen
 import dev.counterproof.app.presentation.screens.rulings.RulingsUiEvent
 import dev.counterproof.app.presentation.screens.rulings.RulingsUiState
+import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** The tabbed, paged How It Works guide sheet and the Compare & Vote 0-disagreement consensus, headlessly. */
 @OptIn(ExperimentalTestApi::class)
@@ -408,6 +432,47 @@ class GuideAndConsensusUiTest {
         onNodeWithTag(GuideTags.TOUR_TAB).assertIsDisplayed()
     }
 
+    // ── Page `?` headers on a 360 × 640 phone ────────────────────────────────────────────────────────────────────
+
+    /** Every screen with a page `?`, in its Compact preview state, and the guide page that `?` must open. */
+    private val compactHeaders: List<Pair<GuidePage, @Composable () -> Unit>> = listOf(
+        GuidePage.Puzzles to { DocketScreen(uiState = DocketPreviewData.docket, onUiEvent = {}, windowClass = AppWindowClass.Compact) },
+        GuidePage.Progress to { LedgerScreen(uiState = LedgerPreviewData.ledger, onUiEvent = {}, windowClass = AppWindowClass.Compact) },
+        GuidePage.AiLab to { LabScreen(uiState = LabPreviewData.replayOnly, onUiEvent = {}, windowClass = AppWindowClass.Compact) },
+        GuidePage.AgentRun to { AgentRunScreen(uiState = AgentRunPreviewData.verifiedReplay, onUiEvent = {}, windowClass = AppWindowClass.Compact) },
+        GuidePage.ExportTests to { DistillScreen(uiState = DistillPreviewData.merge.copy(reduceMotion = true), onUiEvent = {}, windowClass = AppWindowClass.Compact) },
+        GuidePage.ProofCard to { CapsuleScreen(uiState = CapsulePreviewData.verified, onUiEvent = {}, windowClass = AppWindowClass.Compact) },
+        GuidePage.Results to { DebriefScreen(uiState = DebriefPreviewData.concluded, onUiEvent = {}, windowClass = AppWindowClass.Compact) },
+        GuidePage.PuzzleCreator to { FoundryScreen(uiState = FoundryPreviewData.idle, onUiEvent = {}, windowClass = AppWindowClass.Compact) },
+    )
+
+    @Test
+    fun `every compact header's page guide fits a 360 by 640 phone and opens its own page`() {
+        for ((page, screen) in compactHeaders) {
+            runComposeUiTest {
+                val opened = mutableListOf<GuidePage>()
+                val actions = GuideActions(openGuide = {}, replayTour = {}, openGuidePage = { opened += it })
+                setContent {
+                    CounterproofPreviewTheme {
+                        CompositionLocalProvider(LocalGuideActions provides actions) {
+                            Box(Modifier.size(PHONE_W, PHONE_H)) { screen() }
+                        }
+                    }
+                }
+                waitForIdle()
+
+                val help = onNodeWithTag(GuideTags.PAGE_HELP).assertExists().assertIsDisplayed().assert(hasClickAction())
+                val bounds = help.fetchSemanticsNode().boundsInRoot
+                val phoneRight = with(density) { PHONE_W.toPx() }
+                assertTrue(bounds.left >= 0f && bounds.right <= phoneRight + 0.5f, "$page: the ? at $bounds is clipped by the 360 dp phone")
+                help.performClick()
+                waitForIdle()
+
+                assertEquals(listOf(page), opened, "the $page header's ? opens its own guide page")
+            }
+        }
+    }
+
     // ── Compare & Vote consensus ───────────────────────────────────────────────────────────────────────────────
 
     /** The search ran 12,480 inputs over five options and found nothing: no card, no class, no guard alert. */
@@ -522,5 +587,10 @@ class GuideAndConsensusUiTest {
 
         onNodeWithTag(DISTILL_CONSENSUS_TAG).assertDoesNotExist()
         onNodeWithContentDescription("Kill matrix").assertExists()
+    }
+
+    private companion object {
+        val PHONE_W = 360.dp
+        val PHONE_H = 640.dp
     }
 }

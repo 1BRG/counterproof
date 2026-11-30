@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.counterproof.app.presentation.audio.LocalStudioSound
 import dev.counterproof.app.presentation.components.bench.ExecutionLanes
+import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.tourAnchor
 
 /**
  * The Trace inspector shared by the Bench and the Replay screen: [ExecutionLanes], optionally the [TraceTimeline]
@@ -41,10 +43,11 @@ fun TraceInspector(
             slice = trace.slice,
             onSeek = { onAction(TraceAction.Seek(it)) },
             laneLabel = laneLabel,
+            modifier = Modifier.tourAnchor(TourAnchorId.ReplayLanes),
         )
-        if (showTimeline) TraceTimelineFor(trace, onAction)
-        SliceOverlay(trace.slice, trace.scrubbable, onToggle = { onAction(TraceAction.ToggleSlice) })
-        WatchPane(trace.watch, trace.hover, trace.fork, trace.forkError, onAction, lanes = visibleLanes)
+        if (showTimeline) TraceTimelineFor(trace, onAction, Modifier.tourAnchor(TourAnchorId.ReplayTimeline))
+        SliceOverlay(trace.slice, trace.scrubbable, onToggle = { onAction(TraceAction.ToggleSlice) }, modifier = Modifier.tourAnchor(TourAnchorId.ReplaySlice))
+        WatchPane(trace.watch, trace.hover, trace.fork, trace.forkError, onAction, modifier = Modifier.tourAnchor(TourAnchorId.ReplayWatch), lanes = visibleLanes)
     }
 }
 

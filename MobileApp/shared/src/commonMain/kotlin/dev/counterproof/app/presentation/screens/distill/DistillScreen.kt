@@ -45,6 +45,9 @@ import dev.counterproof.app.generated.resources.distill_title
 import dev.counterproof.app.generated.resources.solve_back
 import dev.counterproof.app.presentation.components.distill.DistillConsensusPanel
 import dev.counterproof.app.presentation.components.distill.KillMatrixView
+import dev.counterproof.app.presentation.components.guide.GuidePage
+import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.studio.CodeLineUi
 import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
 import dev.counterproof.app.presentation.components.studio.StudioPushedScaffold
@@ -144,6 +147,7 @@ fun DistillScreen(
         windowClass = windowClass,
         modifier = modifier,
         badge = if (uiState.caseTitle.isNotEmpty()) stringResource(Res.string.distill_title) else null,
+        guidePage = GuidePage.ExportTests,
     ) {
         val pad = if (windowClass == AppWindowClass.Compact) 16.dp else 24.dp
         DistillContent(uiState, onUiEvent, windowClass, Modifier.weight(1f).fillMaxWidth().padding(start = pad, end = pad, top = 8.dp, bottom = 16.dp))
@@ -212,14 +216,14 @@ private fun MatrixPane(state: DistillUiState, onUiEvent: (DistillUiEvent) -> Uni
     val matrix = state.matrix
     if (consensus != DistillSourceFormatter.Consensus.None) {
         val openClauses = (consensus as? DistillSourceFormatter.Consensus.OpenClausesOnly)?.openClauses ?: 0
-        DistillConsensusPanel(openClauses = openClauses, candidateCount = state.candidateCount)
+        DistillConsensusPanel(openClauses = openClauses, candidateCount = state.candidateCount, modifier = Modifier.tourAnchor(TourAnchorId.DistillMatrix))
     } else if (matrix != null) {
-        KillMatrixView(matrix, reduceMotion = state.reduceMotion)
+        KillMatrixView(matrix, reduceMotion = state.reduceMotion, modifier = Modifier.tourAnchor(TourAnchorId.DistillMatrix))
     } else if (!state.busy) {
         Text(stringResource(Res.string.distill_no_matrix), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
     }
     state.matrixNote?.let { Text(it, style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted) }
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(Modifier.fillMaxWidth().tourAnchor(TourAnchorId.DistillActions), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // A consensus has nothing to export: Save .kt and Copy stay disabled rather than hand out an empty class.
         val exportable = state.hasSource && consensus == DistillSourceFormatter.Consensus.None
         PrimaryPillButton(stringResource(Res.string.distill_save), onClick = { onUiEvent(DistillUiEvent.SaveFile) }, enabled = exportable, height = 42.dp)
@@ -251,7 +255,7 @@ private fun SourcePane(state: DistillUiState, compact: Boolean) {
     }
     // The gutter bar, spacers, line numbers (8 dp per digit) and trailing margin around the code text.
     val chrome = (lines.size.toString().length * 8).dp + SOURCE_CHROME
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    BoxWithConstraints(Modifier.fillMaxWidth().tourAnchor(TourAnchorId.DistillSource)) {
         val wanted = textWidth + chrome
         val width = if (wanted > maxWidth) wanted else maxWidth
         val scroll = rememberScrollState()

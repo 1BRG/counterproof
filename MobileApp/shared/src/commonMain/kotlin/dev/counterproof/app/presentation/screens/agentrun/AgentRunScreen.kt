@@ -114,6 +114,10 @@ import dev.counterproof.app.presentation.components.agent.StrategyGraphNodes
 import dev.counterproof.app.presentation.components.agent.StrategyGraphView
 import dev.counterproof.app.presentation.components.agent.ToolCallTone
 import dev.counterproof.app.presentation.components.agent.rememberAgentProse
+import dev.counterproof.app.presentation.components.guide.GuidePage
+import dev.counterproof.app.presentation.components.guide.PageGuideButton
+import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.studio.AccentCard
 import dev.counterproof.app.presentation.components.studio.ClosenessBar
 import dev.counterproof.app.presentation.components.studio.ColumnDivider
@@ -287,7 +291,7 @@ fun AgentRunScreen(
                 uiState.report?.let { ReportCard(it, onUiEvent) }
                 if (uiState.variants.isNotEmpty()) VariantsCard(uiState.variants)
                 Column(
-                    Modifier.fillMaxWidth().semantics { contentDescription = "Agent transcript" },
+                    Modifier.fillMaxWidth().tourAnchor(TourAnchorId.AgentTranscript).semantics { contentDescription = "Agent transcript" },
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (uiState.transcript.isEmpty()) EmptyNote(stringResource(Res.string.agent_run_transcript_empty))
@@ -309,7 +313,7 @@ fun AgentRunScreen(
                 }
                 ColumnDivider()
                 LazyColumn(
-                    Modifier.weight(0.56f).fillMaxHeight().semantics { contentDescription = "Agent transcript" },
+                    Modifier.weight(0.56f).fillMaxHeight().tourAnchor(TourAnchorId.AgentTranscript).semantics { contentDescription = "Agent transcript" },
                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -393,6 +397,8 @@ private fun RunTopBar(state: AgentRunUiState, compact: Boolean, onUiEvent: (Agen
         )
         if (!compact && header != null) ModePill(state, header)
         Spacer(Modifier.weight(1f))
+        // The page `?` leads the wide actions (Export, Open Counterexample); on Compact it sits flush right alone.
+        PageGuideButton(GuidePage.AgentRun)
         if (!compact && header != null) {
             if (state.isDesktop) {
                 TonalPillButton(
@@ -448,6 +454,7 @@ private fun ColumnScope.LeftColumn(state: AgentRunUiState, header: AgentRunHeade
     Column(
         Modifier
             .fillMaxWidth()
+            .tourAnchor(TourAnchorId.AgentGraph)
             .clip(RoundedCornerShape(16.dp))
             .background(CounterproofColors.bgSurface)
             .padding(horizontal = 20.dp, vertical = 18.dp),
@@ -526,6 +533,7 @@ private fun ReplayBar(state: AgentRunUiState, header: AgentRunHeaderUi, onUiEven
     Column(
         Modifier
             .fillMaxWidth()
+            .tourAnchor(TourAnchorId.AgentReplayBar)
             .clip(RoundedCornerShape(16.dp))
             .background(CounterproofColors.bgSurface)
             .padding(horizontal = 20.dp, vertical = 16.dp),
@@ -586,7 +594,7 @@ private fun InputsTried(probes: List<AgentProbeUi>, columns: Int) {
     val splits = probes.count { it.split }
     val summary = stringResource(Res.string.agent_run_probes_summary, probes.size, splits)
     Column(
-        Modifier.fillMaxWidth().semantics {
+        Modifier.fillMaxWidth().tourAnchor(TourAnchorId.AgentProbes).semantics {
             contentDescription = "Inputs tried"
             stateDescription = summary
         },

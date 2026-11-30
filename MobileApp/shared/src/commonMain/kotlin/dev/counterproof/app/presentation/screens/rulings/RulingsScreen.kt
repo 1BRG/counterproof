@@ -78,6 +78,9 @@ import dev.counterproof.app.generated.resources.solve_back
 import dev.counterproof.app.presentation.audio.LocalStudioSound
 import dev.counterproof.app.presentation.components.common.LocalTextEntryGate
 import dev.counterproof.app.presentation.components.common.TextEntryGate
+import dev.counterproof.app.presentation.components.guide.GuidePage
+import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.rulings.ClassList
 import dev.counterproof.app.presentation.components.rulings.GuardAlertUi
 import dev.counterproof.app.presentation.components.rulings.LaneChip
@@ -168,6 +171,7 @@ fun RulingsScreen(
         windowClass = windowClass,
         modifier = modifier,
         badge = if (uiState.caseTitle.isNotEmpty()) stringResource(Res.string.mode_compare) else null,
+        guidePage = GuidePage.CompareVote,
     ) {
         val pad = if (windowClass == AppWindowClass.Compact) 16.dp else 24.dp
         // The vote card sizes its input canvas by window class: previews and screenshots pass it explicitly.
@@ -235,7 +239,7 @@ private fun RulingsBody(uiState: RulingsUiState, onUiEvent: (RulingsUiEvent) -> 
 
                         else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             AutoCheckAlerts(uiState)
-                            Deck(uiState, onUiEvent, Modifier.fillMaxWidth())
+                            Deck(uiState, onUiEvent, Modifier.fillMaxWidth().tourAnchor(TourAnchorId.RulingsDeck))
                         }
                     }
                 }
@@ -252,7 +256,7 @@ private fun RulingsBody(uiState: RulingsUiState, onUiEvent: (RulingsUiEvent) -> 
                         if (uiState.view == RulingsView.Distill && uiState.distill != null) {
                             DistillPane(uiState, onUiEvent)
                         } else {
-                            Deck(uiState, onUiEvent, Modifier.fillMaxWidth())
+                            Deck(uiState, onUiEvent, Modifier.fillMaxWidth().tourAnchor(TourAnchorId.RulingsDeck))
                         }
                     }
                 }
@@ -262,7 +266,8 @@ private fun RulingsBody(uiState: RulingsUiState, onUiEvent: (RulingsUiEvent) -> 
                 }
             }
         }
-        if (showFooter) ExportFooter(uiState, onUiEvent)
+        // Compact has no `Still in` chips, so its footer's `N still in` caption is the survivors anchor.
+        if (showFooter) ExportFooter(uiState, onUiEvent, anchorSurvivors = windowClass == AppWindowClass.Compact)
     }
 }
 
@@ -313,6 +318,7 @@ private fun FuzzCard(state: RulingsUiState, onUiEvent: (RulingsUiEvent) -> Unit)
     Row(
         Modifier
             .fillMaxWidth()
+            .tourAnchor(TourAnchorId.RulingsFuzzBar)
             .clip(RoundedCornerShape(14.dp))
             .background(CounterproofColors.bgSurface)
             .semantics(mergeDescendants = true) {
@@ -341,7 +347,12 @@ private fun FuzzCard(state: RulingsUiState, onUiEvent: (RulingsUiEvent) -> Unit)
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OptionsSummary(state: RulingsUiState) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+    FlowRow(
+        Modifier.tourAnchor(TourAnchorId.RulingsSurvivors),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(stringResource(Res.string.rulings_surviving_lanes), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
         state.survivors.forEach { LaneChip(it.index, it) }
         if (state.struck.isNotEmpty()) {
@@ -391,22 +402,23 @@ private fun alertText(a: GuardAlertUi): String {
 /**
  * The quiet survivor caption and the single warm-white `Export kotlin.test Suite`. Wide enough (the Desktop side
  * panel, tablets) it is one footer row: the status pinned left and a normal-sized button pinned right; on a phone the
- * caption sits over a full-width thumb button.
+ * caption sits over a full-width thumb button. [anchorSurvivors] marks the caption as the tour's survivors anchor.
  */
 @Composable
-private fun ExportFooter(state: RulingsUiState, onUiEvent: (RulingsUiEvent) -> Unit) {
+private fun ExportFooter(state: RulingsUiState, onUiEvent: (RulingsUiEvent) -> Unit, anchorSurvivors: Boolean) {
+    val statusAnchor = if (anchorSurvivors) Modifier.tourAnchor(TourAnchorId.RulingsSurvivors) else Modifier
     val status = stringResource(Res.string.rulings_export_status, state.survivors.size)
     val label = stringResource(if (state.distilling) Res.string.rulings_distilling else Res.string.rulings_export_cta)
     val onClick = { onUiEvent(RulingsUiEvent.Distill) }
-    BoxWithConstraints(Modifier.fillMaxWidth().dividerTop().padding(top = 14.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().tourAnchor(TourAnchorId.RulingsExport).dividerTop().padding(top = 14.dp)) {
         if (maxWidth >= FOOTER_ROW_MIN_WIDTH) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(status, style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(status, style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).then(statusAnchor))
                 PrimaryPillButton(label, onClick = onClick, enabled = canExport(state), modifier = Modifier.widthIn(min = 220.dp), height = 44.dp)
             }
         } else {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(status, style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 1)
+                Text(status, style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 1, modifier = statusAnchor)
                 PrimaryPillButton(label, onClick = onClick, enabled = canExport(state), modifier = Modifier.fillMaxWidth(), height = 46.dp)
             }
         }

@@ -87,6 +87,9 @@ import dev.counterproof.app.generated.resources.solve_par
 import dev.counterproof.app.presentation.audio.LocalStudioSound
 import dev.counterproof.app.presentation.audio.StudioCue
 import dev.counterproof.app.presentation.components.bench.gradeLabel
+import dev.counterproof.app.presentation.components.guide.GuidePage
+import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.rulings.optionName
 import dev.counterproof.app.presentation.components.studio.MetaPill
 import dev.counterproof.app.presentation.components.studio.Overline
@@ -219,6 +222,7 @@ fun DebriefScreen(
         backLabel = stringResource(Res.string.solve_back),
         windowClass = windowClass,
         modifier = modifier,
+        guidePage = GuidePage.Results,
     ) {
         val compact = windowClass == AppWindowClass.Compact
         DebriefContent(
@@ -300,8 +304,10 @@ private fun ColumnScope.Summary(state: DebriefUiState, headlineSize: Int) {
         style = CounterproofTypography.displayHero.copy(fontSize = headlineSize.sp, lineHeight = (headlineSize + 4).sp),
         color = CounterproofColors.textPrimary,
     )
-    RatingCallout(state)
-    StatPills(state)
+    Column(Modifier.fillMaxWidth().tourAnchor(TourAnchorId.DebriefRating), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        RatingCallout(state)
+        StatPills(state)
+    }
     CounterexampleCard(state)
     if (state.resilienceBefore != null && state.resilienceAfter != null) {
         Text(
@@ -388,6 +394,7 @@ private fun CounterexampleCard(state: DebriefUiState) {
     Column(
         Modifier
             .fillMaxWidth()
+            .tourAnchor(TourAnchorId.DebriefWitness)
             .clip(RoundedCornerShape(14.dp))
             .background(CounterproofColors.bgRail)
             .semantics(mergeDescendants = true) { contentDescription = "Counterexample" }
@@ -503,34 +510,37 @@ private fun Votes(state: DebriefUiState) {
 /** One warm-white `Next Puzzle`, then the earned tonal actions two per row. */
 @Composable
 private fun Actions(state: DebriefUiState, onUiEvent: (DebriefUiEvent) -> Unit) {
-    state.message?.let { Text(it, style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary) }
-    PrimaryPillButton(
-        text = stringResource(Res.string.debrief_next_case),
-        onClick = { onUiEvent(DebriefUiEvent.NextCase) },
-        enabled = state.caseId != null,
-        modifier = Modifier.fillMaxWidth(),
-    )
-    // `Open Trace` leads the secondary actions with the accent ring: it is the natural next look after a find.
-    val actions = buildList<Pair<String, DebriefUiEvent>> {
-        if (state.canReplay) add(stringResource(Res.string.debrief_open_replay) to DebriefUiEvent.OpenReplay)
-        if (state.canAskDetective) add(stringResource(Res.string.debrief_ask_detective) to DebriefUiEvent.AskDetective)
-        if (state.witnessId != null) add(stringResource(if (state.sealing) Res.string.debrief_sealing else Res.string.debrief_seal) to DebriefUiEvent.Seal)
-        if (state.canBout) add(stringResource(Res.string.debrief_race_bot) to DebriefUiEvent.StartBout)
-        if (state.isArbitrate || state.canDistill) add(stringResource(Res.string.debrief_distill) to DebriefUiEvent.Distill)
-    }
-    actions.chunked(2).forEach { row ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            row.forEach { (label, event) ->
-                TonalPillButton(
-                    text = label,
-                    onClick = { onUiEvent(event) },
-                    modifier = Modifier.weight(1f),
-                    enabled = event != DebriefUiEvent.Seal || state.canSeal,
-                    selectionRing = event == DebriefUiEvent.OpenReplay,
-                    height = 40.dp,
-                )
+    // One anchored column, spaced like the parent column it used to emit into.
+    Column(Modifier.fillMaxWidth().tourAnchor(TourAnchorId.DebriefActions), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        state.message?.let { Text(it, style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary) }
+        PrimaryPillButton(
+            text = stringResource(Res.string.debrief_next_case),
+            onClick = { onUiEvent(DebriefUiEvent.NextCase) },
+            enabled = state.caseId != null,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        // `Open Trace` leads the secondary actions with the accent ring: it is the natural next look after a find.
+        val actions = buildList<Pair<String, DebriefUiEvent>> {
+            if (state.canReplay) add(stringResource(Res.string.debrief_open_replay) to DebriefUiEvent.OpenReplay)
+            if (state.canAskDetective) add(stringResource(Res.string.debrief_ask_detective) to DebriefUiEvent.AskDetective)
+            if (state.witnessId != null) add(stringResource(if (state.sealing) Res.string.debrief_sealing else Res.string.debrief_seal) to DebriefUiEvent.Seal)
+            if (state.canBout) add(stringResource(Res.string.debrief_race_bot) to DebriefUiEvent.StartBout)
+            if (state.isArbitrate || state.canDistill) add(stringResource(Res.string.debrief_distill) to DebriefUiEvent.Distill)
+        }
+        actions.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { (label, event) ->
+                    TonalPillButton(
+                        text = label,
+                        onClick = { onUiEvent(event) },
+                        modifier = Modifier.weight(1f),
+                        enabled = event != DebriefUiEvent.Seal || state.canSeal,
+                        selectionRing = event == DebriefUiEvent.OpenReplay,
+                        height = 40.dp,
+                    )
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
             }
-            if (row.size == 1) Spacer(Modifier.weight(1f))
         }
     }
 }

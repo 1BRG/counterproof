@@ -71,6 +71,7 @@ import dev.counterproof.app.generated.resources.solve_tries_title
 import dev.counterproof.app.presentation.components.bench.HintCheckpoint
 import dev.counterproof.app.presentation.components.bench.HintPopover
 import dev.counterproof.app.presentation.components.bench.HintTips
+import dev.counterproof.app.presentation.components.guide.GuidePage
 import dev.counterproof.app.presentation.components.guide.LocalGuideActions
 import dev.counterproof.app.presentation.components.guide.TourAnchorId
 import dev.counterproof.app.presentation.components.guide.TourKind
@@ -392,12 +393,12 @@ private fun QuickActionsMenu(state: BenchUiState, inBout: Boolean, windowClass: 
 
 /**
  * `How It Works` and `Tour This Page`: the app guide's entries in the `⋯` and `⌘K` menus (each closes the menu first).
- * The tour is Solve's own, or Match vs Bot's [inBout].
+ * The guide opens on, and the tour is, Solve's own page, or Match vs Bot's [inBout].
  */
 @Composable
 private fun GuideMenuItems(inBout: Boolean, act: (() -> Unit) -> Unit) {
     val guide = LocalGuideActions.current
-    MenuItem(stringResource(Res.string.guide_open)) { act(guide.openGuide) }
+    MenuItem(stringResource(Res.string.guide_open)) { act { if (inBout) guide.openGuidePage(GuidePage.MatchBot) else guide.openGuide() } }
     MenuItem(stringResource(Res.string.guide_tour_this_page)) { act { guide.startTour(if (inBout) TourKind.Bout else TourKind.Solve) } }
 }
 

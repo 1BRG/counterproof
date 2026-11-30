@@ -45,6 +45,9 @@ import dev.counterproof.app.presentation.components.bench.SourcePane
 import dev.counterproof.app.presentation.components.capsule.ProofText
 import dev.counterproof.app.presentation.components.common.BenchKeyAction
 import dev.counterproof.app.presentation.components.common.benchKeyMap
+import dev.counterproof.app.presentation.components.guide.GuidePage
+import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.replay.TraceAction
 import dev.counterproof.app.presentation.components.replay.TraceInspector
 import dev.counterproof.app.presentation.components.replay.TraceLaneUi
@@ -120,7 +123,7 @@ fun ReplayScreen(
     val title = uiState.title.ifEmpty { stringResource(Res.string.replay_title) }
     val backLabel = stringResource(Res.string.solve_back)
     if (trace == null) {
-        StudioPushedScaffold(title = title, onBack = { onUiEvent(ReplayUiEvent.Back) }, backLabel = backLabel, windowClass = windowClass, modifier = modifier) {
+        StudioPushedScaffold(title = title, onBack = { onUiEvent(ReplayUiEvent.Back) }, backLabel = backLabel, windowClass = windowClass, modifier = modifier, guidePage = GuidePage.Trace) {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 Text(
                     uiState.error ?: stringResource(Res.string.replay_loading),
@@ -142,6 +145,7 @@ fun ReplayScreen(
         onBack = { onUiEvent(ReplayUiEvent.Back) },
         backLabel = backLabel,
         windowClass = windowClass,
+        guidePage = GuidePage.Trace,
         modifier = modifier
             .focusRequester(focus)
             .focusable()
@@ -186,7 +190,7 @@ fun ReplayScreen(
                     }
                 }
                 // The inspector's Slice overlay already offers `Root Cause`; the docked timeline does not repeat it.
-                TraceTimelineFor(trace, onAction, Modifier.dividerTop().padding(top = 8.dp, bottom = 8.dp), showSliceToggle = false)
+                TraceTimelineFor(trace, onAction, Modifier.dividerTop().padding(top = 8.dp, bottom = 8.dp).tourAnchor(TourAnchorId.ReplayTimeline), showSliceToggle = false)
             }
         }
     }

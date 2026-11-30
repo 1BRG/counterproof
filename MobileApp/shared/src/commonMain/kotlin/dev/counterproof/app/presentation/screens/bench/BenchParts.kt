@@ -946,14 +946,16 @@ private fun DrawerTraceBody(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Un
             slice = trace.slice,
             onSeek = { onAction(TraceAction.Seek(it)) },
             laneLabel = { names[it.index] ?: it.label },
+            // The drawer carries the Trace page's anchors too, so its in-place tour runs over the open drawer.
+            modifier = Modifier.tourAnchor(TourAnchorId.ReplayLanes),
         )
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Column(Modifier.weight(0.6f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.tourAnchor(TourAnchorId.ReplaySlice), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     RootCausePill(trace, onToggle = { onAction(TraceAction.ToggleSlice) })
                     stepCaption(trace, state.selectedLane)?.let { Text(it, style = CounterproofTypography.codeInline, color = CounterproofColors.textSecondary, maxLines = 1) }
                 }
-                TraceTimelineFor(trace, onAction, showSliceToggle = false)
+                TraceTimelineFor(trace, onAction, Modifier.tourAnchor(TourAnchorId.ReplayTimeline), showSliceToggle = false)
             }
             WatchPane(
                 trace.watch,
@@ -961,7 +963,7 @@ private fun DrawerTraceBody(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Un
                 trace.fork,
                 trace.forkError,
                 onAction,
-                modifier = Modifier.weight(0.4f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                modifier = Modifier.weight(0.4f).fillMaxHeight().tourAnchor(TourAnchorId.ReplayWatch).verticalScroll(rememberScrollState()),
                 lanes = visible,
                 showInspectBar = false,
             )

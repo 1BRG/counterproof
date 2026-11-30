@@ -89,6 +89,9 @@ import dev.counterproof.app.generated.resources.tunnel_title
 import dev.counterproof.app.generated.resources.tunnel_took_steps
 import dev.counterproof.app.generated.resources.tunnel_within_budget
 import dev.counterproof.app.presentation.audio.LocalStudioSound
+import dev.counterproof.app.presentation.components.guide.GuidePage
+import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.studio.AccentCard
 import dev.counterproof.app.presentation.components.studio.MetaPill
 import dev.counterproof.app.presentation.components.studio.Overline
@@ -206,6 +209,7 @@ fun TunnelScreen(
             budget != null && windowClass != AppWindowClass.Compact -> stringResource(Res.string.tunnel_badge, budget.label)
             else -> stringResource(Res.string.mode_stress)
         },
+        guidePage = GuidePage.StressTest,
     ) {
         val pad = if (windowClass == AppWindowClass.Compact) 16.dp else 24.dp
         TunnelContent(uiState, onUiEvent, windowClass, Modifier.weight(1f).fillMaxWidth().padding(horizontal = pad))
@@ -279,7 +283,7 @@ fun TunnelContent(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Patterns(state: TunnelUiState, onUiEvent: (TunnelUiEvent) -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().tourAnchor(TourAnchorId.TunnelFamilies), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Overline(stringResource(Res.string.tunnel_families), modifier = Modifier.weight(1f))
             Text(stringResource(Res.string.tunnel_patterns_hint), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 1)
@@ -445,6 +449,7 @@ private fun PlotCard(state: TunnelUiState, onUiEvent: (TunnelUiEvent) -> Unit, p
     Column(
         Modifier
             .fillMaxWidth()
+            .tourAnchor(TourAnchorId.TunnelPlot)
             .clip(RoundedCornerShape(16.dp))
             .background(CounterproofColors.bgSurface)
             .padding(16.dp),
@@ -552,7 +557,7 @@ private fun VerdictCard(state: TunnelUiState, onUiEvent: (TunnelUiEvent) -> Unit
     }
     val summary = listOfNotNull(headline, detail, fitted).joinToString(" · ")
     AccentCard(
-        modifier = Modifier.semantics {
+        modifier = Modifier.tourAnchor(TourAnchorId.TunnelVerdict).semantics {
             contentDescription = "Tunnel verdict"
             stateDescription = summary
             liveRegion = LiveRegionMode.Polite
