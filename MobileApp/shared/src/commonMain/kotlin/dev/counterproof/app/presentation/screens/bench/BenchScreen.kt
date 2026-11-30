@@ -49,6 +49,7 @@ import dev.counterproof.app.presentation.components.common.BenchKeyAction
 import dev.counterproof.app.presentation.components.common.LocalTextEntryGate
 import dev.counterproof.app.presentation.components.common.TextEntryGate
 import dev.counterproof.app.presentation.components.common.benchKeyMap
+import dev.counterproof.app.presentation.components.guide.LocalTourActive
 import dev.counterproof.app.presentation.components.replay.traceActionFor
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.navigation.CapsuleScreenRoute
@@ -102,6 +103,11 @@ fun BenchScreen(
         sheetGate.blocked = debriefOpen
         onDispose { sheetGate.blocked = false }
     }
+    // The guided tour takes over from the intro ghost: skipping it stops the replay and resets the opening puzzle. It
+    // runs again if a still-loading ghost appears mid-tour (a skip with no ghost playing changes nothing).
+    val tourActive = LocalTourActive.current
+    val ghostPlaying = uiState.ghost != null
+    LaunchedEffect(tourActive, ghostPlaying) { if (tourActive) viewModel.onUiEvent(BenchUiEvent.GhostSkipped) }
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
@@ -261,8 +267,11 @@ fun BenchScreen(
     }
     // The Hint's Step 2 stays folded until asked for, then stays open for the rest of this puzzle.
     var hintStep2Shown by rememberSaveable(case.id) { mutableStateOf(false) }
-    // Back on the workspace (an overlay closed): take the keyboard again.
-    LaunchedEffect(overlay) { if (overlay == BenchOverlay.None) runCatching { focus.requestFocus() } }
+    // The guided tour closes any popover and holds the keyboard until it ends.
+    val tourActive = LocalTourActive.current
+    LaunchedEffect(tourActive) { if (tourActive) overlay = BenchOverlay.None }
+    // Back on the workspace (an overlay closed, the tour ended): take the keyboard again.
+    LaunchedEffect(overlay, tourActive) { if (overlay == BenchOverlay.None && !tourActive) runCatching { focus.requestFocus() } }
 
     val chrome = SolveChrome(
         title = title ?: case.title,

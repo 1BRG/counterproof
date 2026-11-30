@@ -133,6 +133,8 @@ import dev.counterproof.app.presentation.components.bench.gradeLabel
 import dev.counterproof.app.presentation.components.builder.ARRAY_BARS_CONTROLS
 import dev.counterproof.app.presentation.components.builder.BrushStrip
 import dev.counterproof.app.presentation.components.builder.StructureBuilder
+import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.replay.TraceAction
 import dev.counterproof.app.presentation.components.replay.TraceInspector
 import dev.counterproof.app.presentation.components.replay.TraceTimelineFor
@@ -375,7 +377,7 @@ internal fun ClosenessStrip(state: BenchUiState, detailed: Boolean, showOutputs:
         status.close -> CounterproofColors.closenessWarm
         else -> CounterproofColors.textPrimary
     }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier.fillMaxWidth().tourAnchor(TourAnchorId.ClosenessAndRun), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 buildAnnotatedString {
@@ -449,7 +451,7 @@ private const val OUTPUT_CHARS = 28
  */
 @Composable
 internal fun InputStage(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, radius: Dp, modifier: Modifier = Modifier) {
-    BoxWithConstraints(modifier.clip(RoundedCornerShape(radius)).background(CounterproofColors.bgSurface)) {
+    BoxWithConstraints(modifier.tourAnchor(TourAnchorId.InputStage).clip(RoundedCornerShape(radius)).background(CounterproofColors.bgSurface)) {
         val pills = if (state.params.size > 1) 42.dp else 0.dp
         val reduction = state.reduction
         // The array faders need only their `×` strip and the cue under the canvas: reserving the tree / graph control

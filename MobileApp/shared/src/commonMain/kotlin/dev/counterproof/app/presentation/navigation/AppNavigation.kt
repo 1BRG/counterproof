@@ -5,6 +5,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
@@ -17,6 +18,8 @@ import dev.counterproof.app.domain.usecase.VerifyCapsuleUseCase
 import dev.counterproof.app.domain.usecase.capsulePlatformName
 import dev.counterproof.app.engine.capsule.CapsuleCodec
 import dev.counterproof.app.presentation.components.guide.LocalGuideActions
+import dev.counterproof.app.presentation.components.guide.TourController
+import dev.counterproof.app.presentation.components.guide.TourRouteHost
 import dev.counterproof.app.presentation.screens.agentrun.AgentRunScreen
 import dev.counterproof.app.presentation.screens.agentrun.AgentRunViewModel
 import dev.counterproof.app.presentation.screens.bench.BenchScreen
@@ -88,9 +91,10 @@ private val TOP_LEVEL_ROUTES: Set<TopLevelScreenRoute> = TopLevelNavItems.mapTo(
 /**
  * The single nav host: owns the [Navigator], renders the current back stack via [NavDisplay], and frames it in the
  * [AdaptiveNavChrome] for [windowClass] under [CounterproofTheme]. Starts on Solve; there is no onboarding route.
+ * A [tour] gets this host's [Navigator] to move between tabs while it runs.
  */
 @Composable
-fun AppNavigation(windowClass: AppWindowClass, sheetGate: ModalSheetGate = remember { ModalSheetGate() }) {
+fun AppNavigation(windowClass: AppWindowClass, sheetGate: ModalSheetGate = remember { ModalSheetGate() }, tour: TourController? = null) {
     val navigationState = rememberNavigationState(
         startRoute = BenchScreenRoute,
         topLevelRoutes = TOP_LEVEL_ROUTES,
@@ -99,6 +103,13 @@ fun AppNavigation(windowClass: AppWindowClass, sheetGate: ModalSheetGate = remem
     val navigator = remember(navigationState) { Navigator(navigationState) }
 
     val entryProvider = remember(navigator) { entryProvider { screens(navigator) } }
+
+    if (tour != null) {
+        DisposableEffect(tour, navigator) {
+            tour.bindRouteHost(NavigatorTourRouteHost(navigator))
+            onDispose { tour.bindRouteHost(null) }
+        }
+    }
 
     // Capsules from outside the app (Android share intent or opened file, desktop File menu): verify, store, show.
     val verifyCapsule = koinInject<VerifyCapsuleUseCase>()
@@ -147,9 +158,31 @@ fun AppNavigation(windowClass: AppWindowClass, sheetGate: ModalSheetGate = remem
             }
             TelemetryConsentHost(
                 viewModel = consent,
-                allowed = navigationState.currentBackstack.lastOrNull() is TopLevelScreenRoute && !sheetGate.blocked,
+                allowed = navigationState.currentBackstack.lastOrNull() is TopLevelScreenRoute && !sheetGate.isBlocked,
             )
         }
+    }
+}
+
+/**
+ * The tour's view of the [Navigator]: tab switches keep every tab's back stack, and a Settings screen the tour was
+ * started from is set aside (so the tab's own screen shows under the spotlight) and pushed back at the end.
+ */
+private class NavigatorTourRouteHost(private val navigator: Navigator) : TourRouteHost {
+    override val currentTab: TopLevelScreenRoute? get() = navigator.state.topLevelRoute
+
+    override fun showTab(route: TopLevelScreenRoute) = navigator.switchToTab(route)
+
+    override fun takeCovering(): List<ScreenRoute> {
+        val stack = navigator.state.currentBackstack
+        val taken = mutableListOf<ScreenRoute>()
+        while (stack.size > 1 && stack.last() is SettingsScreenRoute) taken.add(0, stack.removeAt(stack.lastIndex))
+        return taken
+    }
+
+    override fun restore(tab: TopLevelScreenRoute, covering: List<ScreenRoute>) {
+        navigator.switchToTab(tab)
+        covering.forEach(navigator::add)
     }
 }
 

@@ -119,6 +119,8 @@ import dev.counterproof.app.generated.resources.solve_buggy_code
 import dev.counterproof.app.generated.resources.solve_expected
 import dev.counterproof.app.generated.resources.solve_option_hidden
 import dev.counterproof.app.generated.resources.title_screen_docket
+import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.studio.AccentCard
 import dev.counterproof.app.presentation.components.studio.ColumnDivider
 import dev.counterproof.app.presentation.components.studio.FilterPill
@@ -335,8 +337,9 @@ private fun DailyCard(case: DocketCaseUi, par: Int?, selected: Boolean, onClick:
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FilterBar(uiState: DocketUiState, onUiEvent: (DocketUiEvent) -> Unit, compact: Boolean) {
-    val modes: @Composable () -> Unit = {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    // The tour spotlights the mode pills: the whole row on wide layouts, the visible scroller on phone.
+    val modes: @Composable (Modifier) -> Unit = { rowModifier ->
+        Row(rowModifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             ClaimFilter.entries.forEach { claim ->
                 FilterPill(claimFilterLabel(claim), uiState.filter.claim == claim, onClick = { onUiEvent(DocketUiEvent.ClaimFilterChanged(claim)) })
             }
@@ -349,7 +352,7 @@ private fun FilterBar(uiState: DocketUiState, onUiEvent: (DocketUiEvent) -> Unit
     }
     if (compact) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) { modes() }
+            Box(Modifier.fillMaxWidth().tourAnchor(TourAnchorId.DocketModes).horizontalScroll(rememberScrollState())) { modes(Modifier) }
             Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) { dropdowns() }
         }
     } else {
@@ -358,7 +361,7 @@ private fun FilterBar(uiState: DocketUiState, onUiEvent: (DocketUiEvent) -> Unit
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            modes()
+            modes(Modifier.tourAnchor(TourAnchorId.DocketModes))
             dropdowns()
         }
     }

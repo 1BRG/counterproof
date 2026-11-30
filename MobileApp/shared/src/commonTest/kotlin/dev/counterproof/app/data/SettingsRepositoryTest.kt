@@ -109,6 +109,19 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun `tourSeen defaults to false, writes only its own key and survives a reload`() = runTest {
+        val prefs = RecordingPreferences()
+        val repository = SettingsRepository(prefs, backgroundScope)
+        assertFalse(repository.current().tourSeen)
+
+        repository.update { it.copy(tourSeen = true) }
+
+        assertEquals(listOf(UserPreferences.KEY_TOUR_SEEN), prefs.writes)
+        assertEquals("tour_seen", UserPreferences.KEY_TOUR_SEEN)
+        assertTrue(SettingsRepository(prefs, backgroundScope).current().tourSeen)
+    }
+
+    @Test
     fun `update is a single writer`() = runTest {
         val repository = SettingsRepository(FakeUserPreferences(), backgroundScope)
 

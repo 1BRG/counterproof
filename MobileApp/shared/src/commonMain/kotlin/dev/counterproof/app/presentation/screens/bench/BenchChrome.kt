@@ -72,6 +72,8 @@ import dev.counterproof.app.presentation.components.bench.HintCheckpoint
 import dev.counterproof.app.presentation.components.bench.HintPopover
 import dev.counterproof.app.presentation.components.bench.HintTips
 import dev.counterproof.app.presentation.components.guide.LocalGuideActions
+import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
 import dev.counterproof.app.presentation.components.studio.TonalPillButton
 import dev.counterproof.app.presentation.navigation.AppWindowClass
@@ -125,9 +127,11 @@ internal fun PhoneTopBar(chrome: SolveChrome, modifier: Modifier = Modifier) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
         )
-        HintPill(onClick = { chrome.open(BenchOverlay.Hint) })
-        Spacer(Modifier.width(6.dp))
-        RoundAction("⋯", stringResource(Res.string.solve_more), size = 40.dp) { chrome.open(BenchOverlay.Menu) }
+        Row(Modifier.tourAnchor(TourAnchorId.TopBarTools), verticalAlignment = Alignment.CenterVertically) {
+            HintPill(onClick = { chrome.open(BenchOverlay.Hint) })
+            Spacer(Modifier.width(6.dp))
+            RoundAction("⋯", stringResource(Res.string.solve_more), size = 40.dp) { chrome.open(BenchOverlay.Menu) }
+        }
     }
 }
 
@@ -156,15 +160,17 @@ internal fun DesktopHeader(chrome: SolveChrome, meta: String?, modifier: Modifie
                 )
             }
         }
-        HintPill(onClick = { chrome.open(BenchOverlay.Hint) })
-        val quick = stringResource(Res.string.solve_quick_actions)
-        TonalPillButton(
-            stringResource(Res.string.solve_quick_actions_shortcut),
-            onClick = { chrome.open(BenchOverlay.QuickActions) },
-            height = 36.dp,
-            modifier = Modifier.semantics { contentDescription = quick },
-        )
-        RoundAction("⋯", stringResource(Res.string.solve_more), size = 36.dp) { chrome.open(BenchOverlay.Menu) }
+        Row(Modifier.tourAnchor(TourAnchorId.TopBarTools), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            HintPill(onClick = { chrome.open(BenchOverlay.Hint) })
+            val quick = stringResource(Res.string.solve_quick_actions)
+            TonalPillButton(
+                stringResource(Res.string.solve_quick_actions_shortcut),
+                onClick = { chrome.open(BenchOverlay.QuickActions) },
+                height = 36.dp,
+                modifier = Modifier.semantics { contentDescription = quick },
+            )
+            RoundAction("⋯", stringResource(Res.string.solve_more), size = 36.dp) { chrome.open(BenchOverlay.Menu) }
+        }
     }
 }
 

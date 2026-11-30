@@ -1042,6 +1042,37 @@
     <string name="guide_settings_title">Guide &amp; Onboarding</string>
     <string name="guide_settings_body">A one-screen reference for the core loop, the four modes, the trace and the AI Lab.</string>
 
+    <!-- Guided spotlight tour -->
+    <string name="tour_label">Guided tour</string>
+    <string name="tour_spotlight">Tour spotlight</string>
+    <string name="tour_spotlight_off">Nothing highlighted</string>
+    <string name="tour_spotlight_on">Highlighting the %1$s</string>
+    <string name="tour_progress">Step %1$d of %2$d</string>
+    <string name="tour_skip">Skip</string>
+    <string name="tour_skip_tour">Skip tour</string>
+    <string name="tour_start">Start Tour (35s)</string>
+    <string name="tour_next">Next</string>
+    <string name="tour_back">Back</string>
+    <string name="tour_finish">Finish</string>
+    <string name="tour_keys">→ Next · ← Back · Esc Skip</string>
+    <string name="tour_welcome_title">Welcome to Counterproof</string>
+    <string name="tour_welcome_body">Counterproof is a verification bench: shape an input, run every implementation on it in lockstep, and prove the smallest input where they disagree. This short tour shows where everything lives.</string>
+    <string name="tour_inputs_title">Craft Inputs Visually</string>
+    <string name="tour_inputs_body">Drag, tap and brush the input stage to shape arrays, intervals, graphs and numbers. No typing needed, and the presets jump straight to classic edge cases.</string>
+    <string name="tour_closeness_title">Follow the Closeness Signal</string>
+    <string name="tour_closeness_body">Run your input and watch closeness climb as the implementations near a split. Once they disagree, shrink the input to the smallest counterexample and save the proof.</string>
+    <string name="tour_modes_title">Four Verification Modes</string>
+    <string name="tour_modes_body">The 42 bundled puzzles come in four modes: Find the Bug, Compare &amp; Vote, Stress Test and Version History. Filter by mode here, or start with the Daily Puzzle.</string>
+    <string name="tour_lab_title">AI Lab &amp; Verified Replays</string>
+    <string name="tour_lab_body">Bug Hunter hunts for failing inputs, Explainer walks a trace to its root cause, and Puzzle Creator turns a spec into competing implementations. Use the Contest Demo Server with no key, bring your own key, or replay bundled runs offline, hash-verified on your local Kite VM.</string>
+    <string name="tour_tools_title">Hints, Shortcuts &amp; Guide</string>
+    <string name="tour_tools_body">Stuck? Hint nudges you toward the next step, ⌘K opens quick actions on desktop, and ⋯ holds How It Works and Replay Tour whenever you want this again.</string>
+    <string name="tour_anchor_input">input stage</string>
+    <string name="tour_anchor_closeness">closeness signal</string>
+    <string name="tour_anchor_modes">mode filters</string>
+    <string name="tour_anchor_provider">AI provider status</string>
+    <string name="tour_anchor_tools">Hint and menu buttons</string>
+
     <!-- Compare and Vote consensus -->
     <string name="rulings_not_started">Not started yet. Start the search to find where the options disagree.</string>
     <string name="rulings_consensus_title">All options agreed</string>

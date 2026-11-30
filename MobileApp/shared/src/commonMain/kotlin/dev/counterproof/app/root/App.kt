@@ -9,9 +9,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import dev.counterproof.app.data.repository.SettingsRepository
@@ -25,6 +28,11 @@ import dev.counterproof.app.presentation.components.guide.GuideActions
 import dev.counterproof.app.presentation.components.guide.GuideController
 import dev.counterproof.app.presentation.components.guide.GuideSheet
 import dev.counterproof.app.presentation.components.guide.LocalGuideActions
+import dev.counterproof.app.presentation.components.guide.LocalTourActive
+import dev.counterproof.app.presentation.components.guide.LocalTourRegistry
+import dev.counterproof.app.presentation.components.guide.TourAnchorRegistry
+import dev.counterproof.app.presentation.components.guide.TourController
+import dev.counterproof.app.presentation.components.guide.TourHost
 import dev.counterproof.app.presentation.navigation.AdaptiveRoot
 import dev.counterproof.app.presentation.navigation.AppNavigation
 import dev.counterproof.app.presentation.navigation.AppWindowClass
@@ -42,6 +50,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 /**
@@ -51,14 +60,19 @@ import org.koin.compose.koinInject
  * platform's studio sound engine (following the persisted "Sound effects" setting). Only the real entry points
  * (`AppActivity`, desktop `main`) pass `true`; previews, UI tests and store screenshots mount straight into a silent app
  * that never touches an audio device.
+ *
+ * [autoStartTour] lets the guided tour start by itself on the first launch (once the launch overlay is gone and the
+ * stored settings say it was never seen). Tests that mount the whole app and expect to land straight on Solve pass
+ * `false`; Replay Guided Tour works either way.
  */
 @Composable
-fun App(showLaunchAnimation: Boolean = false, enableSound: Boolean = false) {
+fun App(showLaunchAnimation: Boolean = false, enableSound: Boolean = false, autoStartTour: Boolean = true) {
     val sound = if (enableSound) rememberPlatformStudioSound() else NoOpStudioSound
+    var launchSettled by remember { mutableStateOf(false) }
     CompositionLocalProvider(LocalStudioSound provides sound) {
         AppTheme(isDarkMode = true) {
-            LaunchOverlayHost(showLaunchAnimation = showLaunchAnimation) {
-                AppScaffold()
+            LaunchOverlayHost(showLaunchAnimation = showLaunchAnimation, onSettled = { launchSettled = true }) {
+                AppScaffold(autoStartTour = autoStartTour && launchSettled)
             }
         }
     }
@@ -77,7 +91,7 @@ private fun rememberPlatformStudioSound(): StudioSoundEngine {
 }
 
 @Composable
-private fun AppScaffold() {
+private fun AppScaffold(autoStartTour: Boolean) {
     val snackbarHostState = remember { SnackbarHostState() }
     var uiMessage by remember { mutableStateOf<UiMessage?>(null) }
 
@@ -92,34 +106,62 @@ private fun AppScaffold() {
             uiMessage = null
         }
     }
-    // The guide sits above every screen (below the launch overlay) and shares the nav host's sheet gate, so the
-    // telemetry consent sheet never stacks on it.
+    // The guide and the guided tour sit above every screen (below the launch overlay) and hold the nav host's sheet
+    // gate while shown, so the telemetry consent sheet never stacks on them.
+    val settingsRepository = koinInject<SettingsRepository>()
+    val settings by settingsRepository.settings.collectAsState()
+    val scope = rememberCoroutineScope()
     val guide = remember { GuideController() }
     val sheetGate = remember { ModalSheetGate() }
-    // Replay Guided Tour: closes the guide for now; the guided tour itself lands in a later pass.
-    val guideActions = remember(guide) { GuideActions(openGuide = guide::open, replayTour = guide::close) }
+    val tourRegistry = remember { TourAnchorRegistry() }
+    val tour = remember(settingsRepository) {
+        TourController(onCompleted = { scope.launch { settingsRepository.update { it.copy(tourSeen = true) } } })
+    }
+    // Replay Guided Tour (the guide, Settings, the Solve ⋯ menu): close the guide and start from step 1.
+    val guideActions = remember(guide, tour) {
+        GuideActions(
+            openGuide = guide::open,
+            replayTour = {
+                guide.close()
+                tour.start(isReplay = true)
+            },
+        )
+    }
+    val tourActive = tour.state.active
+    SideEffect { sheetGate.heldByRoot = tourActive || guide.isOpen }
+
+    // The first-launch tour: only once the launch overlay has gone, the settings have loaded and say it was never seen.
+    var autoTourChecked by remember { mutableStateOf(false) }
+    val loaded = settings
+    LaunchedEffect(autoStartTour, loaded != null) {
+        if (!autoStartTour || loaded == null || autoTourChecked) return@LaunchedEffect
+        autoTourChecked = true
+        if (!loaded.tourSeen && !tour.state.active) tour.start(isReplay = false)
+    }
+
     Scaffold(snackbarHost = { SnackbarHost(hostState = snackbarHostState) }) {
-        CompositionLocalProvider(LocalGuideActions provides guideActions, LocalModalSheetGate provides sheetGate) {
+        CompositionLocalProvider(
+            LocalGuideActions provides guideActions,
+            LocalModalSheetGate provides sheetGate,
+            LocalTourRegistry provides tourRegistry,
+            LocalTourActive provides tourActive,
+        ) {
             AdaptiveRoot { windowClass ->
                 Box(Modifier.fillMaxSize()) {
-                    AppNavigation(windowClass = windowClass, sheetGate = sheetGate)
-                    if (guide.isOpen) GuideHost(guide, guideActions, sheetGate, windowClass)
+                    AppNavigation(windowClass = windowClass, sheetGate = sheetGate, tour = tour)
+                    if (guide.isOpen) GuideHost(guide, guideActions, windowClass)
+                    TourHost(tour, tourRegistry, windowClass, reduceMotion = settings?.reduceMotion == true)
                 }
             }
         }
     }
 }
 
-/** The open guide: blocks the telemetry consent sheet while shown and hands the gate back as it was on close. */
+/** The open How It Works guide (the root holds the telemetry consent sheet back while it is shown). */
 @Composable
-private fun GuideHost(guide: GuideController, actions: GuideActions, sheetGate: ModalSheetGate, windowClass: AppWindowClass) {
+private fun GuideHost(guide: GuideController, actions: GuideActions, windowClass: AppWindowClass) {
     val appUtil = koinInject<AppUtil>()
     val version = remember(appUtil) { appUtil.getAppVersionInfo() }
-    DisposableEffect(sheetGate) {
-        val before = sheetGate.blocked
-        sheetGate.blocked = true
-        onDispose { sheetGate.blocked = before }
-    }
     GuideSheet(
         onDismiss = guide::close,
         onReplayTour = actions.replayTour,

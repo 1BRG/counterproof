@@ -39,11 +39,17 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * Whether a screen inside the nav host shows its own modal sheet (the Bench's Debrief sheet): the consent sheet waits
- * until it is closed rather than stacking on it.
+ * until it is closed rather than stacking on it. The app root holds the gate separately ([heldByRoot]) while the How It
+ * Works guide or the guided tour is up, so a screen resetting [blocked] as it leaves (the tour switches tabs) never
+ * releases it early.
  */
 @Stable
 class ModalSheetGate {
     var blocked: Boolean by mutableStateOf(false)
+    var heldByRoot: Boolean by mutableStateOf(false)
+
+    /** True while any sheet, the guide or the tour owns the screen. */
+    val isBlocked: Boolean get() = blocked || heldByRoot
 }
 
 /** The nav host's [ModalSheetGate]; a fresh, never-blocked gate outside it (previews and tests). */

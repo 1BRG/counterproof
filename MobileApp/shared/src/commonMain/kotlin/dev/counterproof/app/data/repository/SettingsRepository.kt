@@ -26,6 +26,7 @@ import dev.counterproof.app.data.source.preferences.UserPreferences.Keys.KEY_RIG
 import dev.counterproof.app.data.source.preferences.UserPreferences.Keys.KEY_SESSION_SEED
 import dev.counterproof.app.data.source.preferences.UserPreferences.Keys.KEY_SOUND_EFFECTS
 import dev.counterproof.app.data.source.preferences.UserPreferences.Keys.KEY_TELEMETRY_OPT_IN
+import dev.counterproof.app.data.source.preferences.UserPreferences.Keys.KEY_TOUR_SEEN
 import dev.counterproof.app.domain.model.AiProviderKind
 import dev.counterproof.app.domain.model.AiSettings
 import dev.counterproof.app.domain.model.AppSettings
@@ -120,6 +121,7 @@ class SettingsRepository(
             dailyCaseDay = prefs.getLong(KEY_DAILY_CASE_DAY, d.dailyCaseDay) ?: d.dailyCaseDay,
             dailyCaseId = prefs.getString(KEY_DAILY_CASE_ID)?.takeIf { it.isNotEmpty() },
             corpusVersion = prefs.getInt(KEY_CORPUS_VERSION, d.corpusVersion) ?: d.corpusVersion,
+            tourSeen = prefs.getBoolean(KEY_TOUR_SEEN, d.tourSeen),
         )
     }
 
@@ -163,6 +165,7 @@ class SettingsRepository(
         long(KEY_DAILY_CASE_DAY) { it.dailyCaseDay }
         string(KEY_DAILY_CASE_ID) { it.dailyCaseId.orEmpty() }
         int(KEY_CORPUS_VERSION) { it.corpusVersion }
+        bool(KEY_TOUR_SEEN) { it.tourSeen }
     }
 
     private companion object {

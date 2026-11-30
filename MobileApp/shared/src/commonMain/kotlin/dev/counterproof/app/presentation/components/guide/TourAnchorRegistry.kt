@@ -1,0 +1,110 @@
+package dev.counterproof.app.presentation.components.guide
+
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.toSize
+
+/** The places the guided tour can spotlight. Each is attached once, with [tourAnchor], on the surface it names. */
+enum class TourAnchorId {
+    /** The Bench input stage (the structure builder). */
+    InputStage,
+
+    /** The Bench closeness strip (the signal that climbs as a run nears a split). */
+    ClosenessAndRun,
+
+    /** The Puzzles mode filter pills. */
+    DocketModes,
+
+    /** The AI Lab provider status pill. */
+    LabProvider,
+
+    /** The Bench top-bar Hint, `⌘K` and `⋯` cluster. */
+    TopBarTools,
+}
+
+/**
+ * Where each [TourAnchorId] sits right now, in root coordinates. [bounds] is clipped by every ancestor (a scrolled list
+ * hides part of it); [fullBounds] is the anchor's whole unclipped box, so the tour can tell how much of it is showing.
+ *
+ * Every write comes from a layout callback and stores only a changed value, so nothing reads or writes these maps per
+ * frame while the tour is closed. Each entry remembers its owner: a screen leaving composition removes only its own
+ * anchor, never one an incoming screen registered for the same id.
+ */
+@Stable
+class TourAnchorRegistry {
+    private val bounds: SnapshotStateMap<TourAnchorId, Rect> = mutableStateMapOf()
+    private val fullBounds: SnapshotStateMap<TourAnchorId, Rect> = mutableStateMapOf()
+    private val owners = mutableMapOf<TourAnchorId, Any>()
+
+    /** The clipped bounds of [id] in root coordinates, or null while nothing on screen carries it. */
+    operator fun get(id: TourAnchorId): Rect? = bounds[id]
+
+    /** The unclipped bounds of [id] in root coordinates, or null while nothing on screen carries it. */
+    fun fullBoundsOf(id: TourAnchorId): Rect? = fullBounds[id]
+
+    fun register(id: TourAnchorId, rect: Rect, full: Rect = rect, owner: Any = id) {
+        owners[id] = owner
+        if (bounds[id] != rect) bounds[id] = rect
+        if (fullBounds[id] != full) fullBounds[id] = full
+    }
+
+    /** Removes [id]; with an [owner], only when that owner still holds it. */
+    fun unregister(id: TourAnchorId, owner: Any? = null) {
+        if (owner != null && owners[id] !== owner) return
+        owners.remove(id)
+        bounds.remove(id)
+        fullBounds.remove(id)
+    }
+}
+
+/** The app root's [TourAnchorRegistry]; null outside it (previews and screen tests), where [tourAnchor] does nothing. */
+val LocalTourRegistry = staticCompositionLocalOf<TourAnchorRegistry?> { null }
+
+/** Whether the guided tour is running: screens close their own popovers and leave keyboard focus to the tour. */
+val LocalTourActive = compositionLocalOf { false }
+
+/** Records this element's bounds as [id] for the guided tour while it is composed. A no-op without a registry. */
+fun Modifier.tourAnchor(id: TourAnchorId): Modifier = composed {
+    val registry = LocalTourRegistry.current ?: return@composed Modifier
+    val owner = remember { Any() }
+    DisposableEffect(registry, id) { onDispose { registry.unregister(id, owner) } }
+    Modifier.onGloballyPositioned { coordinates ->
+        val full = Rect(coordinates.positionInRoot(), coordinates.size.toSize())
+        registry.register(id, coordinates.boundsInRoot(), full, owner)
+    }
+}
+
+/**
+ * The part of an anchor worth spotlighting inside [viewport], or null when the tour should center its card instead: no
+ * anchor, a visible part under [minSize] px on either side, or less than [minVisibleFraction] of the whole anchor
+ * showing. [clipped] and [full] are in the same coordinates as [viewport].
+ */
+fun visibleSpotlight(
+    clipped: Rect?,
+    full: Rect?,
+    viewport: Rect,
+    minSize: Float = MIN_SPOTLIGHT_PX,
+    minVisibleFraction: Float = MIN_VISIBLE_FRACTION,
+): Rect? {
+    if (clipped == null) return null
+    val inView = clipped.intersect(viewport)
+    if (inView.width < minSize || inView.height < minSize) return null
+    val whole = full ?: clipped
+    val area = whole.width * whole.height
+    if (area <= 0f) return null
+    return if (inView.width * inView.height / area < minVisibleFraction) null else inView
+}
+
+const val MIN_SPOTLIGHT_PX = 16f
+const val MIN_VISIBLE_FRACTION = 0.6f

@@ -114,6 +114,8 @@ import dev.counterproof.app.generated.resources.lab_strategy_shrink
 import dev.counterproof.app.generated.resources.lab_tool_import
 import dev.counterproof.app.generated.resources.lab_tool_telemetry
 import dev.counterproof.app.generated.resources.title_screen_lab
+import dev.counterproof.app.presentation.components.guide.TourAnchorId
+import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.studio.MetaPill
 import dev.counterproof.app.presentation.components.studio.Overline
 import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
@@ -300,7 +302,7 @@ private fun LabHeader(state: LabUiState, compact: Boolean, onUiEvent: (LabUiEven
 private fun ProviderStatus(state: LabUiState, onUiEvent: (LabUiEvent) -> Unit) {
     val provider = state.provider
     val summary = if (provider.configured) "${provider.providerLabel} · ${provider.modelLabel}" else stringResource(Res.string.lab_replay_only)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.tourAnchor(TourAnchorId.LabProvider), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             Modifier
                 .heightIn(min = 36.dp)

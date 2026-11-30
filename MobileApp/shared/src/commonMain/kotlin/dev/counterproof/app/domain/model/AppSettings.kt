@@ -72,6 +72,8 @@ data class AppSettings(
     val dailyCaseId: String? = null,
     /** Version of the installed bundled corpus; 0 = not installed. */
     val corpusVersion: Int = 0,
+    /** The guided spotlight tour was finished or skipped once; it auto-starts only while this is false. */
+    val tourSeen: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_SESSION_SEED = 42L
