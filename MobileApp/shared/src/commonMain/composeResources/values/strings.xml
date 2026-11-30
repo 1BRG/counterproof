@@ -990,43 +990,103 @@
 
     <!-- How It Works guide -->
     <string name="guide_title">How Counterproof Works</string>
-    <string name="guide_subtitle">Build a probe, watch implementations run it in lockstep, and prove the smallest input where they part ways.</string>
     <string name="guide_close">Close guide</string>
     <string name="guide_replay_tour">Replay Guided Tour</string>
     <string name="guide_open">How It Works</string>
     <string name="guide_replay_tour_short">Replay Tour</string>
     <string name="guide_nav">Guide</string>
+    <string name="guide_page_help">Page guide</string>
+    <!-- How It Works: tabs, purposes and one-tap tours -->
+    <string name="guide_tabs_label">Guide sections</string>
+    <string name="guide_tab_overview">Overview</string>
+    <string name="guide_tab_solve">Solve &amp; Trace</string>
+    <string name="guide_tab_puzzles">Puzzles &amp; Bots</string>
+    <string name="guide_tab_progress">Progress &amp; Proofs</string>
+    <string name="guide_tab_ai">AI Lab</string>
+    <string name="guide_tab_overview_purpose">Build an input, run every option on it, prove the smallest split.</string>
+    <string name="guide_tab_solve_purpose">How one input becomes a bug you can prove and explain.</string>
+    <string name="guide_tab_puzzles_purpose">Read a puzzle card at a glance, or race one of four local bots.</string>
+    <string name="guide_tab_progress_purpose">Your rating, your saved proofs and the test suites they export.</string>
+    <string name="guide_tab_ai_purpose">Three Koog agents that call real tools, online or fully offline.</string>
+    <string name="guide_tour_solve">Tour Solve &amp; Trace</string>
+    <string name="guide_tour_puzzles">Tour Puzzles &amp; Bots</string>
+    <string name="guide_tour_progress">Tour Progress &amp; Proofs</string>
+    <string name="guide_tour_ai">Tour the AI Lab</string>
+    <!-- How It Works: Overview -->
     <string name="guide_loop_overline">The core loop</string>
     <string name="guide_loop_build">1. Build</string>
-    <string name="guide_loop_build_body">Shape a structured probe: arrays, intervals, graphs and scalars, with one-tap brushes for edge cases.</string>
+    <string name="guide_loop_build_body">Shape an input or tap a preset.</string>
     <string name="guide_loop_probe">2. Probe</string>
-    <string name="guide_loop_probe_body">Run it through every implementation at once and watch the closeness gauge as they near a split.</string>
+    <string name="guide_loop_probe_body">Run every option in lockstep.</string>
+    <string name="guide_loop_probe_chip">88% close</string>
     <string name="guide_loop_prove">3. Prove</string>
-    <string name="guide_loop_prove_body">Shrink to the smallest diverging input and seal it as a .cproof Proof Capsule anyone can re-verify.</string>
+    <string name="guide_loop_prove_body">Shrink the split, seal the proof.</string>
     <string name="guide_modes_overline">Verification modes</string>
     <string name="guide_mode_bug">Find the Bug</string>
-    <string name="guide_mode_bug_body">One implementation is wrong. Find an input where it disagrees with the hidden reference.</string>
+    <string name="guide_mode_bug_body">One option is wrong. Find the input that shows it.</string>
     <string name="guide_mode_compare">Compare &amp; Vote</string>
-    <string name="guide_mode_compare_body">Several plausible options. The search surfaces each disagreement and you vote on the right behavior. 0 disagreements means all options agreed.</string>
+    <string name="guide_mode_compare_body">Vote on each disagreement. 0 means all agree.</string>
     <string name="guide_mode_stress">Stress Test</string>
-    <string name="guide_mode_stress_body">Same answers, different costs. Grow the input until one implementation blows its step budget.</string>
+    <string name="guide_mode_stress_body">Same answers, different costs. Blow a budget.</string>
     <string name="guide_mode_history">Version History</string>
-    <string name="guide_mode_history_body">Walk a ladder of releases and find the input that tells each version apart from the next.</string>
-    <string name="guide_trace_overline">Forensic trace &amp; What-If forks</string>
-    <string name="guide_trace_scrub">Step scrubbing</string>
-    <string name="guide_trace_scrub_body">Scrub any run step by step; the trace lands on the first divergence between lanes.</string>
-    <string name="guide_trace_slice">Causal slicing</string>
-    <string name="guide_trace_slice_body">Root Cause keeps only the steps and lines that fed the diverging value.</string>
-    <string name="guide_trace_fork">What-If forks</string>
-    <string name="guide_trace_fork_body">Tap any scalar in Variables, give it a new value and re-run from that step to see if the outcome changes.</string>
-    <string name="guide_ai_overline">AI Lab</string>
+    <string name="guide_mode_history_body">Tell each release apart from the next.</string>
+    <!-- How It Works: Solve & Trace -->
+    <string name="guide_anatomy_overline">Anatomy of a counterproof</string>
+    <string name="guide_anatomy_input">Input: %1$s</string>
+    <string name="guide_bug_found">✓ Bug Found</string>
+    <string name="guide_shrink_overline">Closeness → Split → Auto-Shrink</string>
+    <string name="guide_shrink_close">72% close</string>
+    <string name="guide_shrink_split">Split</string>
+    <string name="guide_shrink_minimal">✓ Minimal</string>
+    <string name="guide_shrink_caption">The bar warms as outputs near a split. Shrink keeps cutting while they still disagree.</string>
+    <string name="guide_slice_overline">Root Cause &amp; What-If</string>
+    <string name="guide_slice_title">Root Cause slice</string>
+    <string name="guide_slice_caption">Only the lines that fed the wrong value stay lit.</string>
+    <string name="guide_fork_title">What-If fork</string>
+    <string name="guide_fork_step">Step 4 · run = 2 → 1</string>
+    <string name="guide_fork_flipped">Output flipped: 2 → 1</string>
+    <!-- How It Works: Puzzles & Bots -->
+    <string name="guide_card_overline">Reading a puzzle card</string>
+    <string name="guide_card_title">Longest Increasing Run</string>
+    <string name="guide_card_family">Duplicates</string>
+    <string name="guide_card_difficulty_key">Difficulty: how hard the bug is to hit, rated like a player.</string>
+    <string name="guide_card_par_key">Par: the tries a strong solver needs. Beat it.</string>
+    <string name="guide_bots_overline">4 local bots</string>
+    <string name="guide_bot_scatter">Random inputs, small sizes first</string>
+    <string name="guide_bot_edgewalker">Boundaries: min, 0, ±1, max</string>
+    <string name="guide_bot_saboteur">Races input shapes, then climbs cost</string>
+    <string name="guide_bot_gradient">Follows closeness uphill</string>
+    <string name="guide_match_overline">Match vs Bot</string>
+    <string name="guide_match_you">You press Run</string>
+    <string name="guide_match_bot">Bot answers</string>
+    <string name="guide_match_win">First to split wins</string>
+    <!-- How It Works: Progress & Proofs -->
+    <string name="guide_rating_overline">Rating &amp; mastery</string>
+    <string name="guide_rating_established">Established</string>
+    <string name="guide_rating_caption">Every finished puzzle narrows your band until the ? drops.</string>
+    <string name="guide_proof_overline">Proof cards</string>
+    <string name="guide_proof_title">Longest Increasing Run · [0, 0]</string>
+    <string name="guide_proof_verified">✓ Verified Offline</string>
+    <string name="guide_proof_caption">Same trace hash on Android and Desktop. Anyone can re-verify it.</string>
+    <string name="guide_suites_overline">Distilled kotlin.test suites</string>
+    <string name="guide_suites_matrix">Coverage matrix</string>
+    <string name="guide_suites_caption">Each row is a test that catches a wrong option. 0 tests when all options agree.</string>
+    <!-- How It Works: AI Lab -->
+    <string name="guide_ai_overline">Three Koog agents</string>
     <string name="guide_ai_bug_hunter">Bug Hunter</string>
-    <string name="guide_ai_bug_hunter_body">Hunts for failing inputs with live tool calls over the VM.</string>
+    <string name="guide_ai_bug_hunter_body">Hunts for a failing input.</string>
     <string name="guide_ai_explainer">Explainer</string>
-    <string name="guide_ai_explainer_body">Walks a counterexample's trace and explains the root cause.</string>
+    <string name="guide_ai_explainer_body">Explains why it fails.</string>
     <string name="guide_ai_creator">Puzzle Creator</string>
-    <string name="guide_ai_creator_body">Turns a spec into competing implementations to compare.</string>
-    <string name="guide_ai_providers">Contest Demo Server (no key) · your own key or Ollama · Offline Verified Replays, re-checked on the local Kite VM.</string>
+    <string name="guide_ai_creator_body">Writes options to compare.</string>
+    <string name="guide_replays_overline">Offline verified replays</string>
+    <string name="guide_replays_reproduced">✓ Reproduced</string>
+    <string name="guide_replays_caption">Bundled runs replay with no network. Every tool call is re-run on your local Kite VM.</string>
+    <string name="guide_providers_overline">Providers &amp; privacy</string>
+    <string name="guide_provider_demo">Contest Demo (No Key)</string>
+    <string name="guide_provider_byo">BYO Key / Ollama</string>
+    <string name="guide_provider_redacted">Code redacted</string>
+    <string name="guide_providers_caption">A configured provider only ever sees de-identified code.</string>
     <string name="guide_shortcuts_overline">Desktop shortcuts</string>
     <string name="guide_shortcut_run">Run the probe</string>
     <string name="guide_shortcut_quick">Quick actions</string>
@@ -1074,7 +1134,7 @@
     <string name="tour_solve_run_title">Run, Split &amp; Auto-Shrink</string>
     <string name="tour_solve_run_body">Run your input. Once the outputs split, Shrink cuts it down to the smallest input that still disagrees, ready to save as a proof.</string>
     <string name="tour_solve_trace_title">Forensic Trace &amp; What-If</string>
-    <string name="tour_solve_trace_body">Open Trace to scrub every run step by step, land on the first divergence, and fork a What-If from any value.</string>
+    <string name="tour_solve_trace_body">Open Trace to scrub every run step by step, land on the first divergence, and fork a What-If like run = 1 at step 4.</string>
     <string name="tour_solve_trace_desktop">Press ⌘J anytime to toggle Trace.</string>
     <!-- Chapter: Puzzles & Bots (3 steps) -->
     <string name="tour_puzzles_daily_title">Daily Puzzle</string>
@@ -1082,7 +1142,7 @@
     <string name="tour_puzzles_modes_title">Four Verification Modes</string>
     <string name="tour_puzzles_modes_body">Find the Bug, Compare &amp; Vote, Stress Test and Version History each ask a different question. Filter to one, or browse all 42.</string>
     <string name="tour_puzzles_preview_title">Preview &amp; Match vs Bot</string>
-    <string name="tour_puzzles_preview_body">Pick a puzzle to preview its spec and code, then start it, or take turns against a local bot in Match vs Bot.</string>
+    <string name="tour_puzzles_preview_body">Pick a puzzle to preview its spec and code, then start it, or race a bot like Edgewalker · 1150 in Match vs Bot.</string>
     <!-- Chapter: Progress & Proofs (3 steps) -->
     <string name="tour_progress_rating_title">Glicko-2 Skill Rating</string>
     <string name="tour_progress_rating_body">Every finished puzzle moves your rating and narrows its confidence band. It stays Provisional until the band is tight.</string>
@@ -1096,7 +1156,7 @@
     <string name="tour_ai_agents_title">Three Koog Agents</string>
     <string name="tour_ai_agents_body">Bug Hunter hunts for failing inputs, Puzzle Creator turns a spec into competing implementations, and Explainer walks a counterexample to its root cause.</string>
     <string name="tour_ai_replays_title">Offline Verified Replays</string>
-    <string name="tour_ai_replays_body">Bundled runs replay with no network, each re-checked on your local Kite VM by trace hash.</string>
+    <string name="tour_ai_replays_body">Bundled runs like Puzzle Creator on Merge Intervals replay with no network, each re-checked on your local Kite VM by trace hash.</string>
     <!-- Spotlight names (accessibility) -->
     <string name="tour_anchor_input">input stage and presets</string>
     <string name="tour_anchor_closeness">closeness signal</string>
@@ -1111,12 +1171,6 @@
     <string name="tour_anchor_proofs">Proof Cards</string>
     <string name="tour_anchor_agents">Bug Hunter and Puzzle Creator</string>
     <string name="tour_anchor_replays">bundled runs</string>
-    <!-- How It Works: chapter mini-tours -->
-    <string name="guide_chapters_label">Or tour one tab</string>
-    <string name="guide_chapter_solve">Solve &amp; Trace</string>
-    <string name="guide_chapter_puzzles">Puzzles &amp; Bots</string>
-    <string name="guide_chapter_progress">Progress &amp; Proofs</string>
-    <string name="guide_chapter_ai">AI Lab</string>
 
     <!-- Compare and Vote consensus -->
     <string name="rulings_not_started">Not started yet. Start the search to find where the options disagree.</string>

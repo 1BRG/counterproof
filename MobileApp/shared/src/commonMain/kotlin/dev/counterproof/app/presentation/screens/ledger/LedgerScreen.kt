@@ -72,6 +72,8 @@ import dev.counterproof.app.generated.resources.rating_provisional
 import dev.counterproof.app.generated.resources.title_screen_ledger
 import dev.counterproof.app.presentation.components.capsule.CapsuleVerifyStatus
 import dev.counterproof.app.presentation.components.capsule.SealGlyph
+import dev.counterproof.app.presentation.components.guide.GuideTab
+import dev.counterproof.app.presentation.components.guide.PageGuideButton
 import dev.counterproof.app.presentation.components.guide.TourAnchorId
 import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.ledger.FamilyGrid
@@ -208,9 +210,12 @@ private fun ProgressHeader(compact: Boolean, onImport: () -> Unit) {
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )
-        TonalPillButton(stringResource(Res.string.ledger_import_proof), onImport, height = 36.dp)
+        // Compact keeps `Progress` whole at 360 dp: a tighter Import pill and 2 dp gaps around the `?`.
+        TonalPillButton(stringResource(Res.string.ledger_import_proof), onImport, height = 36.dp, horizontalPadding = if (compact) 12.dp else 18.dp)
+        Spacer(Modifier.width(if (compact) 2.dp else 8.dp))
+        PageGuideButton(GuideTab.ProgressProofs)
         if (phoneSettings) {
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(2.dp))
             PhoneSettingsAction()
         }
     }

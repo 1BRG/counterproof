@@ -1,26 +1,21 @@
 package dev.counterproof.app.presentation.components.guide
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -30,13 +25,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,97 +55,108 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.engine.kite.Kite
 import dev.counterproof.app.generated.resources.Res
-import dev.counterproof.app.generated.resources.guide_ai_bug_hunter
-import dev.counterproof.app.generated.resources.guide_ai_bug_hunter_body
-import dev.counterproof.app.generated.resources.guide_ai_creator
-import dev.counterproof.app.generated.resources.guide_ai_creator_body
-import dev.counterproof.app.generated.resources.guide_ai_explainer
-import dev.counterproof.app.generated.resources.guide_ai_explainer_body
-import dev.counterproof.app.generated.resources.guide_ai_overline
-import dev.counterproof.app.generated.resources.guide_ai_providers
-import dev.counterproof.app.generated.resources.guide_chapter_ai
-import dev.counterproof.app.generated.resources.guide_chapter_progress
-import dev.counterproof.app.generated.resources.guide_chapter_puzzles
-import dev.counterproof.app.generated.resources.guide_chapter_solve
-import dev.counterproof.app.generated.resources.guide_chapters_label
 import dev.counterproof.app.generated.resources.guide_close
 import dev.counterproof.app.generated.resources.guide_footer
-import dev.counterproof.app.generated.resources.guide_loop_build
-import dev.counterproof.app.generated.resources.guide_loop_build_body
-import dev.counterproof.app.generated.resources.guide_loop_overline
-import dev.counterproof.app.generated.resources.guide_loop_probe
-import dev.counterproof.app.generated.resources.guide_loop_probe_body
-import dev.counterproof.app.generated.resources.guide_loop_prove
-import dev.counterproof.app.generated.resources.guide_loop_prove_body
-import dev.counterproof.app.generated.resources.guide_mode_bug
-import dev.counterproof.app.generated.resources.guide_mode_bug_body
-import dev.counterproof.app.generated.resources.guide_mode_compare
-import dev.counterproof.app.generated.resources.guide_mode_compare_body
-import dev.counterproof.app.generated.resources.guide_mode_history
-import dev.counterproof.app.generated.resources.guide_mode_history_body
-import dev.counterproof.app.generated.resources.guide_mode_stress
-import dev.counterproof.app.generated.resources.guide_mode_stress_body
-import dev.counterproof.app.generated.resources.guide_modes_overline
 import dev.counterproof.app.generated.resources.guide_replay_tour
-import dev.counterproof.app.generated.resources.guide_shortcut_close
-import dev.counterproof.app.generated.resources.guide_shortcut_fuzz
-import dev.counterproof.app.generated.resources.guide_shortcut_import
-import dev.counterproof.app.generated.resources.guide_shortcut_quick
-import dev.counterproof.app.generated.resources.guide_shortcut_run
-import dev.counterproof.app.generated.resources.guide_shortcut_seal
-import dev.counterproof.app.generated.resources.guide_shortcut_shrink
-import dev.counterproof.app.generated.resources.guide_shortcut_trace
-import dev.counterproof.app.generated.resources.guide_shortcut_undo
-import dev.counterproof.app.generated.resources.guide_shortcut_vote
-import dev.counterproof.app.generated.resources.guide_shortcuts_overline
-import dev.counterproof.app.generated.resources.guide_subtitle
+import dev.counterproof.app.generated.resources.guide_tab_ai
+import dev.counterproof.app.generated.resources.guide_tab_ai_purpose
+import dev.counterproof.app.generated.resources.guide_tab_overview
+import dev.counterproof.app.generated.resources.guide_tab_overview_purpose
+import dev.counterproof.app.generated.resources.guide_tab_progress
+import dev.counterproof.app.generated.resources.guide_tab_progress_purpose
+import dev.counterproof.app.generated.resources.guide_tab_puzzles
+import dev.counterproof.app.generated.resources.guide_tab_puzzles_purpose
+import dev.counterproof.app.generated.resources.guide_tab_solve
+import dev.counterproof.app.generated.resources.guide_tab_solve_purpose
+import dev.counterproof.app.generated.resources.guide_tabs_label
 import dev.counterproof.app.generated.resources.guide_title
-import dev.counterproof.app.generated.resources.guide_trace_fork
-import dev.counterproof.app.generated.resources.guide_trace_fork_body
-import dev.counterproof.app.generated.resources.guide_trace_overline
-import dev.counterproof.app.generated.resources.guide_trace_scrub
-import dev.counterproof.app.generated.resources.guide_trace_scrub_body
-import dev.counterproof.app.generated.resources.guide_trace_slice
-import dev.counterproof.app.generated.resources.guide_trace_slice_body
-import dev.counterproof.app.presentation.components.studio.Overline
+import dev.counterproof.app.generated.resources.guide_tour_ai
+import dev.counterproof.app.generated.resources.guide_tour_progress
+import dev.counterproof.app.generated.resources.guide_tour_puzzles
+import dev.counterproof.app.generated.resources.guide_tour_solve
+import dev.counterproof.app.presentation.components.studio.FilterPill
 import dev.counterproof.app.presentation.components.studio.PrimaryPillButton
-import dev.counterproof.app.presentation.components.studio.TonalPillButton
 import dev.counterproof.app.presentation.navigation.AppWindowClass
 import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
 import dev.counterproof.app.presentation.theme.CounterproofTypography
-import dev.counterproof.app.presentation.theme.ModeAccents
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** Test tags of the How It Works guide. */
+/** Test tags of the How It Works guide and the page `?` buttons. */
 object GuideTags {
     const val SHEET = "guide_sheet"
     const val SCRIM = "guide_scrim"
     const val CLOSE = "guide_close"
+    const val TABS = "guide_tabs"
+    const val PURPOSE = "guide_purpose"
+
+    /** The active tab's one-tap tour button. */
+    const val TOUR_TAB = "guide_tour_tab"
+
+    /** The Overview's tour button (the Quick Overview), also tagged [TOUR_TAB]. */
     const val REPLAY_TOUR = "guide_replay_tour"
+    const val FOOTER = "guide_footer"
+
+    /** A page header's `?` ([PageGuideButton]). */
+    const val PAGE_HELP = "guide_page_help"
+
+    // Overview
     const val LOOP = "guide_loop"
     const val MODES = "guide_modes"
-    const val TRACE = "guide_trace"
-    const val AI = "guide_ai"
     const val SHORTCUTS = "guide_shortcuts"
-    const val FOOTER = "guide_footer"
-    const val CHAPTERS = "guide_chapters"
 
-    /** The chapter pill that starts the [kind] mini-tour. */
-    fun chapter(kind: TourKind): String = "guide_chapter_${kind.name}"
+    // Solve & Trace
+    const val ANATOMY = "guide_anatomy"
+    const val SHRINK = "guide_shrink"
+    const val TRACE = "guide_trace"
+
+    // Puzzles & Bots
+    const val PUZZLE_CARD = "guide_puzzle_card"
+    const val BOTS = "guide_bots"
+    const val MATCH = "guide_match"
+
+    // Progress & Proofs
+    const val RATING = "guide_rating"
+    const val PROOF_CARD = "guide_proof_card"
+    const val SUITES = "guide_suites"
+
+    // AI Lab
+    const val AI = "guide_ai"
+    const val REPLAYS = "guide_replays"
+    const val PROVIDERS = "guide_providers"
+
+    /** The pill that selects [tab]. */
+    fun tab(tab: GuideTab): String = "guide_tab_${tab.name}"
+
+    /** The mini-cards of [tab]. */
+    fun content(tab: GuideTab): String = "guide_content_${tab.name}"
+}
+
+/** A tab's pill label, one-line purpose and tour button label. */
+private class TabCopy(val label: StringResource, val purpose: StringResource, val tour: StringResource)
+
+private fun GuideTab.copy(): TabCopy = when (this) {
+    GuideTab.Overview -> TabCopy(Res.string.guide_tab_overview, Res.string.guide_tab_overview_purpose, Res.string.guide_replay_tour)
+    GuideTab.SolveTrace -> TabCopy(Res.string.guide_tab_solve, Res.string.guide_tab_solve_purpose, Res.string.guide_tour_solve)
+    GuideTab.PuzzlesBots -> TabCopy(Res.string.guide_tab_puzzles, Res.string.guide_tab_puzzles_purpose, Res.string.guide_tour_puzzles)
+    GuideTab.ProgressProofs -> TabCopy(Res.string.guide_tab_progress, Res.string.guide_tab_progress_purpose, Res.string.guide_tour_progress)
+    GuideTab.AiLab -> TabCopy(Res.string.guide_tab_ai, Res.string.guide_tab_ai_purpose, Res.string.guide_tour_ai)
 }
 
 /**
- * The always-available How It Works reference: an in-layout modal over a scrim (a tap on the scrim or Esc closes it).
- * Medium and Expanded centre a `bgSurface` card at most 720 dp wide; Compact rises as a full-width sheet with rounded
- * top corners inside the safe area. One scrolling column: the header with a prominent Replay Guided Tour, the
- * Build → Probe → Prove loop, the four verification modes in their accents, the forensic trace, the AI Lab, the
- * Desktop shortcuts ([isDesktop] and not Compact only) and the version footer. Under Replay Guided Tour (the Quick
- * Overview, [onReplayTour]) a row of chapter pills starts one tab's mini-tour through [onStartTour].
+ * The always-available How It Works field guide: an in-layout modal over a scrim (a tap on the scrim or Esc closes
+ * it). Medium and Expanded centre a `bgSurface` card at most 720 dp wide; Compact rises as a full-width sheet with
+ * rounded top corners inside the safe area.
+ *
+ * A fixed top (title and close, then a sideways-scrolling bar of five tab pills) over one scrolling column: the
+ * [activeTab]'s one-line purpose and its one-tap tour ([onStartTour] with the tab's [GuideTab.tourKind]; on the
+ * Overview that is the Quick Overview), the tab's [GuideIllustrations], and the version footer. Switching tabs
+ * ([onSelectTab]) scrolls back to the top. The Desktop shortcuts show on the Overview when [isDesktop] and not Compact.
  *
  * The root takes focus on open, so Esc works at once on Desktop.
  */
@@ -159,12 +169,17 @@ fun GuideSheet(
     versionInfo: String,
     modifier: Modifier = Modifier,
     onStartTour: (TourKind) -> Unit = { onReplayTour() },
+    activeTab: GuideTab = GuideTab.Overview,
+    onSelectTab: (GuideTab) -> Unit = {},
 ) {
     val compact = windowClass == AppWindowClass.Compact
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val title = stringResource(Res.string.guide_title)
     val close = stringResource(Res.string.guide_close)
+    val scroll = rememberScrollState()
+    LaunchedEffect(activeTab) { scroll.scrollTo(0) }
+    val gutter = if (compact) 18.dp else 28.dp
     BoxWithConstraints(
         modifier
             .fillMaxSize()
@@ -208,23 +223,23 @@ fun GuideSheet(
                 // Taps inside the sheet never reach the scrim (a gesture, not a click: the sheet's content keeps its
                 // own semantics instead of merging into one node).
                 .pointerInput(Unit) { detectTapGestures {} }
+                .then(if (compact) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)) else Modifier)
                 .semantics { paneTitle = title }
                 .testTag(GuideTags.SHEET),
         ) {
+            Header(title, close, compact, onDismiss, Modifier.padding(start = gutter, end = if (compact) 12.dp else 20.dp, top = if (compact) 12.dp else 18.dp))
+            TabBar(activeTab, onSelectTab, Modifier.padding(top = 10.dp, bottom = 6.dp), gutter)
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .then(if (compact) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)) else Modifier)
-                    .padding(horizontal = if (compact) 18.dp else 28.dp, vertical = if (compact) 18.dp else 24.dp),
-                verticalArrangement = Arrangement.spacedBy(if (compact) 22.dp else 26.dp),
+                    .weight(1f, fill = false)
+                    .verticalScroll(scroll)
+                    .then(if (compact) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)) else Modifier)
+                    .padding(start = gutter, end = gutter, top = 10.dp, bottom = if (compact) 18.dp else 24.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 16.dp else 18.dp),
             ) {
-                Header(title, close, compact, onDismiss, onReplayTour, onStartTour)
-                CoreLoop(compact)
-                Modes(compact)
-                Trace()
-                AiLab()
-                if (isDesktop && !compact) Shortcuts()
+                TourCall(activeTab, compact, onStartTour)
+                GuideIllustrations(activeTab, compact = compact, isDesktop = isDesktop)
                 Text(
                     stringResource(Res.string.guide_footer, versionInfo, Kite.VM_VERSION),
                     style = CounterproofTypography.uiCaption,
@@ -239,245 +254,95 @@ fun GuideSheet(
 private val SCRIM = Color(0x99000000)
 
 @Composable
-private fun Header(title: String, close: String, compact: Boolean, onDismiss: () -> Unit, onReplayTour: () -> Unit, onStartTour: (TourKind) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    title,
-                    style = if (compact) CounterproofTypography.titlePhone else CounterproofTypography.titleDesktop,
-                    color = CounterproofColors.textPrimary,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Text(stringResource(Res.string.guide_subtitle), style = CounterproofTypography.uiBody, color = CounterproofColors.textSecondary)
-            }
-            Spacer(Modifier.width(12.dp))
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(CounterproofColors.bgElevated)
-                    .clickable(role = Role.Button, onClick = onDismiss)
-                    .semantics { contentDescription = close }
-                    .testTag(GuideTags.CLOSE),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("✕", style = CounterproofTypography.uiLabel, color = CounterproofColors.textPrimary)
-            }
-        }
-        PrimaryPillButton(
-            text = stringResource(Res.string.guide_replay_tour),
-            onClick = onReplayTour,
-            modifier = (if (compact) Modifier.fillMaxWidth() else Modifier).testTag(GuideTags.REPLAY_TOUR),
-            height = 44.dp,
-        )
-        ChapterPills(onStartTour)
-    }
-}
-
-/** The four one-tab mini-tours, `Or tour one tab: [Solve & Trace] [Puzzles & Bots] [Progress & Proofs] [AI Lab]`. */
-private val CHAPTERS: List<Pair<TourKind, StringResource>> = listOf(
-    TourKind.SolveTrace to Res.string.guide_chapter_solve,
-    TourKind.PuzzlesBots to Res.string.guide_chapter_puzzles,
-    TourKind.ProgressProofs to Res.string.guide_chapter_progress,
-    TourKind.AiLab to Res.string.guide_chapter_ai,
-)
-
-@Composable
-private fun ChapterPills(onStartTour: (TourKind) -> Unit) {
-    Column(Modifier.fillMaxWidth().testTag(GuideTags.CHAPTERS), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(Res.string.guide_chapters_label), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            CHAPTERS.forEach { (kind, label) ->
-                TonalPillButton(stringResource(label), onClick = { onStartTour(kind) }, modifier = Modifier.testTag(GuideTags.chapter(kind)), height = 36.dp)
-            }
-        }
-    }
-}
-
-/** `1. Build → 2. Probe → 3. Prove`: three tonal cells, a row on wide layouts and a stack on the phone. */
-@Composable
-private fun CoreLoop(compact: Boolean) {
-    val steps = listOf(
-        Res.string.guide_loop_build to Res.string.guide_loop_build_body,
-        Res.string.guide_loop_probe to Res.string.guide_loop_probe_body,
-        Res.string.guide_loop_prove to Res.string.guide_loop_prove_body,
-    )
-    Section(stringResource(Res.string.guide_loop_overline), GuideTags.LOOP) {
-        if (compact) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                steps.forEach { (t, b) -> LoopStep(t, b, Modifier.fillMaxWidth()) }
-            }
-        } else {
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-                steps.forEachIndexed { i, (t, b) ->
-                    if (i > 0) Arrow()
-                    LoopStep(t, b, Modifier.weight(1f).fillMaxHeight())
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RowScope.Arrow() {
-    Text("→", style = CounterproofTypography.uiLabel, color = CounterproofColors.textMuted, modifier = Modifier.padding(horizontal = 8.dp).align(Alignment.CenterVertically))
-}
-
-@Composable
-private fun LoopStep(title: StringResource, body: StringResource, modifier: Modifier) {
-    Column(
-        modifier.clip(RoundedCornerShape(14.dp)).background(CounterproofColors.bgElevated).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(stringResource(title), style = CounterproofTypography.uiLabel, color = CounterproofColors.textPrimary)
-        Text(stringResource(body), style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary)
-    }
-}
-
-private class ModeEntry(val title: StringResource, val body: StringResource, val accent: Color)
-
-/** The four modes, each on a card with its locked [ModeAccents] hue: a 2 × 2 grid on wide layouts, a stack on the phone. */
-@Composable
-private fun Modes(compact: Boolean) {
-    val modes = listOf(
-        ModeEntry(Res.string.guide_mode_bug, Res.string.guide_mode_bug_body, ModeAccents.Amber),
-        ModeEntry(Res.string.guide_mode_compare, Res.string.guide_mode_compare_body, ModeAccents.Sky),
-        ModeEntry(Res.string.guide_mode_stress, Res.string.guide_mode_stress_body, ModeAccents.Coral),
-        ModeEntry(Res.string.guide_mode_history, Res.string.guide_mode_history_body, ModeAccents.Violet),
-    )
-    Section(stringResource(Res.string.guide_modes_overline), GuideTags.MODES) {
-        if (compact) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { modes.forEach { ModeCard(it, Modifier.fillMaxWidth()) } }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                modes.chunked(2).forEach { pair ->
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        pair.forEach { ModeCard(it, Modifier.weight(1f).fillMaxHeight()) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ModeCard(mode: ModeEntry, modifier: Modifier) {
-    val shape = RoundedCornerShape(14.dp)
-    Column(
-        modifier
-            .clip(shape)
-            .background(ModeAccents.tint(mode.accent, 0.08f))
-            .border(1.dp, ModeAccents.tint(mode.accent, ModeAccents.BORDER_ALPHA), shape)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(stringResource(mode.title), style = CounterproofTypography.uiLabel, color = mode.accent)
-        Text(stringResource(mode.body), style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary)
-    }
-}
-
-@Composable
-private fun Trace() {
-    Section(stringResource(Res.string.guide_trace_overline), GuideTags.TRACE) {
-        Item(Res.string.guide_trace_scrub, Res.string.guide_trace_scrub_body, ModeAccents.Sky)
-        Item(Res.string.guide_trace_slice, Res.string.guide_trace_slice_body, ModeAccents.Coral)
-        Item(Res.string.guide_trace_fork, Res.string.guide_trace_fork_body, ModeAccents.Mint)
-    }
-}
-
-@Composable
-private fun AiLab() {
-    Section(stringResource(Res.string.guide_ai_overline), GuideTags.AI) {
-        Item(Res.string.guide_ai_bug_hunter, Res.string.guide_ai_bug_hunter_body, ModeAccents.Violet)
-        Item(Res.string.guide_ai_explainer, Res.string.guide_ai_explainer_body, ModeAccents.Violet)
-        Item(Res.string.guide_ai_creator, Res.string.guide_ai_creator_body, ModeAccents.Violet)
+private fun Header(title: String, close: String, compact: Boolean, onDismiss: () -> Unit, modifier: Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            stringResource(Res.string.guide_ai_providers),
-            style = CounterproofTypography.uiCaption,
-            color = CounterproofColors.textSecondary,
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(CounterproofColors.bgElevated).padding(horizontal = 14.dp, vertical = 10.dp),
-        )
-    }
-}
-
-/** A titled row with a small accent dot: `● Causal slicing — Root Cause keeps only…`. */
-@Composable
-private fun Item(title: StringResource, body: StringResource, accent: Color) {
-    Row(verticalAlignment = Alignment.Top) {
-        Box(Modifier.padding(top = 6.dp).size(7.dp).clip(CircleShape).background(accent))
-        Spacer(Modifier.width(12.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(stringResource(title), style = CounterproofTypography.uiLabel, color = CounterproofColors.textPrimary)
-            Text(stringResource(body), style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary)
-        }
-    }
-}
-
-/** The Desktop keys, two columns of `key · what it does`. */
-private val SHORTCUTS: List<Pair<String, StringResource>> = listOf(
-    "⌘↵" to Res.string.guide_shortcut_run,
-    "⌘K" to Res.string.guide_shortcut_quick,
-    "⌘J" to Res.string.guide_shortcut_trace,
-    "⌘Z  ⇧⌘Z" to Res.string.guide_shortcut_undo,
-    "⌘O" to Res.string.guide_shortcut_import,
-    "R" to Res.string.guide_shortcut_shrink,
-    "S" to Res.string.guide_shortcut_seal,
-    "F" to Res.string.guide_shortcut_fuzz,
-    "A  D  W  S" to Res.string.guide_shortcut_vote,
-    "Esc" to Res.string.guide_shortcut_close,
-)
-
-@Composable
-private fun Shortcuts() {
-    Section(stringResource(Res.string.guide_shortcuts_overline), GuideTags.SHORTCUTS) {
-        SHORTCUTS.chunked(2).forEach { pair ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                pair.forEach { (key, label) -> Shortcut(key, stringResource(label), Modifier.weight(1f)) }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-@Composable
-private fun Shortcut(key: String, label: String, modifier: Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            key,
-            style = CounterproofTypography.codeInline,
+            title,
+            style = if (compact) CounterproofTypography.titlePhone else CounterproofTypography.titleDesktop,
             color = CounterproofColors.textPrimary,
             maxLines = 1,
-            modifier = Modifier.widthIn(min = 84.dp).clip(RoundedCornerShape(6.dp)).background(CounterproofColors.bgElevated).padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.weight(1f).semantics { heading() },
         )
-        Spacer(Modifier.width(10.dp))
-        Text(label, style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary, maxLines = 1)
+        Spacer(Modifier.width(12.dp))
+        Box(
+            Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(CounterproofColors.bgElevated)
+                .clickable(role = Role.Button, onClick = onDismiss)
+                .semantics { contentDescription = close }
+                .testTag(GuideTags.CLOSE),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("✕", style = CounterproofTypography.uiLabel, color = CounterproofColors.textPrimary)
+        }
+    }
+}
+
+/** The five tab pills in one row that scrolls sideways when it does not fit (a 360 dp phone). */
+@Composable
+private fun TabBar(active: GuideTab, onSelect: (GuideTab) -> Unit, modifier: Modifier, gutter: Dp) {
+    val label = stringResource(Res.string.guide_tabs_label)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = gutter)
+            .semantics { contentDescription = label }
+            .selectableGroup()
+            .testTag(GuideTags.TABS),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        GuideTab.entries.forEach { tab ->
+            FilterPill(
+                text = stringResource(tab.copy().label),
+                selected = tab == active,
+                onClick = { onSelect(tab) },
+                modifier = Modifier.testTag(GuideTags.tab(tab)),
+            )
+        }
+    }
+}
+
+/** The active tab's purpose line and its one-tap tour. */
+@Composable
+private fun TourCall(tab: GuideTab, compact: Boolean, onStartTour: (TourKind) -> Unit) {
+    val copy = tab.copy()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            stringResource(copy.purpose),
+            style = CounterproofTypography.uiBody,
+            color = CounterproofColors.textSecondary,
+            modifier = Modifier.testTag(GuideTags.PURPOSE),
+        )
+        val button: @Composable (Modifier) -> Unit = { m ->
+            PrimaryPillButton(
+                text = stringResource(copy.tour),
+                onClick = { onStartTour(tab.tourKind) },
+                modifier = m.testTag(GuideTags.TOUR_TAB),
+                height = 44.dp,
+            )
+        }
+        val width = if (compact) Modifier.fillMaxWidth() else Modifier
+        // The Overview's button is the Quick Overview, findable as Replay Guided Tour too.
+        if (tab == GuideTab.Overview) Box(width.testTag(GuideTags.REPLAY_TOUR)) { button(width) } else button(width)
     }
 }
 
 @Composable
-private fun Section(title: String, tag: String, content: @Composable () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().semantics { contentDescription = title }.testTag(tag),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Overline(title, modifier = Modifier.semantics { heading() })
-        content()
-    }
+private fun GuidePreview(windowClass: AppWindowClass, isDesktop: Boolean) {
+    var tab by remember { mutableStateOf(GuideTab.Overview) }
+    GuideSheet(onDismiss = {}, onReplayTour = {}, windowClass = windowClass, isDesktop = isDesktop, versionInfo = "1.0.0", activeTab = tab, onSelectTab = { tab = it })
 }
 
-@Preview(widthDp = 390, heightDp = 844)
+@Preview(widthDp = 360, heightDp = 640)
 @Composable
 private fun GuideSheetCompactPreview() {
-    CounterproofPreviewTheme {
-        GuideSheet(onDismiss = {}, onReplayTour = {}, windowClass = AppWindowClass.Compact, isDesktop = false, versionInfo = "1.0.0")
-    }
+    CounterproofPreviewTheme { GuidePreview(AppWindowClass.Compact, isDesktop = false) }
 }
 
 @Preview(widthDp = 1440, heightDp = 900)
 @Composable
 private fun GuideSheetExpandedPreview() {
-    CounterproofPreviewTheme {
-        GuideSheet(onDismiss = {}, onReplayTour = {}, windowClass = AppWindowClass.Expanded, isDesktop = true, versionInfo = "1.0.0")
-    }
+    CounterproofPreviewTheme { GuidePreview(AppWindowClass.Expanded, isDesktop = true) }
 }

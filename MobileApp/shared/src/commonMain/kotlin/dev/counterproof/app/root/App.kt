@@ -119,7 +119,7 @@ private fun AppScaffold(autoStartTour: Boolean) {
     val tour = remember(settingsRepository) {
         TourController(onCompleted = { scope.launch { settingsRepository.update { it.copy(tourSeen = true) } } })
     }
-    // Replay Guided Tour (the guide, Settings, the Solve ⋯ menu) and the guide's chapter pills: close the guide and
+    // Replay Guided Tour (the guide, Settings, the Solve ⋯ menu) and the guide's per-tab tour buttons: close the guide and
     // start from step 1, with the AI Lab's quiet Plan note (the first-launch tour below starts silently).
     val sound = LocalStudioSound.current
     val guideActions = remember(guide, tour, sound) {
@@ -129,9 +129,10 @@ private fun AppScaffold(autoStartTour: Boolean) {
             tour.start(isReplay = true, kind = kind)
         }
         GuideActions(
-            openGuide = guide::open,
+            openGuide = { guide.open() },
             replayTour = { startTour(TourKind.QuickOverview) },
             startTour = startTour,
+            openGuideTab = { guide.open(it) },
         )
     }
     val tourActive = tour.state.active
@@ -155,7 +156,7 @@ private fun AppScaffold(autoStartTour: Boolean) {
         ) {
             AdaptiveRoot { windowClass ->
                 Box(Modifier.fillMaxSize()) {
-                    AppNavigation(windowClass = windowClass, sheetGate = sheetGate, tour = tour)
+                    AppNavigation(windowClass = windowClass, sheetGate = sheetGate, tour = tour, guide = guide)
                     if (guide.isOpen) GuideHost(guide, guideActions, windowClass)
                     TourHost(tour, tourRegistry, windowClass, reduceMotion = settings?.reduceMotion == true, isDesktop = getPlatform() == Platform.Desktop)
                 }
@@ -164,7 +165,10 @@ private fun AppScaffold(autoStartTour: Boolean) {
     }
 }
 
-/** The open How It Works guide (the root holds the telemetry consent sheet back while it is shown). */
+/**
+ * The open How It Works guide, on the tab the [guide] opened it on (the root holds the telemetry consent sheet back
+ * while it is shown).
+ */
 @Composable
 private fun GuideHost(guide: GuideController, actions: GuideActions, windowClass: AppWindowClass) {
     val appUtil = koinInject<AppUtil>()
@@ -176,6 +180,8 @@ private fun GuideHost(guide: GuideController, actions: GuideActions, windowClass
         windowClass = windowClass,
         isDesktop = getPlatform() == Platform.Desktop,
         versionInfo = version,
+        activeTab = guide.activeTab,
+        onSelectTab = guide::selectTab,
     )
 }
 

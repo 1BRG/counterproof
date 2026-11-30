@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.navigation3.runtime.EntryProviderScope
@@ -17,6 +18,7 @@ import dev.counterproof.app.domain.usecase.CapsuleCheck
 import dev.counterproof.app.domain.usecase.VerifyCapsuleUseCase
 import dev.counterproof.app.domain.usecase.capsulePlatformName
 import dev.counterproof.app.engine.capsule.CapsuleCodec
+import dev.counterproof.app.presentation.components.guide.GuideController
 import dev.counterproof.app.presentation.components.guide.LocalGuideActions
 import dev.counterproof.app.presentation.components.guide.TourController
 import dev.counterproof.app.presentation.components.guide.TourRouteHost
@@ -91,10 +93,16 @@ private val TOP_LEVEL_ROUTES: Set<TopLevelScreenRoute> = TopLevelNavItems.mapTo(
 /**
  * The single nav host: owns the [Navigator], renders the current back stack via [NavDisplay], and frames it in the
  * [AdaptiveNavChrome] for [windowClass] under [CounterproofTheme]. Starts on Solve; there is no onboarding route.
- * A [tour] gets this host's [Navigator] to move between tabs while it runs.
+ * A [tour] gets this host's [Navigator] to move between tabs while it runs; a [guide] is told which screen is on top,
+ * so How It Works opens on the tab that explains it.
  */
 @Composable
-fun AppNavigation(windowClass: AppWindowClass, sheetGate: ModalSheetGate = remember { ModalSheetGate() }, tour: TourController? = null) {
+fun AppNavigation(
+    windowClass: AppWindowClass,
+    sheetGate: ModalSheetGate = remember { ModalSheetGate() },
+    tour: TourController? = null,
+    guide: GuideController? = null,
+) {
     val navigationState = rememberNavigationState(
         startRoute = BenchScreenRoute,
         topLevelRoutes = TOP_LEVEL_ROUTES,
@@ -138,6 +146,7 @@ fun AppNavigation(windowClass: AppWindowClass, sheetGate: ModalSheetGate = remem
 
     CompositionLocalProvider(LocalNavigator provides navigator, LocalModalSheetGate provides sheetGate) {
         val top = navigationState.currentBackstack.lastOrNull()
+        SideEffect { guide?.updateRoute(top) }
         CounterproofTheme {
             AdaptiveNavChrome(
                 windowClass = windowClass,
