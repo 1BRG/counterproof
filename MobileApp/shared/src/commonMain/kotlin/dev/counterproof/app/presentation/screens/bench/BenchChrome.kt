@@ -366,7 +366,7 @@ private fun OverflowMenu(
         block()
     }
     PopoverList {
-        if (!inBout && !state.isArbitrate && onStartRace != null) MenuItem(stringResource(Res.string.menu_race)) { act { onStartRace(case.id, DEFAULT_RACE_PROBER) } }
+        if (!inBout && state.supportsBotMatch && onStartRace != null) MenuItem(stringResource(Res.string.menu_race)) { act { onStartRace(case.id, DEFAULT_RACE_PROBER) } }
         if (onAskBugHunter != null) MenuItem(stringResource(Res.string.menu_ask_ai)) { act { onAskBugHunter(case.id) } }
         if (state.isLineage) MenuItem(stringResource(Res.string.menu_version_ladder)) { act { onUiEvent(BenchUiEvent.OpenLineage) } }
         MenuItem(stringResource(Res.string.menu_import_proof), shortcut = DesktopShortcuts.label(DesktopShortcut.ImportProof)) { act { onUiEvent(BenchUiEvent.ImportCapsule) } }

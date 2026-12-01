@@ -72,6 +72,9 @@ data class BenchUiState(
     /** The open case is a Stress claim: its budget is judged in the Wind Tunnel. */
     val isStress: Boolean get() = case?.claim == ClaimKind.STRESS
 
+    /** A Match vs Bot is offered on the open case: Find the Bug and Version History only ([offersBotMatch]). */
+    val supportsBotMatch: Boolean get() = offersBotMatch(case?.claim)
+
     /** The open case is a Lineage claim: each adjacent pair of revisions must be separated (the Lineage screen). */
     val isLineage: Boolean get() = case?.claim == ClaimKind.LINEAGE
 

@@ -62,7 +62,7 @@ class LabViewModelTest {
         val state get() = vm.uiState.value
     }
 
-    private suspend fun TestScope.env(isDesktop: Boolean = false, openCase: String? = null, ai: AiSettings = AiSettings()): Env {
+    private suspend fun TestScope.env(isDesktop: Boolean = false, openCase: String? = null, ai: AiSettings = AiSettings(provider = AiProviderKind.NONE)): Env {
         val settings = SettingsRepository(FakeUserPreferences(), backgroundScope)
         runCurrent()
         settings.update { it.copy(ai = ai) }
@@ -105,7 +105,7 @@ class LabViewModelTest {
 
     @Test
     fun `the provider card reads replay only, cloud and desktop Ollama`() = runTest {
-        val replay = LabViewModel.providerOf(AiSettings(), isDesktop = false)
+        val replay = LabViewModel.providerOf(AiSettings(provider = AiProviderKind.NONE), isDesktop = false)
         assertFalse(replay.configured)
         assertEquals(AiProviderKind.NONE, replay.kind)
         assertEquals("", replay.modelLabel)

@@ -77,7 +77,7 @@ class FoundryAgentRunnerTest {
         }
 
         suspend fun replayOnly() {
-            settings.update { it.copy(ai = AiSettings()) }
+            settings.update { it.copy(ai = AiSettings(provider = AiProviderKind.NONE)) }
         }
 
         suspend fun run(request: AgentRequest): List<AgentEvent> = useCase.run(request).toList()

@@ -53,7 +53,7 @@ class ModelCatalogAndProviderTest {
 
     @Test
     fun `settings without a usable provider fall back to replay`() {
-        assertEquals(AiProviderConfig.ReplayOnly, AiSettings().toProviderConfig(isDesktop = true))
+        assertEquals(AiProviderConfig.ReplayOnly, AiSettings(provider = AiProviderKind.NONE).toProviderConfig(isDesktop = true))
         assertEquals(AiProviderConfig.ReplayOnly, AiSettings(provider = AiProviderKind.OPENAI).toProviderConfig(isDesktop = true))
         assertEquals(
             AiProviderConfig.ReplayOnly,

@@ -11,6 +11,7 @@ import dev.counterproof.app.data.repository.AgentRunRepository
 import dev.counterproof.app.data.repository.BenchSessionHolder
 import dev.counterproof.app.data.repository.SettingsRepository
 import dev.counterproof.app.data.source.preferences.FakeUserPreferences
+import dev.counterproof.app.data.source.preferences.UserPreferences
 import dev.counterproof.app.domain.model.AgentOutcome
 import dev.counterproof.app.domain.model.AiProviderKind
 import dev.counterproof.app.domain.model.AiSettings
@@ -71,7 +72,9 @@ class AgentRunViewModelTest {
     private class Env(scope: TestScope, dispatcher: TestDispatcher) {
         val db = FakeBenchDatabase()
         val runDao = InMemoryAgentRunDao()
-        val settings = SettingsRepository(FakeUserPreferences(), scope.backgroundScope)
+
+        // Pinned to None (replay only): a fresh install would start on the Counterproof Server.
+        val settings = SettingsRepository(FakeUserPreferences(mapOf(UserPreferences.KEY_AI_PROVIDER to AiProviderKind.NONE.id)), scope.backgroundScope)
         val factory = ScriptedFactory()
         val holder = BenchSessionHolder()
         private var ids = 0
@@ -346,7 +349,7 @@ class AgentRunViewModelTest {
         val e = env()
         val live = e.useCase.run(AgentRequest.Adversary(CASE)).toList()
         val runId = assertIs<AgentEvent.Finished>(live.last()).runId
-        e.settings.update { it.copy(ai = AiSettings()) }
+        e.settings.update { it.copy(ai = AiSettings(provider = AiProviderKind.NONE)) }
 
         val vm = e.viewModel(runId = "", caseId = CASE)
         val effects = effectsOf(vm)

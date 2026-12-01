@@ -17,6 +17,7 @@ import dev.counterproof.app.data.repository.AgentRunRepository
 import dev.counterproof.app.data.repository.BenchSessionHolder
 import dev.counterproof.app.data.repository.SettingsRepository
 import dev.counterproof.app.data.source.preferences.FakeUserPreferences
+import dev.counterproof.app.data.source.preferences.UserPreferences
 import dev.counterproof.app.domain.model.AiProviderKind
 import dev.counterproof.app.domain.model.AiSettings
 import dev.counterproof.app.domain.model.CaseSource
@@ -126,7 +127,9 @@ class FoundryViewModelTest {
     /** [runsDispatcher] runs the agent-run repository; off the test thread, its reads really suspend. */
     private class Env(scope: TestScope, runsDispatcher: CoroutineDispatcher = Dispatchers.Main) {
         val db = FakeBenchDatabase()
-        val settings = SettingsRepository(FakeUserPreferences(), scope.backgroundScope)
+
+        // Pinned to None (replay only): a fresh install would start on the Counterproof Server.
+        val settings = SettingsRepository(FakeUserPreferences(mapOf(UserPreferences.KEY_AI_PROVIDER to AiProviderKind.NONE.id)), scope.backgroundScope)
         val factory = GatedFactory()
         private var ids = 0
         val cases = db.caseRepository(Dispatchers.Main)
@@ -167,7 +170,7 @@ class FoundryViewModelTest {
         }
 
         suspend fun replayOnly() {
-            settings.update { it.copy(ai = AiSettings()) }
+            settings.update { it.copy(ai = AiSettings(provider = AiProviderKind.NONE)) }
         }
     }
 

@@ -9,6 +9,7 @@ import dev.counterproof.app.domain.model.AiProviderKind
 import dev.counterproof.app.domain.model.AiSettings
 import dev.counterproof.app.domain.model.AppSettings
 import dev.counterproof.app.domain.model.RatingSnapshot
+import dev.counterproof.app.presentation.screens.settings.SettingsViewModel
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -58,7 +59,7 @@ class SettingsRepositoryTest {
         val loaded = repository.settings.value
         assertEquals(AppSettings.Default, loaded)
         assertEquals(RatingSnapshot(1500.0, 350.0, 0.06), loaded?.rigor)
-        assertEquals(AiProviderKind.NONE, loaded?.ai?.provider)
+        assertEquals(AiProviderKind.DEMO, loaded?.ai?.provider)
         assertEquals("http://localhost:11434", loaded?.ai?.baseUrl)
         assertEquals(true, loaded?.ai?.deidentify)
         assertEquals(true, loaded?.haptics)
@@ -168,8 +169,43 @@ class SettingsRepositoryTest {
 
         assertEquals(listOf(false, true), optIn)
         assertEquals(listOf(RatingSnapshot.Default, RatingSnapshot(1600.0, 300.0, 0.06)), rigor)
-        assertEquals(listOf(AiProviderKind.NONE, AiProviderKind.OLLAMA), ai.map { it.provider })
+        assertEquals(listOf(AiProviderKind.DEMO, AiProviderKind.OLLAMA), ai.map { it.provider })
         assertEquals("qwen", ai.last().model)
+    }
+
+    @Test
+    fun `a fresh install with no stored provider starts on the Counterproof Server`() = runTest {
+        val repository = SettingsRepository(FakeUserPreferences(), backgroundScope)
+        runCurrent()
+
+        val ai = repository.settings.value!!.ai
+        assertEquals(AiProviderKind.DEMO, ai.provider)
+        assertEquals("", ai.model, "a blank model resolves to the server's default model")
+        assertEquals("Counterproof Server", SettingsViewModel.providerName(ai.provider))
+    }
+
+    @Test
+    fun `an explicitly stored provider, including none, wins over the fresh-install default`() = runTest {
+        for (kind in listOf(AiProviderKind.NONE, AiProviderKind.OLLAMA, AiProviderKind.OPENAI)) {
+            val prefs = FakeUserPreferences().apply { putString(UserPreferences.KEY_AI_PROVIDER, kind.id) }
+            val repository = SettingsRepository(prefs, backgroundScope)
+            runCurrent()
+            assertEquals(kind, repository.settings.value?.ai?.provider)
+        }
+    }
+
+    @Test
+    fun `switching off the default persists none and it survives a reload`() = runTest {
+        val prefs = FakeUserPreferences()
+        val repository = SettingsRepository(prefs, backgroundScope)
+        runCurrent()
+        repository.update { it.copy(ai = it.ai.copy(provider = AiProviderKind.NONE)) }
+        advanceUntilIdle()
+
+        assertEquals("none", prefs.getString(UserPreferences.KEY_AI_PROVIDER))
+        val reloaded = SettingsRepository(prefs, backgroundScope)
+        runCurrent()
+        assertEquals(AiProviderKind.NONE, reloaded.settings.value?.ai?.provider)
     }
 
     @Test

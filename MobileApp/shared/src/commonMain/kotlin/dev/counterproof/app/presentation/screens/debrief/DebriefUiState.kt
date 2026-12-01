@@ -3,6 +3,7 @@ package dev.counterproof.app.presentation.screens.debrief
 import dev.counterproof.app.domain.model.SessionOutcome
 import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.engine.debrief.AttemptGrade
+import dev.counterproof.app.presentation.screens.bench.offersBotMatch
 
 /** One committed probe with its grade (blueprint Section 4.5). [reducibleBy] is `1 - reduced / elements` once reduced. */
 data class DebriefAttemptUi(
@@ -82,8 +83,8 @@ data class DebriefUiState(
 ) {
     val canDistill: Boolean get() = caseId != null
 
-    /** Probers play Refute, Stress and Lineage cases. */
-    val canBout: Boolean get() = caseId != null && boutOpponentId != null && claim != ClaimKind.ARBITRATE
+    /** Probers are offered on Find the Bug and Version History cases only ([offersBotMatch]). */
+    val canBout: Boolean get() = caseId != null && boutOpponentId != null && offersBotMatch(claim)
 
     val isArbitrate: Boolean get() = claim == ClaimKind.ARBITRATE
 

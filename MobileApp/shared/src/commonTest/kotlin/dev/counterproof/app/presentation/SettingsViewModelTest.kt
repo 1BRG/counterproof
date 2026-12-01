@@ -136,7 +136,7 @@ class SettingsViewModelTest {
     fun `settings load with the platform's providers`() = runTest {
         val android = env(isDesktop = false)
         assertFalse(android.state.loading)
-        assertEquals(AiProviderKind.NONE, android.state.provider)
+        assertEquals(AiProviderKind.DEMO, android.state.provider, "a fresh install starts on the Counterproof Server")
         assertFalse(AiProviderKind.OLLAMA in android.state.providers)
         assertEquals(3, android.state.effectiveFuzzWorkers)
         assertEquals("42", android.state.seedText)
@@ -207,10 +207,10 @@ class SettingsViewModelTest {
         e.vm.onUiEvent(SettingsUiEvent.TestOllamaConnection)
         advanceUntilIdle()
 
-        assertEquals(AiProviderKind.NONE, e.state.provider)
+        assertEquals(AiProviderKind.DEMO, e.state.provider, "the refused switch leaves the fresh-install provider")
         assertEquals(OllamaTestState.Idle, e.state.ollamaTest)
         assertTrue("Ollama runs on desktop only." in e.messages())
-        assertEquals(AiProviderKind.NONE, e.settings.current().ai.provider)
+        assertEquals(AiProviderKind.DEMO, e.settings.current().ai.provider, "nothing is stored by the refused switch")
     }
 
     @Test
@@ -316,7 +316,7 @@ class SettingsViewModelTest {
         assertFalse(e.state.deleting)
         assertFalse(e.state.confirmDelete)
         assertEquals(AppSettings.Default.copy(corpusVersion = 5), e.settings.current())
-        assertEquals(AiProviderKind.NONE, e.state.provider)
+        assertEquals(AiProviderKind.DEMO, e.state.provider, "reset returns to the fresh-install provider")
         assertTrue(e.state.keys.none { it.isSet })
         assertEquals("42", e.state.seedText)
         assertNull(e.holder.focus.value)

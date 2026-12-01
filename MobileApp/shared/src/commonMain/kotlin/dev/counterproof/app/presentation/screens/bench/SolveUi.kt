@@ -117,6 +117,12 @@ fun laneDisplayName(lane: LaneUi): String = when (lane.role) {
     else -> lane.label
 }
 
+/**
+ * Whether a Match vs Bot is offered on a puzzle of this mode: only Find the Bug and Version History. Compare & Vote is
+ * ruled rather than probed, and Stress Test is judged in the Open Benchmark / Wind Tunnel, not turn by turn.
+ */
+fun offersBotMatch(claim: ClaimKind?): Boolean = claim == ClaimKind.REFUTE || claim == ClaimKind.LINEAGE
+
 /** The puzzle mode's name: Find the Bug, Compare & Vote, Stress Test, Version History. */
 fun modeName(claim: ClaimKind): StringResource = when (claim) {
     ClaimKind.ARBITRATE -> Res.string.mode_compare

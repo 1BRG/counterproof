@@ -28,7 +28,8 @@ enum class AiProviderKind(val id: String, val isCloud: Boolean) {
  * A key leaves the settings only on its way into the executor factory, so [toString] never prints one.
  */
 data class AiSettings(
-    val provider: AiProviderKind = AiProviderKind.NONE,
+    /** Fresh installs (nothing stored yet) start on [AiProviderKind.DEMO], the Counterproof Server: no setup needed. */
+    val provider: AiProviderKind = AiProviderKind.DEMO,
     val model: String = "",
     val baseUrl: String = DEFAULT_OLLAMA_URL,
     val keys: Map<AiProviderKind, String> = emptyMap(),

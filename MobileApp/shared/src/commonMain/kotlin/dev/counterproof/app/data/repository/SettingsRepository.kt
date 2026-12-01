@@ -101,7 +101,8 @@ class SettingsRepository(
             telemetryOptIn = prefs.getBoolean(KEY_TELEMETRY_OPT_IN, d.telemetryOptIn),
             participantId = prefs.getString(KEY_PARTICIPANT_ID).orEmpty(),
             ai = AiSettings(
-                provider = AiProviderKind.fromId(prefs.getString(KEY_AI_PROVIDER)),
+                // Unset (fresh install) falls back to the default (Counterproof Server); a stored choice always wins.
+                provider = prefs.getString(KEY_AI_PROVIDER)?.let(AiProviderKind::fromId) ?: d.ai.provider,
                 model = prefs.getString(KEY_AI_MODEL).orEmpty(),
                 baseUrl = prefs.getString(KEY_AI_BASE_URL)?.takeIf { it.isNotBlank() } ?: d.ai.baseUrl,
                 keys = buildMap {

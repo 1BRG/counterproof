@@ -268,4 +268,48 @@ class DocketScreenUiTest {
         waitForIdle()
         assertTrue(onAllNodesWithText("vs Bot").fetchSemanticsNodes().isEmpty(), "Expanded keeps the bot match in the preview pane")
     }
+
+    @Test
+    fun `a 360 dp phone hides vs Bot on a Stress Test puzzle but keeps it on Find the Bug and Version History`() = runComposeUiTest {
+        val docket = DocketPreviewData.docket
+        // The first three cards under the Daily Puzzle: Find the Bug, Stress Test, Version History.
+        val claims = mapOf("mean-empty" to ClaimKind.STRESS, "second-largest-equal" to ClaimKind.LINEAGE)
+        val cases = docket.cases.map { c -> claims[c.id]?.let { c.copy(claim = it) } ?: c }
+        docket(docket.copy(cases = cases), phone = true)
+
+        onNodeWithTag(DocketTags.vsBot("max-zero-seed")).performScrollTo().assertIsDisplayed()
+        onNodeWithContentDescription("Puzzle Integer mean").performScrollTo().assertIsDisplayed()
+        onNodeWithTag(DocketTags.vsBot("mean-empty")).assertDoesNotExist()
+        onNodeWithTag(DocketTags.vsBot("second-largest-equal")).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `a stress daily card has no vs Bot on a phone`() = runComposeUiTest {
+        val docket = DocketPreviewData.docket
+        val stressDaily = docket.daily!!.copy(claim = ClaimKind.STRESS)
+        docket(docket.copy(daily = stressDaily), phone = true)
+
+        onNodeWithContentDescription("Daily Puzzle").assertIsDisplayed()
+        onNodeWithTag(DocketTags.vsBot("longest-run")).assertDoesNotExist()
+        onNodeWithTag(DocketTags.vsBot("mean-empty")).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `an expanded Stress Test preview has no bot picker while Find the Bug keeps it`() = runComposeUiTest {
+        val docket = DocketPreviewData.docket
+        var state by mutableStateOf(docket.copy(preview = docket.preview!!.copy(case = docket.preview!!.case.copy(claim = ClaimKind.STRESS))))
+        setContent {
+            CounterproofPreviewTheme {
+                DocketScreen(uiState = state, onUiEvent = {}, windowClass = AppWindowClass.Expanded, onStartBotRace = { c, p -> races += c to p })
+            }
+        }
+        onNodeWithText("Start Puzzle").performScrollTo().assertIsDisplayed()
+        onNodeWithText("Match vs Bot").assertDoesNotExist()
+        onNodeWithText("Play Edgewalker").assertDoesNotExist()
+
+        state = docket
+        waitForIdle()
+        onNodeWithText("Match vs Bot").performScrollTo().assertIsDisplayed()
+        onNodeWithText("Play Edgewalker").performScrollTo().assertIsDisplayed()
+    }
 }

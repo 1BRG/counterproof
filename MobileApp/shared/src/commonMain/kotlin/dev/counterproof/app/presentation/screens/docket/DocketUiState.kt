@@ -2,6 +2,7 @@ package dev.counterproof.app.presentation.screens.docket
 
 import dev.counterproof.app.engine.casefile.ClaimKind
 import dev.counterproof.app.engine.casefile.LaneRole
+import dev.counterproof.app.presentation.screens.bench.offersBotMatch
 
 /** The claim-kind filter: every case, or one [ClaimKind]. */
 enum class ClaimFilter(val claim: ClaimKind?) {
@@ -57,8 +58,8 @@ data class DocketCaseUi(
 ) {
     val claimLabel: String get() = claimLabel(claim)
 
-    /** Whether a Match vs Bot can be played on it: every mode but Compare & Vote. */
-    val supportsBotMatch: Boolean get() = claim != ClaimKind.ARBITRATE
+    /** Whether a Match vs Bot is offered on it: Find the Bug and Version History only ([offersBotMatch]). */
+    val supportsBotMatch: Boolean get() = offersBotMatch(claim)
 }
 
 /** A lane of the previewed case; a [sealed] lane hides its source on the Bench. */

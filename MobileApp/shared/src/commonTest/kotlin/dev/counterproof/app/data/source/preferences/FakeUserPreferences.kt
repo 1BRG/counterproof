@@ -5,9 +5,9 @@ package dev.counterproof.app.data.source.preferences
  * any commonTest that needs to stub stored flags (onboarding shown, paywall
  * dismiss count, ...).
  */
-class FakeUserPreferences : UserPreferences {
+class FakeUserPreferences(initial: Map<String, Any> = emptyMap()) : UserPreferences {
 
-    private val values = mutableMapOf<String, Any>()
+    private val values = initial.toMutableMap()
 
     override suspend fun getString(key: String, defaultValue: String?): String? = values[key] as? String ?: defaultValue
 

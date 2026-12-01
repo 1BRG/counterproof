@@ -19,6 +19,7 @@ import dev.counterproof.app.data.BackgroundExecutor
 import dev.counterproof.app.data.repository.AgentRunRepository
 import dev.counterproof.app.data.repository.SettingsRepository
 import dev.counterproof.app.data.source.preferences.FakeUserPreferences
+import dev.counterproof.app.data.source.preferences.UserPreferences
 import dev.counterproof.app.domain.model.ActorKind
 import dev.counterproof.app.domain.model.AgentOutcome
 import dev.counterproof.app.domain.model.AiProviderKind
@@ -57,7 +58,9 @@ class AgentRunnerTest {
         val dispatcher = StandardTestDispatcher(scope.testScheduler)
         val db = FakeBenchDatabase()
         val runDao = InMemoryAgentRunDao()
-        val settings = SettingsRepository(FakeUserPreferences(), scope.backgroundScope)
+
+        // Pinned to None (replay only): a fresh install would start on the Counterproof Server.
+        val settings = SettingsRepository(FakeUserPreferences(mapOf(UserPreferences.KEY_AI_PROVIDER to AiProviderKind.NONE.id)), scope.backgroundScope)
         val factory = ScriptedFactory()
         var now = DAY_100
         private var ids = 0
