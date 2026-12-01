@@ -113,6 +113,8 @@ internal class SolveChrome(
     val showResults: () -> Unit,
     /** Another surface owns the single warm-white CTA (a settled match, the drawer's Results / Proof): the dock's is tonal. */
     val demotePrimaryCta: Boolean = false,
+    /** A match vs a bot hosts this Solve: the dock's CTA is always `Run` (never a pushed panel). */
+    val inBout: Boolean = false,
     /** The Hint's Step 2 was unfolded for this puzzle: it opens unfolded from then on. */
     val hintStep2Shown: Boolean = false,
     val showHintStep2: () -> Unit = {},

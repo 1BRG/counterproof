@@ -69,8 +69,26 @@ class BoutLineageScreenUiTest {
     }
 
     @Test
-    fun `a live match shows the turn-based opponent strip over the bench and forfeits`() = runComposeUiTest {
+    fun `a live match on phone folds the opponent into one bar and keeps the latest move in its spoken state`() = runComposeUiTest {
         val events = bout(BoutPreviewData.live)
+
+        onNodeWithContentDescription("Opponent").assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.StateDescription,
+                "Gradient waiting for your move · Turn 3 · 2 tries · best 72% · Latest move: climb a[1] +1 · Your turn: press Run to answer",
+            ),
+        )
+        onNodeWithText("Turn 3 · 2 tries").assertIsDisplayed()
+        onNodeWithText("Latest move: climb a[1] +1 · Your turn: press Run to answer").assertDoesNotExist()
+        onNodeWithContentDescription("Opponent proximity").assertIsDisplayed()
+        onNodeWithText("Forfeit").performClick()
+
+        assertEquals(listOf<BoutUiEvent>(BoutUiEvent.Forfeit), events)
+    }
+
+    @Test
+    fun `a live match shows the turn-based opponent strip over the bench and forfeits`() = runComposeUiTest {
+        val events = bout(BoutPreviewData.live, AppWindowClass.Medium)
 
         onNodeWithContentDescription("Opponent")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Gradient waiting for your move · Turn 3 · 2 tries · best 72%"))

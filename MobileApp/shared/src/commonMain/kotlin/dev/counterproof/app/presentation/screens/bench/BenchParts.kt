@@ -364,7 +364,8 @@ internal fun CodePanel(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, m
 
 /**
  * The closeness strip: the status (`Close! · line 12`, `Bug found!`, the invalid-input rule) and the percent, the
- * [ClosenessBar] (draw-phase lambda, spring-animated), and on phone the output pills 8 dp below.
+ * [ClosenessBar] (draw-phase lambda, spring-animated), and on phone the output pills 8 dp below. An input that breaks
+ * the contract wraps its whole reason (up to three lines) across the full row and hides the now-stale percent.
  */
 @Composable
 internal fun ClosenessStrip(state: BenchUiState, detailed: Boolean, showOutputs: Boolean, modifier: Modifier = Modifier) {
@@ -379,6 +380,8 @@ internal fun ClosenessStrip(state: BenchUiState, detailed: Boolean, showOutputs:
         animationSpec = if (state.reduceMotion) snap() else spring(dampingRatio = 1f, stiffness = CLOSENESS_STIFFNESS),
         label = "closeness",
     )
+    // An input that breaks the contract shows the muted warning fill and its full reason, never closeness progress.
+    val invalid = state.ghost == null && (state.contractMessage != null || state.gauge.targetKind == TargetKind.Contract)
     val headColor = when {
         status.hit -> CounterproofColors.solved
         status.close -> CounterproofColors.closenessWarm
@@ -392,19 +395,21 @@ internal fun ClosenessStrip(state: BenchUiState, detailed: Boolean, showOutputs:
                     status.detail?.let { withStyle(SpanStyle(color = CounterproofColors.textMuted)) { append(" · $it") } }
                 },
                 style = CounterproofTypography.uiBody,
-                maxLines = 1,
+                maxLines = if (invalid) INVALID_MAX_LINES else 1,
+                softWrap = invalid,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            Text(stringResource(Res.string.solve_percent, percent), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
+            if (!invalid) {
+                Text(stringResource(Res.string.solve_percent, percent), style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted)
+            }
         }
         ClosenessBar(
             fraction = { animated.value },
             contentDescription = stringResource(Res.string.closeness_label),
             semanticsFraction = target,
             stateDescription = status.text,
-            // An input that breaks the contract shows the muted warning fill, never closeness progress.
-            valid = state.ghost != null || (state.contractMessage == null && state.gauge.targetKind != TargetKind.Contract),
+            valid = !invalid,
         )
         if (showOutputs && state.outputs.isNotEmpty()) OutputsRow(state, Modifier.padding(top = 2.dp))
     }
@@ -421,6 +426,7 @@ private fun closenessWithResults(state: BenchUiState, detailed: Boolean): Closen
 }
 
 private const val CLOSENESS_STIFFNESS = 380f
+private const val INVALID_MAX_LINES = 3
 
 /** `Buggy: false` / `Expected: false` (or each option by label), left-aligned, scrolling sideways when wide. */
 @Composable
@@ -458,7 +464,7 @@ private const val OUTPUT_CHARS = 28
  */
 @Composable
 internal fun InputStage(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, radius: Dp, modifier: Modifier = Modifier) {
-    BoxWithConstraints(modifier.clip(RoundedCornerShape(radius)).background(CounterproofColors.bgSurface)) {
+    BoxWithConstraints(modifier.testTag(INPUT_STAGE_TAG).clip(RoundedCornerShape(radius)).background(CounterproofColors.bgSurface)) {
         val pills = if (state.params.size > 1) 42.dp else 0.dp
         val reduction = state.reduction
         // The array faders need only their `×` strip and the cue under the canvas: reserving the tree / graph control
@@ -496,6 +502,9 @@ internal fun InputStage(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, 
     }
 }
 
+/** Tags the input stage for the phone layout UI tests. */
+const val INPUT_STAGE_TAG = "input_stage"
+
 private val STAGE_PADDING = 16.dp
 private val STAGE_CONTROLS = 76.dp // the canvas editors' control row and the micro-cue
 private val CUE_BREATHING = 8.dp
@@ -508,7 +517,8 @@ private val MAX_CANVAS = 420.dp
 /**
  * The input stage with its presets row below, [spacing] apart, as one guided-tour anchor ([TourAnchorId.InputStage]) so
  * the spotlight frames both. [stageModifier] sizes the stage inside the column (by default it takes the room left over
- * by the presets); [showPresets] false leaves the stage alone (the Benchmark owns the patterns).
+ * by the presets); [showPresets] false leaves the stage alone (the Benchmark owns the patterns); [compactPresets] draws
+ * the phone's 32 dp preset pills.
  */
 @Composable
 internal fun InputStageWithPresets(
@@ -519,26 +529,40 @@ internal fun InputStageWithPresets(
     modifier: Modifier = Modifier,
     stageModifier: Modifier? = null,
     showPresets: Boolean = true,
+    compactPresets: Boolean = false,
 ) {
     Column(modifier.tourAnchor(TourAnchorId.InputStage), verticalArrangement = Arrangement.spacedBy(spacing)) {
         InputStage(state, onUiEvent, radius = radius, modifier = stageModifier ?: Modifier.weight(1f).fillMaxWidth())
-        if (showPresets) PresetsRow(state, onUiEvent)
+        if (showPresets) PresetsRow(state, onUiEvent, compact = compactPresets)
     }
 }
 
-/** The borderless preset row of the selected input (36 dp, scrolling, never squeezed). */
+/** The borderless preset row of the selected input (36 dp, or 32 dp [compact] on phone; scrolling, never squeezed). */
 @Composable
-internal fun PresetsRow(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, modifier: Modifier = Modifier) {
+internal fun PresetsRow(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
     val param = state.params.getOrNull(state.selectedParam) ?: return
-    BrushStrip(param.brushes, onBrush = { onUiEvent(BenchUiEvent.BrushApplied(state.selectedParam, it)) }, modifier = modifier, enabled = state.busy != BenchBusy.Reducing)
+    BrushStrip(
+        param.brushes,
+        onBrush = { onUiEvent(BenchUiEvent.BrushApplied(state.selectedParam, it)) },
+        modifier = modifier,
+        enabled = state.busy != BenchBusy.Reducing,
+        pillHeight = if (compact) CounterproofTokens.PillHeightCompact else CounterproofTokens.PillHeight,
+    )
 }
 
 // ── The dock: Undo, Tries, contextual tonal actions, the single warm-white CTA ───────────────────────────────────
 
 /** Phone: the floating 64 dp thumb dock. */
 @Composable
-internal fun PhoneDock(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit, onOpenTries: () -> Unit, modifier: Modifier = Modifier, demote: Boolean = false) {
-    val cta = state.solveCta(phone = true)
+internal fun PhoneDock(
+    state: BenchUiState,
+    onUiEvent: (BenchUiEvent) -> Unit,
+    onOpenTries: () -> Unit,
+    modifier: Modifier = Modifier,
+    demote: Boolean = false,
+    inBout: Boolean = false,
+) {
+    val cta = state.solveCta(phone = true, inBout = inBout)
     val contextual = contextualActions(state, cta)
     Row(
         modifier.fillMaxWidth().height(64.dp).clip(CircleShape).background(CounterproofColors.bgSurface).padding(horizontal = 8.dp),
@@ -568,8 +592,9 @@ internal fun DesktopDock(
     onShowResults: () -> Unit,
     modifier: Modifier = Modifier,
     demote: Boolean = false,
+    inBout: Boolean = false,
 ) {
-    val cta = state.solveCta(phone = windowClass != AppWindowClass.Expanded)
+    val cta = state.solveCta(phone = windowClass != AppWindowClass.Expanded, inBout = inBout)
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         // The left group takes all the free width (the dots scroll inside it), so the actions always end flush right.
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

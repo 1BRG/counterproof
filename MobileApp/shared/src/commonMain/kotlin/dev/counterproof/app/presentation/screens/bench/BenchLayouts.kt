@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -18,6 +20,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -25,12 +29,13 @@ import dev.counterproof.app.presentation.components.guide.TourAnchorId
 import dev.counterproof.app.presentation.components.guide.tourAnchor
 import dev.counterproof.app.presentation.components.studio.SpecCard
 import dev.counterproof.app.presentation.navigation.AppWindowClass
+import kotlin.math.max
 
 /**
  * The three Solve layouts (North Star Phases 2 and 5):
- * - [BenchCompact] (phone, safe at 360 × 780, no outer scroll): top bar, the pinned spec (collapsed to three lines), the
- *   version strip on Version History puzzles, the elastic 4-line code window, closeness with the outputs, the flexing
- *   input stage, presets and the floating thumb dock. Code, closeness, input and dock stay on one screen.
+ * - [BenchCompact] (phone, fits 360 × 780 without scrolling): top bar, the spec (collapsed to three lines), the version
+ *   strip on Version History puzzles, the elastic 4-line code window, closeness with the outputs, the flexing input stage
+ *   (never under 200 dp), presets and the pinned thumb dock. Shorter phones scroll the column between bar and dock.
  * - [BenchMedium]: two columns (spec + code | input, closeness and dock) over the collapsible Trace drawer.
  * - [BenchExpanded] (1440 × 900): the header, then for Find the Bug and Version History a 46 / 54 stage (spec, switcher
  *   and code | input, presets, closeness and dock) over the collapsible bottom Trace drawer (`⌘J`); for Compare & Vote
@@ -45,25 +50,82 @@ internal fun BenchCompact(state: BenchUiState, onUiEvent: (BenchUiEvent) -> Unit
     val case = state.case ?: return
     BoxWithConstraints(modifier.fillMaxSize()) {
         // The scrollable code window is 144 dp (seven lines) where the column has room (most phones) and gives the input
-        // stage back on short viewports (it never goes below four lines), so code, closeness, input and dock stay on screen.
-        val codeHeight = (maxHeight - COMPACT_CODE_ROOM).coerceIn(CODE_WINDOW_MIN, CODE_WINDOW_HEIGHT)
+        // stage back on short viewports (it never goes below four lines). In a match it stops at five lines: `Expand` is
+        // one tap away and the opponent bar needs the room.
+        val codeMax = if (chrome.inBout) CODE_WINDOW_BOUT else CODE_WINDOW_HEIGHT
+        val codeHeight = (maxHeight - COMPACT_CODE_ROOM).coerceIn(CODE_WINDOW_MIN, codeMax)
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PhoneTopBar(chrome)
-            Column(Modifier.fillMaxWidth().tourAnchor(TourAnchorId.SpecAndCode), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SpecCard(case.statement, compact = true, showOverline = false, verticalPadding = 10.dp)
-                if (state.isLineage) VersionStrip(state, onUiEvent)
-                CompactCodeCard(state, onUiEvent, onExpand = { chrome.open(BenchOverlay.Code) }, windowHeight = codeHeight)
+            // Everything between the top bar and the pinned dock scrolls as one column, and the input stage takes the
+            // room left over but never less than [INPUT_STAGE_MIN]: on a short phone (360 × 640) the column scrolls
+            // instead of crushing the tree / graph / array builders.
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val viewport = if (constraints.hasBoundedHeight) maxHeight else 0.dp
+                StageFillColumn(
+                    viewport = viewport,
+                    minStage = INPUT_STAGE_MIN + PRESETS_ROOM,
+                    spacing = 8.dp,
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    top = {
+                        Column(Modifier.fillMaxWidth().tourAnchor(TourAnchorId.SpecAndCode), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SpecCard(case.statement, compact = true, showOverline = false, verticalPadding = 10.dp)
+                            if (state.isLineage) VersionStrip(state, onUiEvent)
+                            CompactCodeCard(state, onUiEvent, onExpand = { chrome.open(BenchOverlay.Code) }, windowHeight = codeHeight)
+                        }
+                        ClosenessStrip(state, detailed = false, showOutputs = true)
+                        dockHeader?.invoke()
+                    },
+                    stage = {
+                        InputStageWithPresets(state, onUiEvent, radius = 20.dp, spacing = 8.dp, modifier = Modifier.fillMaxSize(), compactPresets = true)
+                    },
+                )
             }
-            ClosenessStrip(state, detailed = false, showOutputs = true)
-            dockHeader?.invoke()
-            InputStageWithPresets(state, onUiEvent, radius = 20.dp, spacing = 8.dp, modifier = Modifier.weight(1f).fillMaxWidth())
-            PhoneDock(state, onUiEvent, onOpenTries = { chrome.open(BenchOverlay.Tries) }, modifier = Modifier.padding(bottom = 8.dp), demote = chrome.demotePrimaryCta)
+            PhoneDock(state, onUiEvent, onOpenTries = { chrome.open(BenchOverlay.Tries) }, modifier = Modifier.padding(bottom = 8.dp), demote = chrome.demotePrimaryCta, inBout = chrome.inBout)
+        }
+    }
+}
+
+/**
+ * [top] stacked [spacing] apart, then [stage] filling what is left of [viewport] (at least [minStage]). Meant for a
+ * vertically scrolling parent: when [top] plus [minStage] outgrow the viewport the whole column scrolls.
+ */
+@Composable
+private fun StageFillColumn(
+    viewport: Dp,
+    minStage: Dp,
+    spacing: Dp,
+    top: @Composable ColumnScope.() -> Unit,
+    stage: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Layout(
+        contents = listOf({ Column(verticalArrangement = Arrangement.spacedBy(spacing), content = top) }, stage),
+        modifier = modifier,
+    ) { (topMeasurables, stageMeasurables), constraints ->
+        val width = constraints.maxWidth
+        val gap = spacing.roundToPx()
+        val topPlaceable = topMeasurables.firstOrNull()?.measure(Constraints(minWidth = width, maxWidth = width))
+        val topHeight = topPlaceable?.height ?: 0
+        val stageHeight = max(minStage.roundToPx(), viewport.roundToPx() - topHeight - gap)
+        val stagePlaceable = stageMeasurables.firstOrNull()?.measure(Constraints.fixed(width, stageHeight))
+        layout(width, topHeight + gap + stageHeight) {
+            topPlaceable?.place(0, 0)
+            stagePlaceable?.place(0, topHeight + gap)
         }
     }
 }
 
 /** The phone column height, beyond the code window, that keeps the input stage roomy: 144 dp of code from ~740 dp up. */
 private val COMPACT_CODE_ROOM = 596.dp
+
+/** The phone code window in a match: five lines (the full code is one `Expand` tap away). */
+private val CODE_WINDOW_BOUT = 92.dp
+
+/** The phone input stage never goes shorter than this, so canvas builders never clip their nodes. */
+private val INPUT_STAGE_MIN = 200.dp
+
+/** The 32 dp phone presets row and its 8 dp gap under the input stage. */
+private val PRESETS_ROOM = 40.dp
 
 @Composable
 internal fun BenchMedium(
@@ -89,7 +151,7 @@ internal fun BenchMedium(
                 dockHeader?.invoke()
                 InputStageWithPresets(state, onUiEvent, radius = CARD_RADIUS, spacing = 12.dp, modifier = Modifier.weight(1f).fillMaxWidth())
                 ClosenessStrip(state, detailed = false, showOutputs = panelMode)
-                DesktopDock(state, onUiEvent, AppWindowClass.Medium, onShowTrace = chrome.showTrace, onShowResults = chrome.showResults, demote = chrome.demotePrimaryCta)
+                DesktopDock(state, onUiEvent, AppWindowClass.Medium, onShowTrace = chrome.showTrace, onShowResults = chrome.showResults, demote = chrome.demotePrimaryCta, inBout = chrome.inBout)
             }
         }
         if (!panelMode) TraceDrawer(state, onUiEvent, open = chrome.drawerOpen, onToggle = chrome.toggleDrawer, onOpen = chrome.openDrawer, slots = slots, bodyHeight = 220.dp)
@@ -151,7 +213,7 @@ internal fun BenchExpanded(
                                         showPresets = !benchmarkActive,
                                     )
                                     if (!benchmarkActive) {
-                                        DesktopDock(state, onUiEvent, AppWindowClass.Expanded, onShowTrace = chrome.showTrace, onShowResults = chrome.showResults, demote = chrome.demotePrimaryCta)
+                                        DesktopDock(state, onUiEvent, AppWindowClass.Expanded, onShowTrace = chrome.showTrace, onShowResults = chrome.showResults, demote = chrome.demotePrimaryCta, inBout = chrome.inBout)
                                     }
                                 }
                             }
@@ -177,7 +239,7 @@ internal fun BenchExpanded(
                             dockHeader?.invoke()
                             InputStageWithPresets(state, onUiEvent, radius = CARD_RADIUS, spacing = 14.dp, modifier = Modifier.weight(1f).fillMaxWidth())
                             ClosenessStrip(state, detailed = true, showOutputs = false)
-                            DesktopDock(state, onUiEvent, AppWindowClass.Expanded, onShowTrace = chrome.showTrace, onShowResults = chrome.showResults, demote = chrome.demotePrimaryCta)
+                            DesktopDock(state, onUiEvent, AppWindowClass.Expanded, onShowTrace = chrome.showTrace, onShowResults = chrome.showResults, demote = chrome.demotePrimaryCta, inBout = chrome.inBout)
                         }
                     },
                 )
@@ -211,7 +273,7 @@ private fun ColumnScope.ArbitrateStageColumn(
         ArbitrateStage.Input -> {
             dockHeader?.invoke()
             InputStageWithPresets(state, onUiEvent, radius = CARD_RADIUS, spacing = 12.dp, modifier = Modifier.weight(1f).fillMaxWidth())
-            DesktopDock(state, onUiEvent, AppWindowClass.Expanded, onShowTrace = chrome.showTrace, onShowResults = chrome.showResults, demote = true)
+            DesktopDock(state, onUiEvent, AppWindowClass.Expanded, onShowTrace = chrome.showTrace, onShowResults = chrome.showResults, demote = true, inBout = chrome.inBout)
         }
     }
 }

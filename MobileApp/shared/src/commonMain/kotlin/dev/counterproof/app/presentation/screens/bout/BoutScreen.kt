@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -131,7 +132,7 @@ fun BoutScreen(
         modifier = modifier,
         title = stringResource(Res.string.bout_title, opponent.displayName) + " · " + case.title,
         onBack = { onUiEvent(BoutUiEvent.Back) },
-        dockHeader = { OpponentStrip(uiState, opponent, onUiEvent) },
+        dockHeader = { OpponentStrip(uiState, opponent, onUiEvent, compact = windowClass == AppWindowClass.Compact) },
         // Settled: the result card's Done is the one warm-white CTA.
         demotePrimaryCta = uiState.result != null,
     )
@@ -142,9 +143,11 @@ fun BoutScreen(
  * [ClosenessBar] of its best revealed try; `Latest move: …` after each bot turn (`Your turn · …` before its first).
  * Once settled, the result card with an inset bar (mint when you win, coral when the bot wins, amber on a draw), the
  * serif headline, tries and the rating change, `View Results` and `Done`.
+ *
+ * [compact] (phone) folds the HUD into one 44 dp bar ([CompactOpponentBar]) so the input stage keeps its room.
  */
 @Composable
-fun OpponentStrip(uiState: BoutUiState, opponent: BoutOpponentUi, onUiEvent: (BoutUiEvent) -> Unit, modifier: Modifier = Modifier) {
+fun OpponentStrip(uiState: BoutUiState, opponent: BoutOpponentUi, onUiEvent: (BoutUiEvent) -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
     val status = stringResource(
         when {
             opponent.split -> Res.string.bout_status_split
@@ -155,6 +158,18 @@ fun OpponentStrip(uiState: BoutUiState, opponent: BoutOpponentUi, onUiEvent: (Bo
     val percent = "${(opponent.bestProximity * 100).roundToInt()}%"
     val revealed = stringResource(Res.string.bout_revealed, opponent.revealedProbes, percent)
     val turn = stringResource(Res.string.bout_turn, uiState.turn)
+    val caption = listOfNotNull(
+        opponent.lastNote?.let { stringResource(Res.string.bout_latest_move, it) },
+        status.takeIf { opponent.split || opponent.done },
+        stringResource(if (opponent.lastNote == null) Res.string.bout_your_turn_first else Res.string.bout_your_turn).takeIf { uiState.yourTurn },
+    ).joinToString(" · ")
+    if (compact) {
+        Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            CompactOpponentBar(uiState, opponent, onUiEvent, summary = "${opponent.displayName} $status · $turn · $revealed", caption = caption, percent = percent, turn = turn)
+            uiState.result?.let { ResultCard(it, opponent, uiState.canOpenDebrief, onUiEvent) }
+        }
+        return
+    }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(
             Modifier
@@ -197,11 +212,6 @@ fun OpponentStrip(uiState: BoutUiState, opponent: BoutOpponentUi, onUiEvent: (Bo
                 contentDescription = "Opponent proximity",
                 stateDescription = percent,
             )
-            val caption = listOfNotNull(
-                opponent.lastNote?.let { stringResource(Res.string.bout_latest_move, it) },
-                status.takeIf { opponent.split || opponent.done },
-                stringResource(if (opponent.lastNote == null) Res.string.bout_your_turn_first else Res.string.bout_your_turn).takeIf { uiState.yourTurn },
-            ).joinToString(" · ")
             if (caption.isNotEmpty()) {
                 Text(caption, style = CounterproofTypography.uiCaption, color = CounterproofColors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
@@ -209,6 +219,78 @@ fun OpponentStrip(uiState: BoutUiState, opponent: BoutOpponentUi, onUiEvent: (Bo
         uiState.result?.let { ResultCard(it, opponent, uiState.canOpenDebrief, onUiEvent) }
     }
 }
+
+/**
+ * Phone: the whole Match vs Bot HUD on one 44 dp bar: the bot's name and rating, a short inline [ClosenessBar] of its
+ * best try, `Turn N · M tries` (warm while it is your turn) and a compact Forfeit. The latest-move caption is not drawn
+ * here (it would cost the input stage a row) but stays in the strip's spoken state.
+ */
+@Composable
+private fun CompactOpponentBar(
+    uiState: BoutUiState,
+    opponent: BoutOpponentUi,
+    onUiEvent: (BoutUiEvent) -> Unit,
+    summary: String,
+    caption: String,
+    percent: String,
+    turn: String,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(COMPACT_BAR_HEIGHT)
+            .tourAnchor(TourAnchorId.BoutOpponent)
+            .clip(RoundedCornerShape(12.dp))
+            .background(CounterproofColors.bgSurface)
+            .padding(start = 12.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier
+                .weight(1f)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "Opponent"
+                    stateDescription = if (caption.isEmpty()) summary else "$summary · $caption"
+                    liveRegion = LiveRegionMode.Polite
+                },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                opponent.displayName,
+                style = CounterproofTypography.uiLabel,
+                color = CounterproofColors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(opponent.rigor.toString(), style = CounterproofTypography.uiCaption, color = CounterproofColors.textSecondary, maxLines = 1, softWrap = false)
+            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
+            ClosenessBar(
+                fraction = opponent.bestProximity.coerceIn(0f, 1f),
+                contentDescription = "Opponent proximity",
+                stateDescription = percent,
+                modifier = Modifier.width(COMPACT_BAR_GAUGE_WIDTH),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "$turn · " + stringResource(Res.string.bout_bot_tries, opponent.revealedProbes),
+                style = CounterproofTypography.uiCaption,
+                color = if (uiState.yourTurn) CounterproofColors.closenessWarm else CounterproofColors.textSecondary,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+        if (uiState.canForfeit) {
+            Spacer(Modifier.width(8.dp))
+            TonalPillButton(stringResource(Res.string.bout_forfeit), onClick = { onUiEvent(BoutUiEvent.Forfeit) }, height = 32.dp, horizontalPadding = 12.dp)
+        }
+    }
+}
+
+private val COMPACT_BAR_HEIGHT = 44.dp
+private val COMPACT_BAR_GAUGE_WIDTH = 28.dp
 
 @Composable
 private fun ResultCard(result: BoutResultUi, opponent: BoutOpponentUi, canOpenDebrief: Boolean, onUiEvent: (BoutUiEvent) -> Unit) {

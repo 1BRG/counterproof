@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.generated.resources.Res
@@ -38,6 +39,7 @@ fun BrushStrip(
     onBrush: (String) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    pillHeight: Dp = CounterproofTokens.PillHeight,
 ) {
     if (brushes.isEmpty()) return
     val title = stringResource(Res.string.builder_brushes)
@@ -45,7 +47,7 @@ fun BrushStrip(
     // A new set of presets (another input selected) starts flush left: no scroll offset carried over clips its first chip.
     val listState = remember(brushes.map { it.id }) { LazyListState() }
     LazyRow(
-        modifier.fillMaxWidth().height(CounterproofTokens.PillHeight).semantics { contentDescription = title },
+        modifier.fillMaxWidth().height(pillHeight).semantics { contentDescription = title },
         state = listState,
         contentPadding = PaddingValues(0.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -59,6 +61,7 @@ fun BrushStrip(
                     onBrush(brush.id)
                 },
                 enabled = enabled,
+                height = pillHeight,
             )
         }
     }

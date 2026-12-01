@@ -295,6 +295,7 @@ fun BenchScreen(
         // One warm-white CTA per viewport: the caller's (a settled match's Done), or the open drawer's Results / Proof
         // (`Next Puzzle`, `Save .cproof File`) outrank the dock's.
         demotePrimaryCta = demotePrimaryCta || (windowClass != AppWindowClass.Compact && drawerOpen && drawerTab(uiState) != InspectorTab.Trace),
+        inBout = dockHeader != null,
         hintStep2Shown = hintStep2Shown,
         showHintStep2 = { hintStep2Shown = true },
     )

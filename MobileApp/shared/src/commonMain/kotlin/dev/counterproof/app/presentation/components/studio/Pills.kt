@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.counterproof.app.designsystem.theme.CounterproofColors
 import dev.counterproof.app.presentation.theme.CounterproofPreviewTheme
@@ -46,10 +47,11 @@ fun PresetPill(
     selected: Boolean = false,
     enabled: Boolean = true,
     accent: Color = CounterproofColors.buggyAccent,
+    height: Dp = CounterproofTokens.PillHeight,
 ) {
     Box(
         modifier = modifier
-            .height(CounterproofTokens.PillHeight)
+            .height(height)
             .clip(ToggleChipShape)
             .background(if (selected) accent.copy(alpha = 0.14f) else CounterproofColors.bgElevated)
             .border(1.dp, if (selected) accent else CounterproofColors.borderSubtle, ToggleChipShape)

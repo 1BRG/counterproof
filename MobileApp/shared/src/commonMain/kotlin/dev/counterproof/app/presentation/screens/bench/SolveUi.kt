@@ -41,8 +41,12 @@ enum class SolveCta { Run, Shrinking, Shrink, SaveProof, OpenVotes, OpenBenchmar
  */
 val BenchUiState.bugFound: Boolean get() = split != null && gauge.split
 
-/** The dock's primary action for this state. [phone] points Compare & Vote and Stress Test at their pushed panels. */
-fun BenchUiState.solveCta(phone: Boolean): SolveCta = when {
+/**
+ * The dock's primary action for this state. [phone] points Compare & Vote and Stress Test at their pushed panels. In a
+ * match vs a bot ([inBout]) the dock always runs the input (the only move that spends a turn), whatever the mode.
+ */
+fun BenchUiState.solveCta(phone: Boolean, inBout: Boolean = false): SolveCta = when {
+    inBout -> SolveCta.Run
     phone && isArbitrate -> SolveCta.OpenVotes
     phone && isStress -> SolveCta.OpenBenchmark
     busy == BenchBusy.Reducing -> SolveCta.Shrinking
