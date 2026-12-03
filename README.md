@@ -117,7 +117,7 @@ Desktop you can also point it at a local **Ollama** model. Keys are never writte
 
 ![98.2% Shared Kotlin architecture](docs/media/promo-kmp-architecture.png)
 
-Physical lines in hand-written `.kt` files on `main` at `3b46acb` (tests, generated code and build outputs excluded):
+Physical lines in hand-written `.kt` files on `main` at `ba52782` (tests, generated code and build outputs excluded):
 
 | Source set | Lines | Share |
 | --- | ---: | ---: |
