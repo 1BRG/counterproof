@@ -150,6 +150,21 @@ internal object GraphEditorMath {
 
     fun clearEdges(g: ProbeValue.GraphV): ProbeValue.GraphV? = if (g.edges.isEmpty()) null else g.copy(edges = emptyList())
 
+    /**
+     * Whether [next] is at most one edit away from [prev]: the node count differs by at most one and at most one edge
+     * (weights ignored) was added or removed. A graph that arrives from outside the editor (undo, a preset, another
+     * puzzle) and is more than that is a replacement, and the layout starts over from a clean ring.
+     */
+    fun isSmallEdit(prev: ProbeValue.GraphV, next: ProbeValue.GraphV): Boolean {
+        if (kotlin.math.abs(prev.n - next.n) > 1 || prev.directed != next.directed) return false
+        if (kotlin.math.abs(prev.edges.size - next.edges.size) > 1) return false
+        val before = prev.edges.groupingBy { it.u to it.v }.eachCount()
+        val after = next.edges.groupingBy { it.u to it.v }.eachCount()
+        var diff = 0
+        for (key in before.keys + after.keys) diff += kotlin.math.abs((before[key] ?: 0) - (after[key] ?: 0))
+        return diff <= 1
+    }
+
     /** Weight badges are drawn when the schema allows more than one weight or an edge is not 1. */
     fun showsWeights(g: ProbeValue.GraphV, type: ParamType.GraphP): Boolean = type.weightMin != type.weightMax || g.edges.any { it.w != 1 }
 
@@ -211,8 +226,9 @@ internal object GraphEditorMath {
  * arrowhead when directed (blueprint Section 7.2).
  *
  * - Tap empty space to add a node there (pinned where it was placed).
- * - **Move** mode (default): drag a node and drop it on another to add an edge (the dragged node goes back); drop it on
- *   empty space to move and pin it. **Link** mode: dragging from a node draws a rubber band and never moves it;
+ * - **Move** mode (default): drag a node (held 1:1 under the pointer while its neighbours sway after it) and drop it on
+ *   another to add an edge (it is let go there and the new spring eases the pair apart); drop it on empty space to move
+ *   and pin it. **Link** mode: dragging from a node draws a rubber band and never moves it;
  *   releasing over another node adds the edge. The mode chip makes touch and mouse unambiguous.
  * - Tap a node or an edge to select it: the toolbar then offers `Delete node` (above `minNodes`), or `Edit weight…`
  *   ([NumericKeypad], `weightMin..weightMax`) and `Delete edge`, and Delete / Backspace removes it on desktop. A tap on
@@ -222,7 +238,9 @@ internal object GraphEditorMath {
  * - Pinch (Ctrl / Cmd + wheel on desktop) zooms; a chip resets it.
  * - [readOnly] for the Slice, rulings and the reduction theatre; [highlight] marks EDGES by index (a graph's
  *   `InputRef.index` names an edge). With [readOnly] or [reduceMotion] the layout settles synchronously; otherwise it
- *   animates on the frame clock and sleeps when cool. A graph above [ForceLayout.MAX_INTERACTIVE_NODES] nodes shows a
+ *   animates on the frame clock (dt capped, so a stalled frame never kicks it) and sleeps once at rest. The editor's own
+ *   edits never re-place surviving nodes; a graph replaced from outside (a preset, Clear, another puzzle) starts over
+ *   from a clean, warmed-up ring. A graph above [ForceLayout.MAX_INTERACTIVE_NODES] nodes shows a
  *   view-only summary card and is never laid out.
  *
  * Text layouts and edge arrays are built in `drawWithCache`; the draw lambda allocates nothing and reads node positions
@@ -300,16 +318,33 @@ fun GraphCanvasEditor(
         frame.intValue++
     }
 
-    // The graph reaches the layout before layout and draw of the same frame (survivors keep their places).
+    // The graph reaches the layout before layout and draw of the same frame. The editor's own edits (and small outside
+    // ones, as an undo) keep every surviving node where it is; a graph replaced wholesale from outside starts over.
+    val seen = remember { GraphSeen() }
     SideEffect {
-        if (layout.setGraph(graph.n, graph.edges)) relax()
+        val prev = seen.last
+        val arrived = prev != null && graph != prev
+        val own = graph == seen.emitted
+        seen.last = graph
+        if (arrived) seen.emitted = null
+        val replaced = interactive && prev != null && arrived && !own && !GraphEditorMath.isSmallEdit(prev, graph)
+        if (replaced) {
+            layout.reset(graph.n, graph.edges)
+            relax()
+        } else if (layout.setGraph(graph.n, graph.edges)) {
+            relax()
+        }
     }
     LaunchedEffect(layout) {
         while (true) {
             wakeups.receive()
+            var last = -1L
             while (layout.isAwake && !staticNow) {
-                withFrameNanos { }
-                layout.step()
+                val now = withFrameNanos { it }
+                // Real frame time, capped: a dropped frame slows the motion for an instant instead of kicking it.
+                val dt = if (last < 0L) ForceLayout.FIXED_DT else ((now - last) / 1_000_000_000f).coerceIn(0f, ForceLayout.MAX_DT)
+                last = now
+                layout.step(dt)
                 frame.intValue++
             }
         }
@@ -317,6 +352,7 @@ fun GraphCanvasEditor(
 
     fun apply(next: ProbeValue.GraphV?) {
         if (next == null) return
+        seen.emitted = next
         change(next)
         commit()
     }
@@ -547,8 +583,12 @@ fun GraphCanvasEditor(
                                                         val over = GraphEditorMath.nodeAt(layout.xs, layout.ys, min(layout.n, current.n), px, py, radius, exclude = hitNode)
                                                         target = if (over >= 0 && GraphEditorMath.canAddEdge(current, hitNode, over, type)) over else -1
                                                         linkTarget.intValue = target
-                                                        // The other nodes hold still while one is dragged, so a drop target stays put.
-                                                        if (!link) layout.drag(hitNode, px, py)
+                                                        // Held 1:1 under the pointer; its neighbours follow along their springs,
+                                                        // while it pushes nobody away, so a drop target stays put.
+                                                        if (!link) {
+                                                            layout.drag(hitNode, px, py)
+                                                            if (!staticNow) wakeups.trySend(Unit)
+                                                        }
                                                         frame.intValue++
                                                         if (!c.pressed) {
                                                             released = true
@@ -567,9 +607,13 @@ fun GraphCanvasEditor(
                                                     }
                                                 }
                                                 if (!link && hitNode < layout.n) {
-                                                    if (target >= 0 || !released) {
-                                                        // Dropped on a node (an edge) or cancelled: the dragged node goes back.
+                                                    if (!released) {
+                                                        // Cancelled: the dragged node goes back.
                                                         putBack()
+                                                    } else if (target >= 0) {
+                                                        // Dropped on a node (an edge): let go right there, so neither endpoint
+                                                        // jumps; repulsion and the new spring ease the pair to a natural length.
+                                                        layout.release(hitNode)
                                                     } else {
                                                         // Dropped on empty space: it stays there, pinned, and the rest relaxes around it.
                                                         layout.pin(hitNode, pointerX.floatValue, pointerY.floatValue)
@@ -784,6 +828,12 @@ private fun ModeSegment(text: String, selected: Boolean, onClick: () -> Unit) {
     ) {
         Text(text, style = CounterproofTypography.uiCaption, color = if (selected) CounterproofColors.textPrimary else CounterproofColors.textSecondary)
     }
+}
+
+/** The last graph the layout was given, and the one the editor itself just emitted (to tell its own edits apart). */
+private class GraphSeen {
+    var last: ProbeValue.GraphV? = null
+    var emitted: ProbeValue.GraphV? = null
 }
 
 internal val GRAPH_PAD = 24.dp

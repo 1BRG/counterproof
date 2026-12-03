@@ -29,7 +29,7 @@ class TreeGraphBuilderMathTest {
     // --- ForceLayout ---
 
     @Test
-    fun forceLayoutStartsOnTheSameCircleWhateverTheCallOrder() {
+    fun forceLayoutWarmsUpTheSameWayWhateverTheCallOrder() {
         val a = ForceLayout().apply {
             setBounds(400f, 300f, 24f)
             setGraph(6, cycle(6))
@@ -40,9 +40,9 @@ class TreeGraphBuilderMathTest {
         }
         assertContentEquals(a.xs, b.xs)
         assertContentEquals(a.ys, b.ys)
-        // Node 0 at the top of a circle of radius min(w, h) / 2 - pad, centred.
-        assertEquals(200f, a.xs[0], 0.01f)
-        assertEquals(24f, a.ys[0], 0.01f)
+        // Both ran the headless warm-up from the same ring.
+        assertTrue(a.ticks in 1..ForceLayout.WARMUP_TICKS.toLong())
+        assertEquals(a.ticks, b.ticks)
         // And the ticks stay in lock-step.
         repeat(20) {
             a.step()
@@ -62,7 +62,6 @@ class TreeGraphBuilderMathTest {
         val ticks = layout.settle()
         assertTrue(ticks < ForceLayout.SETTLE_TICKS, "settled in $ticks ticks")
         assertFalse(layout.isAwake)
-        assertTrue(layout.temperature < ForceLayout.SLEEP_TEMPERATURE)
         val before = layout.xs.copyOf()
         assertFalse(layout.step(), "a sleeping layout does not move")
         assertContentEquals(before, layout.xs)
@@ -151,6 +150,135 @@ class TreeGraphBuilderMathTest {
         assertContentEquals(xs, layout.xs)
         assertEquals(2, layout.nodeAt(layout.xs[2] + 3f, layout.ys[2], 10f))
         assertEquals(-1, layout.nodeAt(-500f, -500f, 10f))
+    }
+
+    private fun ForceLayout.dist(a: Int, b: Int): Float {
+        val dx = xs[a] - xs[b]
+        val dy = ys[a] - ys[b]
+        return kotlin.math.sqrt(dx * dx + dy * dy)
+    }
+
+    /** Steps until asleep (at most [limit]), returning the largest single-step move of any node and direction reversals of [watch]. */
+    private fun ForceLayout.runWatching(watch: Int, limit: Int = 2000): Pair<Float, Int> {
+        var maxMove = 0f
+        var reversals = 0
+        var pdx = 0f
+        var pdy = 0f
+        var steps = 0
+        while (isAwake && steps < limit) {
+            val bx = xs.copyOf()
+            val by = ys.copyOf()
+            step()
+            for (i in 0 until n) maxMove = maxOf(maxMove, kotlin.math.hypot(xs[i] - bx[i], ys[i] - by[i]))
+            val dx = xs[watch] - bx[watch]
+            val dy = ys[watch] - by[watch]
+            if (dx * pdx + dy * pdy < 0f && kotlin.math.hypot(dx, dy) > 0.05f) reversals++
+            pdx = dx
+            pdy = dy
+            steps++
+        }
+        assertFalse(isAwake, "asleep within $limit steps")
+        return maxMove to reversals
+    }
+
+    @Test
+    fun aNewEdgeGlidesItsEndpointsTogetherWithoutOvershoot() {
+        val layout = ForceLayout().apply {
+            setBounds(400f, 300f, 24f)
+            setGraph(4, listOf(EdgeV(0, 1), EdgeV(2, 3)))
+            settle()
+        }
+        val others = layout.xs.copyOf()
+        val before = layout.dist(0, 2)
+        assertTrue(layout.setGraph(4, listOf(EdgeV(0, 1), EdgeV(2, 3), EdgeV(0, 2))))
+        // Positions are untouched by the edit itself: nothing resets.
+        assertContentEquals(others, layout.xs)
+        val (maxMove, reversals) = layout.runWatching(0)
+        assertEquals(0, reversals, "overdamped: node 0 never swings back")
+        assertTrue(maxMove < 4f, "no kick: at most $maxMove px in one step")
+        assertTrue(layout.dist(0, 2) < before, "the new spring pulled the pair together")
+    }
+
+    @Test
+    fun anAddedNodeSpawnsInAnOpenSpotAndSettlesCalmly() {
+        val layout = ForceLayout().apply {
+            setBounds(400f, 300f, 24f)
+            setGraph(5, cycle(5))
+            settle()
+        }
+        val kept = layout.xs.copyOf()
+        layout.setGraph(6, cycle(5))
+        for (i in 0 until 5) assertEquals(kept[i], layout.xs[i], "node $i keeps its place")
+        val r = 24f * ForceLayout.NODE_RADIUS_PER_PADDING
+        for (i in 0 until 5) assertTrue(layout.dist(5, i) > 4f * r, "spawned clear of node $i: ${layout.dist(5, i)}")
+        val (maxMove, _) = layout.runWatching(5)
+        assertTrue(maxMove < 4f, "no slam: at most $maxMove px in one step")
+    }
+
+    @Test
+    fun aDraggedNodeIsHeldUnderThePointerWhileItsNeighboursFollow() {
+        val layout = ForceLayout().apply {
+            setBounds(400f, 300f, 24f)
+            setGraph(3, listOf(EdgeV(0, 1)))
+            settle()
+        }
+        assertFalse(layout.isAwake)
+        val x1 = layout.xs[1]
+        val y1 = layout.ys[1]
+        val x2 = layout.xs[2]
+        val y2 = layout.ys[2]
+        // Drag node 0 to a far corner: it sits exactly under the pointer and node 1 follows on its spring.
+        repeat(120) {
+            layout.drag(0, 40f, 40f)
+            assertTrue(layout.step(), "a held node keeps the layout awake")
+            assertEquals(40f, layout.xs[0])
+            assertEquals(40f, layout.ys[0])
+        }
+        val pulled = kotlin.math.hypot(layout.xs[1] - x1, layout.ys[1] - y1)
+        val unlinked = kotlin.math.hypot(layout.xs[2] - x2, layout.ys[2] - y2)
+        assertTrue(pulled > 20f, "the neighbour followed: $pulled px")
+        assertTrue(unlinked < pulled, "an unlinked node is not pushed by the held one")
+        layout.release(0)
+        assertFalse(layout.isPinned(0))
+        assertEquals(-1, layout.dragged)
+        layout.settle()
+        assertFalse(layout.isAwake)
+    }
+
+    @Test
+    fun aStalledFrameIsCappedAndResetStartsOver() {
+        val a = ForceLayout().apply {
+            setBounds(400f, 300f, 24f)
+            setGraph(6, cycle(6))
+        }
+        val b = ForceLayout().apply {
+            setBounds(400f, 300f, 24f)
+            setGraph(6, cycle(6))
+        }
+        a.step(5f) // a two-second hitch...
+        b.step(ForceLayout.MAX_DT) // ...advances no further than the cap
+        assertContentEquals(a.xs, b.xs)
+        assertContentEquals(a.ys, b.ys)
+
+        a.pin(2, 30f, 30f)
+        a.reset(6, cycle(6))
+        val fresh = ForceLayout().apply {
+            setBounds(400f, 300f, 24f)
+            setGraph(6, cycle(6))
+        }
+        assertFalse(a.isPinned(2), "a reset drops the pins")
+        assertContentEquals(fresh.xs, a.xs, "a reset lays out from the same warmed-up ring as a fresh layout")
+    }
+
+    @Test
+    fun smallEditsAreToldApartFromReplacements() {
+        val g = ProbeValue.GraphV(4, listOf(EdgeV(0, 1), EdgeV(2, 3)), false)
+        assertTrue(GraphEditorMath.isSmallEdit(g, g.copy(edges = g.edges + EdgeV(1, 2))))
+        assertTrue(GraphEditorMath.isSmallEdit(g, g.copy(edges = listOf(EdgeV(0, 1)))))
+        assertTrue(GraphEditorMath.isSmallEdit(g, g.copy(n = 5)))
+        assertTrue(GraphEditorMath.isSmallEdit(g, g.copy(edges = listOf(EdgeV(0, 1, 4), EdgeV(2, 3)))), "a reweight")
+        assertFalse(GraphEditorMath.isSmallEdit(g, g.copy(edges = emptyList())), "Clear")
+        assertFalse(GraphEditorMath.isSmallEdit(g, ProbeValue.GraphV(6, cycle(6), false)), "another puzzle")
     }
 
     @Test
