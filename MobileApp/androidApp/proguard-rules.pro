@@ -16,3 +16,8 @@
 # WorkManager, pulled in transitively by AdMob, ships its own WorkDatabase on the
 # Room 2.x namespace, which the rule above does not match.
 -keep class * extends androidx.room.RoomDatabase { <init>(); }
+
+# java.lang.management is JVM-only and absent on Android; references to it from shared
+# dependencies are never reached at runtime there.
+-dontwarn java.lang.management.ManagementFactory
+-dontwarn java.lang.management.RuntimeMXBean

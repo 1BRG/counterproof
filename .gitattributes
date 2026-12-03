@@ -1,0 +1,23 @@
+# Check out every text file with LF on all platforms, regardless of core.autocrlf.
+# The bundled corpus sources (.kite), case.json files and sealed capsules (.cproof) are
+# hashed byte-for-byte by GoldenHashWriterTest, so a CRLF checkout would make them "stale".
+* text=auto eol=lf
+
+# Windows batch scripts need CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binaries: never normalize or diff.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ttf binary
+*.otf binary
+*.jar binary
+*.ico binary
+*.icns binary
+*.msi binary
+*.apk binary
+*.aab binary
