@@ -92,8 +92,10 @@ Download from **[Releases](REPLACE_RELEASES_URL)**:
 | macOS | `.dmg` | Ad-hoc signed: after copying to Applications, run `xattr -cr /Applications/Counterproof.app`. |
 | Android | `.apk` | Allow installs from unknown sources, then open the APK. |
 
-**Build from source.** Needs **JDK 17+** (tests run on JDK 21, fetched automatically). For Android, copy
-`MobileApp/local.properties.example` to `MobileApp/local.properties` and set `sdk.dir`.
+**Build from source.** Needs **JDK 17+** (tests run on JDK 21, fetched automatically). Because `:shared` also
+configures an Android target, every source build (Desktop and tests included) needs the Android SDK: set `ANDROID_HOME`, or copy
+`MobileApp/local.properties.example` to `MobileApp/local.properties` and set `sdk.dir`. The prebuilt `.msi` / `.dmg`
+installers have no prerequisites.
 
 ```bash
 cd MobileApp
