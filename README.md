@@ -2,9 +2,8 @@
 
 **Every coding tool asks you to fix code. Counterproof asks you to break it.**
 
-Counterproof is a verification bench for Desktop and Android. You build an input, run it through competing
-implementations on a deterministic VM, find the smallest input where they disagree, and save the result as a proof that
-re-runs offline on any device.
+Build an input, run it through competing implementations on a deterministic Kotlin VM, shrink it to the smallest input
+where they disagree, and seal that as a proof that re-runs offline on Desktop and Android.
 
 ![Kotlin Multiplatform](https://img.shields.io/badge/Kotlin_Multiplatform-2.4.10-7F52FF?logo=kotlin&logoColor=white)
 ![Compose Multiplatform](https://img.shields.io/badge/Compose_Multiplatform-1.11.1-4285F4?logo=jetpackcompose&logoColor=white)
@@ -15,8 +14,7 @@ re-runs offline on any device.
 <!-- TODO: REPLACE_YOUTUBE_URL — replace the link target below with the YouTube video URL -->
 [![Counterproof demo video (4:07). Click to watch on YouTube](docs/media/demo-thumbnail.png)](REPLACE_YOUTUBE_URL)
 
-**▶ 4:07 demo on YouTube.** Subtitles in English plus five European languages (Deutsch, Polski, Čeština, Română,
-Español), with clickable chapters.
+**▶ 4:07 demo** with subtitles in English, Deutsch, Polski, Čeština, Română and Español.
 
 <details>
 <summary>Video chapters</summary>
@@ -37,65 +35,53 @@ Español), with clickable chapters.
 
 </details>
 
----
+## Visual tour
 
-## What Counterproof is (60-second overview)
+### 1 · Tactile input builders & Auto-Shrink
 
-Every puzzle runs on **Kite VM**, a bytecode interpreter written in pure Kotlin in `shared/commonMain`. It has no
-floating point, no wall clock and no hash-ordered iteration, so the same input yields the same step count and trace hash
-on Desktop and on Android. Puzzles run fully offline. The network is only used for live AI runs.
+Drag faders, stretch interval bars, wire graphs or step through code revisions until Buggy and Expected split. Auto-Shrink
+then cuts the input down to a counterexample marked `✓ Minimal`.
 
-| Mode | What you do | What the engine does |
-| --- | --- | --- |
-| **Find the Bug + Auto-Shrink** | Edit the input with faders and pattern chips until the buggy code and the expected code disagree. | A hot-and-cold bar ("Warmer… Close! · Checkpoint 2 of 2 · 85%") tracks branch coverage toward the fault. Once the outputs split, Auto-Shrink cuts the input down to a minimal counterexample (`✓ Minimal`). |
-| **Forensic Trace, Root Cause & What-If** | Open **Trace** to see both lanes step by step. | **Root Cause** runs a backward causal slice from the mismatch and highlights only the lines that fed the wrong value. **What-If** forks the run mid-execution with one variable changed and shows whether the outcome flips. |
-| **Compare & Vote + `kotlin.test` Export** | Vote on inputs where several implementations disagree. No reference answer is given. | Oracle-free differential fuzzing (≈10k runs/s on desktop) finds the disagreements. Export then picks a minimal set of witnesses that covers every check and writes a ready-to-run `kotlin.test` file. |
-| **Stress Test, Version History & Local Bots** | Sweep input patterns against a step budget, separate code revisions, or race a bot. | A log-log sweep of deterministic VM step counts fits the complexity (e.g. `~n^2, above n log n`). Version History asks for an input that tells each pair of revisions apart. Local bots play on the same VM, with Glicko-2 ratings. |
-| **Hash-Verified JetBrains Koog AI Lab** | Run or replay three Koog agents: **Bug Hunter**, **Explainer** and **Puzzle Creator**. | Bundled runs replay 100% offline. Every recorded tool result is re-executed on your local VM and checked by trace hash (e.g. `✓ 17 of 17 tool results reproduced`). Live runs work with no setup through the hosted **Counterproof Server**, and no API key is needed. |
-| **Offline `.cproof` Portability** | **Save Proof** on a solved puzzle, then share the `cp1.` token or `.cproof` file. | The receiving device re-runs the proof locally before keeping it. It shows `✓ Verified Offline on This Device`, the step count and a deterministic **SealGlyph** derived from the trace. It works in airplane mode on Desktop and Android. |
+![Four input builders: array faders, interval bars, graph canvas and version history, each showing a minimal counterexample](docs/media/promo-builders-collage.png)
 
-## Screenshots
+### 2 · Forensic trace, Root Cause & What-If
 
-**Desktop (JVM)**
+A backward causal slice highlights only the lines that fed the wrong value. What-If forks the run mid-execution with one
+variable changed and shows whether the outcome flips.
 
-| | |
-| --- | --- |
-| ![Two-Server Load Balancing solved: Buggy 9 vs Expected 8, Auto-Shrink ✓ Minimal](docs/media/desktop-solve.png) | ![Trace with Root Cause slice and a What-If lane that flips the outcome](docs/media/desktop-trace.png) |
-| **Find the Bug.** `[2, 3, 3, 4, 4]` splits Buggy `9` from Expected `8`, and Auto-Shrink marks it `✓ Minimal`. | **Trace.** The Root Cause slice is in violet, and the What-If fork `pos = 2 at step 14` changes the outcome. |
-| ![Compare & Vote on Merge intervals with 184,320 fuzzed runs and 24 open disagreements](docs/media/desktop-compare-vote.png) | ![Koog Explainer agent with 17 of 17 tool results reproduced](docs/media/desktop-ai-lab.png) |
-| **Compare & Vote.** 184,320 fuzzed runs, 24 disagreements to vote on, and `Export kotlin.test Suite`. | **AI Lab.** A Koog Explainer run in Verified Replay, with `✓ 17 of 17 tool results reproduced`. |
+![Trace view with the violet Root Cause slice, Buggy and Expected lanes, and a What-If lane that flips the result from 3 to 2](docs/media/promo-forensic-trace.png)
 
-**Android**
+### 3 · Oracle-free fuzzing & hash-verified Koog AI Lab
 
-| Stress Test | Proof Card |
-| --- | --- |
-| <img src="docs/media/android-stress.png" alt="Android Stress Test: Quicksort sorted input exceeds the n log n budget at n = 64" width="320"> | <img src="docs/media/android-proof.png" alt="Android Proof Card verified offline in airplane mode" width="320"> |
-| Quicksort on sorted input breaks the `64·n log n` budget at `n = 64` (fitted `~n^2`). | `✓ Verified Offline on This Device` in airplane mode, with SealGlyph and `cproof · DC88-CC5D-EC6A-7028`. |
+Compare & Vote fuzzes implementations against each other with no reference answer, then distills a minimal `kotlin.test`
+suite. In AI Lab, every tool result an agent recorded is re-run on your local VM and checked by trace hash.
 
-## 2-minute try-it script for judges
+![Left: 184,320 fuzzed runs distilled into a 2-test kotlin.test file. Right: Koog agent strategy graph with 17 of 17 tool results reproduced](docs/media/promo-fuzz-and-ai.png)
 
-No account, API key or network is needed for steps 1–4. Use the Desktop app (Android works the same way).
+### 4 · Native Android: stress sweeps, local bots & airplane-mode `.cproof`
 
-1. **Find the Bug.** In **Puzzles**, open **Two-Server Load Balancing**. Drag the faders (use **+ Add** for a fifth job)
-   to `[2, 3, 3, 4, 4]`. Each release runs the input. Watch **Buggy: 9** split from **Expected: 8**, with
-   `Auto-Shrink … ✓ Minimal`. Then open **Trace** (`Ctrl+J`).
-2. **Shrink, Root Cause, What-If.** Open **Cover the Span by Longest Bar**. Tap **Chain overlap**, then stretch the first
-   bar until Buggy and Expected disagree. Auto-Shrink starts on its own and reduces 6 bars to 3. Open **Trace**, toggle
-   **Root Cause**, then tap a scalar in **Variables** (e.g. `pos`) and change its value. The What-If lane shows whether
-   the outcome flips.
-3. **AI Lab replay.** Open **AI Lab** and open the bundled **Explainer** run (*First occurrence in a sorted array*).
-   Click **Replay** and watch `✓ 17 of 17 tool results reproduced` on your local VM by trace hash. No API key or network
-   is used. Then click an evidence chip (e.g. **Step 3 · line 4**) to jump straight into Trace.
-4. **Offline proof.** On any solved puzzle, tap **Save Proof**, then **Share Token** to get the `cp1.` token. Go to
-   **Progress → + Import Proof** (`Ctrl+O`), paste the token and press **Verify**. You should see
-   `✓ Verified Offline on This Device`.
-5. **Built-in help.** The `?` button in the side rail (**How It Works**) opens **How Counterproof Works**, a 16-page
-   Field Guide. It includes 17 interactive
-   Spotlight Tours (**Tour This Page**) that walk through each screen in place.
+The full engine runs on the phone: log-log complexity sweeps, Glicko-2 rated bot matches, and proofs verified offline in
+airplane mode.
+
+![Three Android phones: Quicksort log-log stress sweep, airplane-mode Proof Card with SealGlyph, and a won bot match](docs/media/promo-android-trio.png)
+
+## 2-minute judge walkthrough
+
+Steps 1–4 run 100% offline, with no account or API key. Desktop shown; Android works the same way.
+
+1. **Find the Bug.** In **Puzzles**, open **Two-Server Load Balancing** and drag the faders to `[2, 3, 3, 4, 4]` (use
+   **+ Add** for the fifth job). **Buggy: 9** splits from **Expected: 8** and Auto-Shrink reports `✓ Minimal`.
+2. **Root Cause & What-If.** Open **Cover the Span by Longest Bar**, tap **Chain overlap** and stretch the first bar until
+   the outputs disagree. Auto-Shrink takes 6 bars to 3. Open **Trace** (`Ctrl+J`), toggle **Root Cause**, then edit a
+   variable such as `pos` to fork a What-If lane.
+3. **AI Lab replay.** In **AI Lab**, open the bundled **Explainer** run and click **Replay**:
+   `✓ 17 of 17 tool results reproduced`. Click an evidence chip such as **Step 3 · line 4** to jump into the trace.
+4. **Offline proof.** On a solved puzzle, tap **Save Proof → Share Token**. Paste the `cp1.` token into **Progress →
+   Import Proof** (`Ctrl+O`) and press **Verify**: `✓ Verified Offline on This Device`.
+5. **Built-in help.** The `?` in the side rail opens a 16-page Field Guide, and **Tour This Page** starts any of 17
+   Spotlight Tours.
 
 ## Quick install & run
-
-### Prebuilt releases
 
 <!-- TODO: REPLACE_RELEASES_URL — replace the link target below with the GitHub Releases URL -->
 Download from **[Releases](REPLACE_RELEASES_URL)**:
@@ -103,68 +89,45 @@ Download from **[Releases](REPLACE_RELEASES_URL)**:
 | Platform | File | Notes |
 | --- | --- | --- |
 | Windows | `.msi` | Run the installer. |
-| macOS | `.dmg` | Ad-hoc signed builds are blocked by Gatekeeper. After copying the app to Applications, run `xattr -cr /Applications/Counterproof.app`. You can also run from source with `./gradlew :desktopApp:run`. |
+| macOS | `.dmg` | Ad-hoc signed: after copying to Applications, run `xattr -cr /Applications/Counterproof.app`. |
 | Android | `.apk` | Allow installs from unknown sources, then open the APK. |
 
-### Build & run from source
-
-**Prerequisites**
-
-- **JDK 17+** to run Gradle. All modules compile with `jvmToolchain(17)`. Tests run on a JDK 21 launcher, which the
-  foojay toolchain resolver downloads automatically.
-- **Android SDK** (Android target only). Copy `MobileApp/local.properties.example` to `MobileApp/local.properties` and
-  set `sdk.dir`. Other keys in that file are optional.
-
-All commands run from `MobileApp/`:
+**Build from source.** Needs **JDK 17+** (tests run on JDK 21, fetched automatically). For Android, copy
+`MobileApp/local.properties.example` to `MobileApp/local.properties` and set `sdk.dir`.
 
 ```bash
 cd MobileApp
-
-./gradlew :desktopApp:run            # launch the Desktop (JVM) app
-./gradlew :androidApp:installDebug   # install on a connected Android device or emulator
-./gradlew :shared:jvmTest            # run the shared test suite on the JVM
+./gradlew :desktopApp:run            # Desktop (JVM)
+./gradlew :androidApp:installDebug   # Android device or emulator
+./gradlew :shared:jvmTest            # shared test suite
 ```
 
-**AI Lab needs no setup.** The default provider is the hosted **Counterproof Server**, a managed Gemini proxy
-(`contest-proxy/`) that needs no API key. Shared usage limits apply. To use your own key, go to **Settings → AI
-provider** and pick OpenAI, Anthropic, Google Gemini or OpenRouter, or a local Ollama model on Desktop. Bundled runs
-always replay offline.
+Live AI runs work out of the box through the hosted **Counterproof Server** (`contest-proxy/`): no API key, shared usage
+limits. Bundled runs always replay offline.
 
-## Kotlin Multiplatform architecture & verified code sharing
+<details>
+<summary>Bring your own key or a local Ollama model</summary>
 
-```
-┌───────────────────────────── shared/commonMain (pure Kotlin) ─────────────────────────────┐
-│  engine/        Kite VM · Auto-Shrinker · Causal Slicer · Fuzzer · Distiller · Glicko-2  │
-│                 .cproof protocol (capsules + SealGlyph) · local bots                       │
-│  ai/            3 JetBrains Koog agents · reflection-free SimpleTools · record/replay      │
-│  data/ domain/  Room 3 + DataStore repositories · immutable models                         │
-│  presentation/  Compose Multiplatform UI · Navigation 3 · adaptive layouts · Canvas       │
-└───────────────────────────────────────────────────────────────────────────────────────────┘
-        │                          │                                   │
-  desktopApp/               androidApp/ + shared/androidMain      shared/jvmMain
-  Window, menus, entry      Activity, Application, DB driver     DB, prefs, audio & OS adapters
-```
+Go to **Settings → AI provider** and pick OpenAI, Anthropic, Google Gemini or OpenRouter, then paste your key. On
+Desktop you can also point it at a local **Ollama** model. Keys are never written to logs, telemetry or `.cproof` files.
 
-`engine/` imports only `kotlin.*`, `kotlinx.coroutines.*` and `kotlinx.serialization.*`. The platform modules are thin
-adapters. Everything a user sees or verifies is the same Kotlin code on both targets.
+</details>
 
-### Lines of code
+## Kotlin Multiplatform architecture & verified sharing
 
-Physical lines in hand-written `.kt` files, measured on `main` at `7fb8208`. Build outputs, generated code, test source
-sets and `build-logic/` are excluded.
+![98.2% Shared Kotlin architecture](docs/media/promo-kmp-architecture.png)
 
-**Core app & shared module (4 source sets, 76,554 lines)**
+Physical lines in hand-written `.kt` files on `main` at `7fb8208` (tests, generated code and build outputs excluded):
 
-| Source set | Lines | Share | Role |
-| --- | ---: | ---: | --- |
-| `shared/commonMain` | **75,200** | **98.2%** | Engine, AI agents, data, UI |
-| `desktopApp` | 614 | 0.8% | Desktop entry point, window, menus |
-| `androidApp` + `shared/androidMain` | 504 | 0.7% | Android entry point + platform adapters (125 + 379) |
-| `shared/jvmMain` | 236 | 0.3% | DB, prefs, audio & OS adapters |
-| **Total** | **76,554** | **100%** | |
+| Source set | Lines | Share |
+| --- | ---: | ---: |
+| `shared/commonMain` | **75,200** | **98.2%** |
+| `desktopApp` | 614 | 0.8% |
+| `androidApp` + `shared/androidMain` | 504 | 0.7% |
+| `shared/jvmMain` | 236 | 0.3% |
 
-**Whole repository (7 Gradle modules).** Including `:designsystem` and the `:libs:subscription` modules inherited from
-the starter kit, there are **85,139** hand-written `.kt` lines, and **97.0%** of them are in `commonMain` source sets.
+Total: **76,554** lines. Across all 7 Gradle modules (including the starter kit's `:designsystem` and
+`:libs:subscription`), **97.0%** of **85,139** lines live in `commonMain`.
 
 <details>
 <summary>Reproduce these numbers</summary>
@@ -177,57 +140,47 @@ for d in shared/src/commonMain desktopApp/src "shared/src/androidMain androidApp
 done
 ```
 
-PowerShell:
-
 ```powershell
 'shared/src/commonMain','desktopApp/src','shared/src/androidMain','androidApp/src','shared/src/jvmMain' | % { "{0}: {1}" -f $_, @(Get-ChildItem $_ -Recurse -Filter *.kt | ? FullName -notmatch '\\build\\' | Get-Content).Count }
 ```
 
-Expected output (bash): `75200`, `614`, `504`, `236`.
+Expected (bash): `75200`, `614`, `504`, `236`.
+
+</details>
+
+<details>
+<summary>Project structure</summary>
+
+```
+MobileApp/
+├── shared/            # commonMain (engine, ai, data, domain, presentation) + androidMain + jvmMain
+├── desktopApp/        # JVM Desktop entry point (.msi / .dmg / .deb packaging)
+├── androidApp/        # Android application entry point
+├── designsystem/      # Reusable Compose UI components
+├── libs/subscription/ # Starter-kit modules (inactive: no paywall, no ads)
+└── scripts/           # Scaffolding and store-screenshot scripts
+contest-proxy/         # Counterproof Server (Cloudflare Worker, no client API key)
+docs/media/            # README banners and video thumbnail
+.github/workflows/     # PR quality gates
+```
 
 </details>
 
 ## Kotlin coding conventions & quality gates
 
-- Follows the [official Kotlin coding conventions](https://kotlinlang.org/docs/coding-conventions.html): naming, KDoc
-  and trailing commas.
-- **Spotless + ktlint** format and lint every Kotlin source and Gradle KTS file. Rule overrides are listed in
-  `MobileApp/build.gradle.kts`.
-- **Pure-Kotlin, immutable models.** Domain and geometry types are plain data classes and objects that are unit-tested
-  without UI. One example is
-  [`CounterproofMarkGeometry.kt`](MobileApp/shared/src/commonMain/kotlin/dev/counterproof/app/presentation/components/brand/CounterproofMarkGeometry.kt),
-  covered by `CounterproofMarkGeometryTest`.
+- **Spotless + ktlint** format and lint every Kotlin and Gradle KTS file, following the
+  [official Kotlin coding conventions](https://kotlinlang.org/docs/coding-conventions.html).
+- **Immutable, unit-tested domain code.** For example,
+  [`CounterproofMarkGeometry.kt`](MobileApp/shared/src/commonMain/kotlin/dev/counterproof/app/presentation/components/brand/CounterproofMarkGeometry.kt)
+  is a pure-Kotlin object covered by `CounterproofMarkGeometryTest`, with no UI involved.
 - **CI.** [`pr_checks.yml`](.github/workflows/pr_checks.yml) runs `spotlessCheck`, `:shared:jvmTest`,
   `:shared:testAndroidHostTest`, `:androidApp:assembleDebug` and `:desktopApp:compileKotlin` on every pull request.
 
-To verify locally:
-
 ```bash
-cd MobileApp
-./gradlew spotlessCheck :shared:jvmTest
-```
-
-## Project structure
-
-```
-MobileApp/
-├── shared/            # KMP library: commonMain (engine, ai, data, domain, presentation) + androidMain + jvmMain
-├── desktopApp/        # JVM Desktop entry point (Compose window, menus, packaging: .msi / .dmg / .deb)
-├── androidApp/        # Android application entry point
-├── designsystem/      # Reusable Compose UI components
-├── libs/subscription/ # Starter-kit subscription modules (inactive: no paywall, no ads)
-└── scripts/           # Scaffolding and store-screenshot scripts
-contest-proxy/         # Counterproof Server: Cloudflare Worker relaying Gemini calls (no client API key)
-docs/media/            # README screenshots and video thumbnail
-.github/workflows/     # PR quality gates
+cd MobileApp && ./gradlew spotlessCheck :shared:jvmTest
 ```
 
 ## License & acknowledgments
 
-Released under the [MIT License](LICENSE).
-
-- Built on the **Koko KMP Contest Starter Kit** from the Kotlin Foundation. The starter kit's MIT copyright notices are
-  kept in [`LICENSE`](LICENSE).
-- AI agents use **[JetBrains Koog](https://github.com/JetBrains/koog)**. UI uses **Compose Multiplatform**, and storage
-  uses **Room 3** and **DataStore**.
-- Code is set in **JetBrains Mono** (SIL Open Font License, bundled with `OFL.txt`).
+[MIT](LICENSE). Built on the Koko KMP Contest Starter Kit (its MIT notices are kept in `LICENSE`), with
+[JetBrains Koog](https://github.com/JetBrains/koog), Compose Multiplatform, Room 3, DataStore and JetBrains Mono (SIL OFL).
