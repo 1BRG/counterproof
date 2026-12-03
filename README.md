@@ -117,17 +117,17 @@ Desktop you can also point it at a local **Ollama** model. Keys are never writte
 
 ![98.2% Shared Kotlin architecture](docs/media/promo-kmp-architecture.png)
 
-Physical lines in hand-written `.kt` files on `main` at `7fb8208` (tests, generated code and build outputs excluded):
+Physical lines in hand-written `.kt` files on `main` at `3b46acb` (tests, generated code and build outputs excluded):
 
 | Source set | Lines | Share |
 | --- | ---: | ---: |
-| `shared/commonMain` | **75,200** | **98.2%** |
+| `shared/commonMain` | **75,543** | **98.2%** |
 | `desktopApp` | 614 | 0.8% |
 | `androidApp` + `shared/androidMain` | 504 | 0.7% |
 | `shared/jvmMain` | 236 | 0.3% |
 
-Total: **76,554** lines. Across all 7 Gradle modules (including the starter kit's `:designsystem` and
-`:libs:subscription`), **97.0%** of **85,139** lines live in `commonMain`.
+Total: **76,897** lines. Across all 7 Gradle modules (including the starter kit's `:designsystem` and
+`:libs:subscription`), **97.0%** of **85,482** lines live in `commonMain`.
 
 <details>
 <summary>Reproduce these numbers</summary>
@@ -144,7 +144,7 @@ done
 'shared/src/commonMain','desktopApp/src','shared/src/androidMain','androidApp/src','shared/src/jvmMain' | % { "{0}: {1}" -f $_, @(Get-ChildItem $_ -Recurse -Filter *.kt | ? FullName -notmatch '\\build\\' | Get-Content).Count }
 ```
 
-Expected (bash): `75200`, `614`, `504`, `236`.
+Expected (bash): `75543`, `614`, `504`, `236`.
 
 </details>
 
