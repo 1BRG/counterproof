@@ -25,6 +25,10 @@ compose.desktop {
             description = "Counterproof verification bench"
             vendor = "Counterproof"
 
+            // jlink only bundles the 7 default modules. DataStore's shaded protobuf-lite needs
+            // sun.misc.Unsafe (jdk.unsupported), and Ktor probes java.management at startup.
+            modules("jdk.unsupported", "java.management")
+
             // Obsidian & Gold · Mismatch Slice, rendered from the Figma master with the mark centred on the tile.
             windows {
                 iconFile.set(project.file("packaging/counterproof_icon.ico"))
