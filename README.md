@@ -1,141 +1,186 @@
-# Koko — KMPStarterKit
+# Counterproof
 
-**Koko** is the KMP contest starter kit — a Kotlin Multiplatform + Compose Multiplatform boilerplate for building Android and iOS apps with a shared codebase.
+**Every coding tool asks you to fix code. Counterproof asks you to break it.**
 
-## Getting Started
+Build an input, run it through competing implementations on a deterministic Kotlin VM, shrink it to the smallest input
+where they disagree, and seal that as a proof that re-runs offline on Desktop and Android.
 
-We have built the KMP Contest Starter Kit (nicknamed Koko) as the fastest way to transform your idea from a production-grade app on Google Play and the App Store. If you are looking to get started with KMP, we recommend that you run through the "KMP Quickstart" at https://kotlinlang.org/docs/multiplatform/quickstart.html and the "Create Your First Compose Multiplatform app" at https://kotlinlang.org/docs/multiplatform/compose-multiplatform-create-first-app.html - and then come back once you have completed both of those. 
+![Kotlin Multiplatform](https://img.shields.io/badge/Kotlin_Multiplatform-2.4.10-7F52FF?logo=kotlin&logoColor=white)
+![Compose Multiplatform](https://img.shields.io/badge/Compose_Multiplatform-1.11.1-4285F4?logo=jetpackcompose&logoColor=white)
+![JetBrains Koog](https://img.shields.io/badge/JetBrains_Koog-1.3.0-000000?logo=jetbrains&logoColor=white)
+![Platforms](https://img.shields.io/badge/Platforms-Desktop_(JVM)_%2B_Android-3DDC84)
+![License](https://img.shields.io/badge/License-MIT-lightgrey)
 
-To get started with Koko, open this project in Android Studio and type `Proceed with koko-getting-started skill` into the agent's chat panel.
+[![Counterproof demo video (4:07). Click to watch on YouTube](docs/media/demo-thumbnail.png)](https://www.youtube.com/watch?v=6sIKzs7ZucA)
 
-Documentation: https://kotlinfoundation.org/kmp-contest-starter-kit-documentation/ 
+**▶ 4:07 demo** with subtitles in English, Deutsch, Polski, Čeština, Română and Español.
 
-> **Cloning on Windows?** This repo uses git symlinks (`CLAUDE.md`/`GEMINI.md` → `AGENTS.md`,
-> `.claude/skills` → `skills/`). On Windows, clone with symlinks enabled or they become plain text
-> files and AI-agent skill discovery silently breaks: enable **Developer Mode** (Settings → For
-> developers), then `git clone -c core.symlinks=true <repo-url>`. Also note `Documentation/` is a
-> submodule — use `git clone --recurse-submodules` if you want the docs site locally (optional).
+<details>
+<summary>Video chapters</summary>
 
-## Project Structure
+| Time | Chapter |
+| --- | --- |
+| 0:00 | Intro & Hook |
+| 0:20 | Desktop & Android Reveal + Two-Server Load Balancing (Greedy Counterexample) |
+| 0:48 | Find the Bug Live on Kite VM |
+| 1:20 | Auto-Shrink, Forensic Trace, Root Cause & What-If |
+| 1:54 | Compare & Vote + kotlin.test Suite Export |
+| 2:13 | Android Stress Test (Quicksort Complexity Sweep) |
+| 2:32 | Version History & Local Android Bot Match |
+| 2:43 | Verifiable JetBrains Koog AI Lab |
+| 3:10 | Offline .cproof Transfer (Android → Desktop) |
+| 3:31 | 98.2% Shared Kotlin & Coding Conventions |
+| 3:54 | Visual Field Guide, Spotlight Tours & Outro |
 
-```
-├── MobileApp/         # Compose Multiplatform mobile app (Android, iOS, Web, Desktop)
-├── Web/               # Firebase Hosting landing page + Cloud Functions backend
-├── Documentation/     # Docusaurus documentation site (git submodule) — kotlinfoundation.org/kmp-contest-starter-kit-documentation
-├── AiGuidelines/      # AI-assisted development guidelines & agent prompts
-├── skills/            # Agent-agnostic skills (SKILL.md format) for coding agents
-├── .github/           # GitHub Actions workflows + composite actions (PR checks, publish, web build)
-└── AGENTS.md          # Primary AI-agent context file (CLAUDE.md symlinks here)
-```
+</details>
 
-## Features
+## Visual tour
 
-### Core
-- **[Authentication](https://kotlinfoundation.org/kmp-contest-starter-kit-documentation/features/auth)** — Google & Apple sign-in via Firebase Authentication
-- **[In-App Purchases & Subscriptions](https://kotlinfoundation.org/kmp-contest-starter-kit-documentation/features/inapp-purchases-subscription)** — Adapty (default) and RevenueCat integration (switchable via the `SUBSCRIPTION_PROVIDER` gradle property)
-- **[Push Notifications](https://kotlinfoundation.org/kmp-contest-starter-kit-documentation/features/notifications)** — Firebase Cloud Messaging for Android & iOS
-- **[In-App Review](https://kotlinfoundation.org/kmp-contest-starter-kit-documentation/features/inapp-review)** — Native app rating prompts
-- **[Feature Flags / Remote Config](https://kotlinfoundation.org/kmp-contest-starter-kit-documentation/features/feature-flag)** — Runtime feature toggling via Firebase Remote Config
-- **[Firebase Integration](https://kotlinfoundation.org/kmp-contest-starter-kit-documentation/features/firebase-integration)** — Analytics, Crashlytics, Messaging, Remote Config
+### 1 · Tactile input builders & Auto-Shrink
 
-### Data & Networking
-- **[Network](https://kotlinfoundation.org/kmp-contest-starter-kit-documentation/features/network)** — Ktor HTTP client with centralized config, JSON serialization, logging
-- **[Local Storage](https://kotlinfoundation.org/kmp-contest-starter-kit-documentation/features/local-storage)** — Room database for offline persistence
-- **[User Preferences](https://kotlinfoundation.org/kmp-contest-starter-kit-documentation/features/user-preferences)** — Jetpack DataStore Preferences on all targets (file-based on Android/iOS/JVM, `WebLocalStorage` on web)
-- **Runtime Permissions** — [Calf](https://github.com/MohamedRejeb/Calf)-backed `AppPermissionState` API with ready-made helpers for notification, camera, gallery, location, and microphone permissions
-- **Splash Screen** — native launch screen on both platforms (no library): Android `core-splashscreen` theme + iOS declarative `UILaunchScreen`. Rebrand by editing the color/icon (see the *Splash Screen* section in `AGENTS.md`/`CLAUDE.md`)
+Drag faders, stretch interval bars, wire graphs or step through code revisions until Buggy and Expected split. Auto-Shrink
+then cuts the input down to a counterexample marked `✓ Minimal`.
 
-### UI & Development
-- **[UI Components](https://kotlinfoundation.org/kmp-contest-starter-kit-documentation/features/ui-components)** — Pre-built design system with reusable Compose components
-- **[Screen Generator](https://kotlinfoundation.org/kmp-contest-starter-kit-documentation/features/screen-generator)** — Bash script to scaffold new screens with boilerplate
-- **[Logging](https://kotlinfoundation.org/kmp-contest-starter-kit-documentation/features/logging)** — Structured logging via Napier
+![Four input builders: array faders, interval bars, graph canvas and version history, each showing a minimal counterexample](docs/media/promo-builders-collage.png)
 
-### Quality & Testing
-- **Spotless + ktlint** — Run `./gradlew spotlessApply` to auto-format Kotlin source and Gradle KTS. Enforced on every PR.
-- **Unit & Compose UI tests** — `kotlinx-coroutines-test` for `Flow` / ViewModel tests; `runComposeUiTest` for headless UI tests on JVM. Run via `./gradlew :shared:jvmTest :shared:testAndroidHostTest`.
-- **Screenshot tests (optional, local)** — Roborazzi + ComposablePreviewScanner can snapshot every `@Preview` under `dev.counterproof.app.*`. Record baselines with `./gradlew :shared:recordRoborazziAndroidHostTest`, then compare with `./gradlew :shared:verifyRoborazziAndroidHostTest`. Goldens are not committed and verification is not part of PR checks.
-- **Storefront screenshot generator** — `./scripts/generate_store_screenshots.sh` renders every `@Preview @StoreScreenshot` composable at App Store / Play Store pixel sizes, ready to upload. The capture is the screen as it renders — no marketing chrome, device frames, or headlines added. No Fastlane / ImageMagick required.
+### 2 · Forensic trace, Root Cause & What-If
 
-### Monetization & Growth
-- **[Google AdMob Ads](https://kotlinfoundation.org/kmp-contest-starter-kit-documentation/features/admob-ads)** — Banner, interstitial, and rewarded ads
-- **[Flexible Credit System](https://kotlinfoundation.org/kmp-contest-starter-kit-documentation/features/credits-system)** — Local credit system with renewable credits
-- **No-premium mode** — the default (`AppConfiguration.PREMIUM_FEATURES_ENABLED = false`): no paywall, no subscriptions, credits off, all features free. Flip it to `true` when you add premium features (the app can still be free to download)
+A backward causal slice highlights only the lines that fed the wrong value. What-If forks the run mid-execution with one
+variable changed and shows whether the outcome flips.
 
-### AI & Backend
-- **[AI Integration](https://kotlinfoundation.org/kmp-contest-starter-kit-documentation/features/ai-integration)** — OpenAI, Replicate, and DALL-E via Firebase Cloud Functions (secure API key handling)
-- **[App Landing Page](https://kotlinfoundation.org/kmp-contest-starter-kit-documentation/features/app-landing-page)** — Pre-built landing page template deployable to Firebase Hosting
+![Trace view with the violet Root Cause slice, Buggy and Expected lanes, and a What-If lane that flips the result from 3 to 2](docs/media/promo-forensic-trace.png)
 
-### DevOps
-- **[GitHub CI/CD Actions](https://kotlinfoundation.org/kmp-contest-starter-kit-documentation/features/github-ci-cd)** — `pr_checks.yml` runs format/test/screenshot/build gates on every PR; release workflows publish to Play Store and App Store from tag pushes. Workflows live at the repo root in `.github/workflows/`.
-- **[Fastlane](https://kotlinfoundation.org/kmp-contest-starter-kit-documentation/production/fastlane)** — Pre-configured lanes for Play Store & App Store publishing
-- **[Scripts](https://kotlinfoundation.org/kmp-contest-starter-kit-documentation/features/scripts)** — Helper scripts for package/app-ID refactor, version bumps, keystore generation, module creation, ASO metadata, store-screenshot rendering
+### 3 · Oracle-free fuzzing & hash-verified Koog AI Lab
 
-## Contributing
+Compare & Vote fuzzes implementations against each other with no reference answer, then distills a minimal `kotlin.test`
+suite. In AI Lab, every tool result an agent recorded is re-run on your local VM and checked by trace hash.
 
-We welcome contributions from the community! If you'd like to help improve the Koko template, please review our [Contributing Guidelines](CONTRIBUTING.md) for information on our workflow, code style, and how to submit a Pull Request.
+![Left: 184,320 fuzzed runs distilled into a 2-test kotlin.test file. Right: Koog agent strategy graph with 17 of 17 tool results reproduced](docs/media/promo-fuzz-and-ai.png)
 
-### Production
-- **[Pre-Publishing Checklist](https://kotlinfoundation.org/kmp-contest-starter-kit-documentation/production/pre-publishing-checklist)** — Step-by-step checklist for app icons, API keys, signing, and store setup
-- **[Android Production](https://kotlinfoundation.org/kmp-contest-starter-kit-documentation/production/android)** — Android keystore and Play Store publishing
-- **[iOS Production](https://kotlinfoundation.org/kmp-contest-starter-kit-documentation/production/iOS)** — App Store publishing and certificate setup
+### 4 · Native Android: stress sweeps, local bots & airplane-mode `.cproof`
 
-For more details, visit the [full documentation](https://kotlinfoundation.org/kmp-contest-starter-kit-documentation).
+The full engine runs on the phone: log-log complexity sweeps, Glicko-2 rated bot matches, and proofs verified offline in
+airplane mode.
 
-## Tech Stack
+![Three Android phones: Quicksort log-log stress sweep, airplane-mode Proof Card with SealGlyph, and a won bot match](docs/media/promo-android-trio.png)
 
-- **Language**: Kotlin 2.3.20
-- **UI**: Compose Multiplatform 1.10.0
-- **Platforms**: Android, iOS, Web (WASM), JVM Desktop
-- **DI**: Koin 4.2.0-beta2
-- **Networking**: Ktor 3.3.1
-- **Database**: Room 3.0.0-alpha01 (KMP — Android, iOS, JVM, wasmJs via OPFS)
-- **Preferences**: DataStore 1.3.0-alpha09 (all targets, incl. js/wasmJs)
-- **Permissions**: Calf 0.12.0
-- **Auth**: Firebase Authentication
-- **Subscriptions**: Adapty (default) / RevenueCat (switchable)
-- **Quality**: Spotless 8.4.0 + ktlint 1.7.1, Roborazzi 1.60.0 + ComposablePreviewScanner 0.9.0 (screenshot tests)
+## 2-minute judge walkthrough
 
+Steps 1–4 run 100% offline, with no account or API key. Desktop shown; Android works the same way.
 
-| Project | Details |
-|---------|---------|
-| **MobileApp** | See [MobileApp/README.md](MobileApp/README.md) for setup, build commands, and architecture |
-| **Web** | Firebase Hosting static site + Node.js Cloud Functions |
+1. **Find the Bug.** In **Puzzles**, open **Two-Server Load Balancing** and drag the faders to `[2, 3, 3, 4, 4]` (use
+   **+ Add** for the fifth job). **Buggy: 9** splits from **Expected: 8** and Auto-Shrink reports `✓ Minimal`.
+2. **Root Cause & What-If.** Open **Cover the Span by Longest Bar**, tap **Chain overlap** and stretch the first bar until
+   the outputs disagree. Auto-Shrink takes 6 bars to 3. Open **Trace** (`Ctrl+J`), toggle **Root Cause**, then edit a
+   variable such as `pos` to fork a What-If lane.
+3. **AI Lab replay.** In **AI Lab**, open the bundled **Explainer** run and click **Replay**:
+   `✓ 17 of 17 tool results reproduced`. Click an evidence chip such as **Step 3 · line 4** to jump into the trace.
+4. **Offline proof.** On a solved puzzle, tap **Save Proof → Share Token**. Paste the `cp1.` token into **Progress →
+   Import Proof** (`Ctrl+O`) and press **Verify**: `✓ Verified Offline on This Device`.
+5. **Built-in help.** The `?` in the side rail opens a 16-page Field Guide, and **Tour This Page** starts any of 17
+   Spotlight Tours.
 
-> **New here? Follow the developer journey.** The [`skills/`](skills/README.md) folder is a phase-by-phase path from a cloned template to a shipped, earning app: **getting-started** (run it locally) → **integrations** → **publishing** → **monetization** → **growth**. Each guide is a checklist you can follow with an AI agent *or* by hand — real commands, paths, and console steps, no external docs needed.
+## Quick install & run
 
-### Prerequisites
+Download from **[Releases](https://github.com/1BRG/counterproof/releases/tag/v1.0.0)**:
 
-- JDK 17+
-- Android SDK (for mobile app)
-- Xcode (for iOS builds)
-- Optional: [KDoctor](https://github.com/Kotlin/kdoctor) to verify environment
+| Platform | File | Notes |
+| --- | --- | --- |
+| Windows | `.msi` | Run the installer. |
+| macOS (Apple Silicon) | `.dmg` | Ad-hoc signed: after copying to Applications, run `xattr -cr /Applications/Counterproof.app`. |
+| Android | `.apk` | Allow installs from unknown sources, then open the APK. |
 
-> **iOS note:** the shared framework links some native SDKs (e.g. Firebase, via KMPNotifier) through Swift Package Manager. The required Kotlin↔SwiftPM linkage package (`MobileApp/iosApp/KotlinMultiplatformLinkedPackage/`) ships committed, so iOS builds — and apps generated from KMPStarterKit — work out of the box. You only regenerate it when you add or change a SwiftPM-backed dependency. See [iOS production docs › SwiftPM Dependencies & the Linkage Package](Documentation/docs/production/iOS.md).
-
-### Cloning with Documentation Submodule
-
-The `Documentation/` directory is a git submodule. To initialize it when cloning:
+**Build from source.** Needs **JDK 17+** (tests run on JDK 21, fetched automatically). Because `:shared` also
+configures an Android target, every source build (Desktop and tests included) needs the Android SDK: set `ANDROID_HOME`, or copy
+`MobileApp/local.properties.example` to `MobileApp/local.properties` and set `sdk.dir`. The prebuilt `.msi` / `.dmg`
+installers have no prerequisites.
 
 ```bash
-git clone --recurse-submodules <repo-url>
-# Or if already cloned:
-git submodule update --init
+cd MobileApp
+./gradlew :desktopApp:run            # Desktop (JVM)
+./gradlew :androidApp:installDebug   # Android device or emulator
+./gradlew :shared:jvmTest            # shared test suite
 ```
 
-## AI-Assisted Development
+Live AI runs work out of the box through the hosted **Counterproof Server** (`contest-proxy/`): no API key, shared usage
+limits. Bundled runs always replay offline.
 
-This project is set up to be AI-ready out of the box — coding agents (Claude Code, Codex, Cursor, Aider, etc.) get the same context the team uses:
+<details>
+<summary>Bring your own key or a local Ollama model</summary>
 
-- **`AGENTS.md`** — Primary context file following the vendor-neutral [agents.md](https://agents.md) convention, auto-read by Codex, Gemini CLI, Cursor, and others (`CLAUDE.md` is a symlink to it, so Claude Code reads the same file)
-- **`AiGuidelines/tech/`** — Architecture patterns & coding conventions
-- **`AiGuidelines/agents/`** — Specialized role prompts (product designer, UI/UX, paywall, onboarding, etc.)
-- **`AiGuidelines/creative/`** — Animation patterns & easter egg inspiration
-- **`AiGuidelines/project/`** — Product requirements & user flow documentation
-- **`skills/`** — A phase-by-phase **developer journey** as agent-agnostic skills (open `SKILL.md` format): five guides — getting-started → integrations → publishing → monetization → growth — plus the one-job task skills they compose (run the app, new screen/model, Firebase, auth, signing, subscriptions, ads, notifications, …). Each is followable by an AI agent or by hand. Index: [`skills/README.md`](skills/README.md). Claude Code discovers them via the `.claude/skills` symlink; other agents via the Skills section in `AGENTS.md` (Gemini/Cursor/Copilot pointer files included)
-- **Build & test workflows** — All quality gates an agent needs are documented in `AGENTS.md` (Spotless, JVM/Android tests, debug build) and enforced in `.github/workflows/pr_checks.yml`
-- **Scaffolding scripts** — `MobileApp/scripts/generate_screen.sh` and `MobileApp/scripts/make_local.sh` keep agent-generated code consistent with project conventions
-- **Environment config** — copy `MobileApp/local.properties.example` → `local.properties`; `MobileApp/scripts/check_env.sh --phase <phase>` reports which required service keys are still placeholders so the agent can ask for them (the build otherwise defaults them and stays green)
+Go to **Settings → AI provider** and pick OpenAI, Anthropic, Google Gemini or OpenRouter, then paste your key. On
+Desktop you can also point it at a local **Ollama** model. Keys are never written to logs, telemetry or `.cproof` files.
 
-## License
+</details>
 
-Released under the [MIT License](LICENSE) — Copyright (c) 2026 KotlinFoundation.
+## Kotlin Multiplatform architecture & verified sharing
+
+![98.2% Shared Kotlin architecture](docs/media/promo-kmp-architecture.png)
+
+Physical lines in hand-written `.kt` files on `main` at `036a286` (tests, generated code and build outputs excluded):
+
+| Source set | Lines | Share |
+| --- | ---: | ---: |
+| `shared/commonMain` | **75,543** | **98.2%** |
+| `desktopApp` | 614 | 0.8% |
+| `androidApp` + `shared/androidMain` | 504 | 0.7% |
+| `shared/jvmMain` | 236 | 0.3% |
+
+Total: **76,897** lines. Across all 7 Gradle modules (including the starter kit's `:designsystem` and
+`:libs:subscription`), **97.0%** of **85,482** lines live in `commonMain`.
+
+<details>
+<summary>Reproduce these numbers</summary>
+
+Run inside `MobileApp/`:
+
+```bash
+for d in shared/src/commonMain desktopApp/src "shared/src/androidMain androidApp/src" shared/src/jvmMain; do
+  echo "$d: $(find $d -name '*.kt' -not -path '*/build/*' -exec cat {} + | wc -l)"
+done
+```
+
+```powershell
+'shared/src/commonMain','desktopApp/src','shared/src/androidMain','androidApp/src','shared/src/jvmMain' | % { "{0}: {1}" -f $_, @(Get-ChildItem $_ -Recurse -Filter *.kt | ? FullName -notmatch '\\build\\' | Get-Content).Count }
+```
+
+Expected (bash): `75543`, `614`, `504`, `236`.
+
+</details>
+
+<details>
+<summary>Project structure</summary>
+
+```
+MobileApp/
+├── shared/            # commonMain (engine, ai, data, domain, presentation) + androidMain + jvmMain
+├── desktopApp/        # JVM Desktop entry point (.msi / .dmg / .deb packaging)
+├── androidApp/        # Android application entry point
+├── designsystem/      # Reusable Compose UI components
+├── libs/subscription/ # Starter-kit modules (inactive: no paywall, no ads)
+└── scripts/           # Scaffolding and store-screenshot scripts
+contest-proxy/         # Counterproof Server (Cloudflare Worker, no client API key)
+docs/media/            # README banners and video thumbnail
+.github/workflows/     # PR quality gates
+```
+
+</details>
+
+## Kotlin coding conventions & quality gates
+
+- **Spotless + ktlint** format and lint every Kotlin and Gradle KTS file, following the
+  [official Kotlin coding conventions](https://kotlinlang.org/docs/coding-conventions.html).
+- **Immutable, unit-tested domain code.** For example,
+  [`CounterproofMarkGeometry.kt`](MobileApp/shared/src/commonMain/kotlin/dev/counterproof/app/presentation/components/brand/CounterproofMarkGeometry.kt)
+  is a pure-Kotlin object covered by `CounterproofMarkGeometryTest`, with no UI involved.
+- **CI.** [`pr_checks.yml`](.github/workflows/pr_checks.yml) runs `spotlessCheck`, `:shared:jvmTest`,
+  `:shared:testAndroidHostTest`, `:androidApp:assembleDebug` and `:desktopApp:compileKotlin` on every pull request.
+
+```bash
+cd MobileApp && ./gradlew spotlessCheck :shared:jvmTest
+```
+
+## License & acknowledgments
+
+[MIT](LICENSE). Built on the Koko KMP Contest Starter Kit (its MIT notices are kept in `LICENSE`), with
+[JetBrains Koog](https://github.com/JetBrains/koog), Compose Multiplatform, Room 3, DataStore and JetBrains Mono (SIL OFL).
