@@ -5,6 +5,8 @@
 Build an input, run it through competing implementations on a deterministic Kotlin VM, shrink it to the smallest input
 where they disagree, and seal that as a proof that re-runs offline on Desktop and Android.
 
+**[▶ Demo Video](https://www.youtube.com/watch?v=6sIKzs7ZucA)** · **[Download v1.0.0](https://github.com/1BRG/counterproof/releases/tag/v1.0.0)** · **[2-minute judge walkthrough](#2-minute-judge-walkthrough)** · **[Quick install & run](#quick-install--run)** · **[KMP architecture](#kotlin-multiplatform-architecture--verified-sharing)**
+
 ![Kotlin Multiplatform](https://img.shields.io/badge/Kotlin_Multiplatform-2.4.10-7F52FF?logo=kotlin&logoColor=white)
 ![Compose Multiplatform](https://img.shields.io/badge/Compose_Multiplatform-1.11.1-4285F4?logo=jetpackcompose&logoColor=white)
 ![JetBrains Koog](https://img.shields.io/badge/JetBrains_Koog-1.3.0-000000?logo=jetbrains&logoColor=white)
@@ -12,6 +14,8 @@ where they disagree, and seal that as a proof that re-runs offline on Desktop an
 ![License](https://img.shields.io/badge/License-MIT-lightgrey)
 
 [![Counterproof demo video (4:07). Click to watch on YouTube](docs/media/demo-thumbnail.png)](https://www.youtube.com/watch?v=6sIKzs7ZucA)
+
+▶ **[Watch the 4-minute Demo Video on YouTube](https://www.youtube.com/watch?v=6sIKzs7ZucA)** (1080p60 · 6 subtitle languages)
 
 **▶ 4:07 demo** with subtitles in English, Deutsch, Polski, Čeština, Română and Español.
 
